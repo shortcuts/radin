@@ -146,10 +146,9 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     let a = |i: usize| args.get(i).map_or("", String::as_str);
     let (kind, id, extra) = (a(0), a(1), a(2));
     if kind.is_empty() || (id.is_empty() && kind != "gate" && kind != "merge") {
-        return die("usage: radin prompt <planning|execution|debug|factfind> <id> [<failure|question>] | planning <id> [<earlier-id>...] | gate [--lane <epic>] | merge [<branch>...] | sync <id> | sync --lane <epic> <dir> [<answer>] | judge <candidate-epic> <running-epic>");
+        return die("usage: radin prompt <execution|debug|factfind> <id> [<failure|question>] | gate [--lane <epic>] | merge [<branch>...] | sync <id> | sync --lane <epic> <dir> [<answer>] | judge <candidate-epic> <running-epic>");
     }
     if ![
-        "planning",
         "execution",
         "debug",
         "factfind",
@@ -189,6 +188,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     }
     let leaf = read_fenced(&dir, "radin-leaf-contract.md", "contract")?;
     let comment = read_fenced(&dir, "radin-comment-rule.md", "rule")?;
+    let test = read_fenced(&dir, "radin-test-rule.md", "rule")?;
     let explore = read_fenced(&dir, "radin-explore-rule.md", "rule")?;
     let open = read_fenced(&dir, "radin-open-decisions.md", "rule")?;
     let complexity = read_fenced(&dir, "radin-complexity-rule.md", "rule")?;
@@ -358,6 +358,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     let task_file = field("TASK_FILE").unwrap_or_default();
     let category = field("CATEGORY").unwrap_or_default();
     let plan_paths = field("PLAN_PATHS").unwrap_or_default();
+    let plan_first = kind == "execution" && plan_paths.is_empty() && field("PLANNING").is_some();
     let skills = match field("SKILLS").unwrap_or_default() {
         s if s == "none" => String::new(),
         s => s
@@ -410,7 +411,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     }
 
     let mut plan_base = String::new();
-    if kind == "planning" && ns.join("state/BACKLOG_STEPS.json").is_file() {
+    if plan_first && ns.join("state/BACKLOG_STEPS.json").is_file() {
         let deps = c.nested(&c.cwd, &["state", "deps-check", &task_id]);
         let mut hints = Vec::new();
         for (dep, hash) in deps.1.lines().filter_map(|l| {
@@ -481,25 +482,12 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         String::new()
     };
 
-    let earlier = if kind == "planning" {
-        args.iter()
-            .skip(2)
-            .filter_map(|e| {
-                let o = c.nested(&root, &["backlog", "field", e, "PLAN_PATHS"]);
-                (o.0 == 0).then(|| chomp(&o.1).to_string())
-            })
-            .filter(|p| !p.is_empty())
-            .collect::<Vec<_>>()
-            .join(", ")
-    } else {
-        String::new()
-    };
-
     let mut active = format!(" CAT_{category} ");
     let claims = fs::metadata(ns.join(format!("state/stash-claims/{task_id}")));
     for (on, name) in [
         (!plan_paths.is_empty(), "PLAN_PATHS"),
-        (!earlier.is_empty(), "EARLIER_PLANS"),
+        (plan_first, "PLAN_FIRST"),
+        (plan_paths.is_empty() && !plan_first, "NO_PLAN"),
         (!plan_base.is_empty(), "PLAN_BASE"),
         (!skills.is_empty(), "SKILLS"),
         (!acceptance.is_empty(), "ACCEPTANCE"),
@@ -539,6 +527,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     for (token, value) in [
         ("LEAF_CONTRACT", leaf.as_str()),
         ("COMMENT_RULE", &comment),
+        ("TEST_RULE", &test),
         ("EXPLORE_RULE", &explore),
         ("OPEN_DECISIONS_RULE", &open),
         ("COMPLEXITY_RULE", &complexity),
@@ -547,7 +536,6 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         ("TASK_FILE", &task_file),
         ("TASK_DIR", &task_dir),
         ("TASK_ID", &task_id),
-        ("EARLIER_PLAN_PATHS", &earlier),
         ("PLAN_BASE_HINT", &plan_base),
         ("PLAN_PATHS", &or_none(&plan_paths)),
         ("DEPENDS_ON", &or_none(&depends_on)),
@@ -566,7 +554,10 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         "factfind" => sub(&mut body, "QUESTION", extra),
         _ => {}
     }
-    sub(&mut body, "REVIEW_CORE", &review_core);
+    if kind == "execution" {
+        let review = write_prompt(&ns, &format!("{task_id}-review.md"), &review_core)?;
+        sub(&mut body, "REVIEW_CORE_PATH", &review.to_string_lossy());
+    }
     sub(&mut body, "EPIC_CONTEXT", &epic);
     sub(&mut body, "TASK_BODY", &task_body);
 

@@ -38,6 +38,9 @@ Source: Anthropic's `prompt-audit`, `prompt-caching` and `token-counting` notes 
 | P19 | Conflict between two loaded files, or one sentence loaded twice (`radin context --signals`). | Quote both. `git blame` orders them, never file times. Rewrite the older to match. Flag it when the older is a safety rule or history cannot order them. |
 | P20 | Trigger-case list in a skill description. | Name the intent in general terms. |
 | P21 | Dead weight in the always-loaded set: reference text that one task needs. | Move it behind a skill or a path-scoped rule. Load it on demand. |
+| P22 | A test that fails the test rule: a missing answer to one of its four questions, or a banned shape. | Delete it, merge it into the owning test, or move it to the real boundary. |
+| P23 | A doc that restates code: a function, flag, verb, layout, format or snippet the code holds, or a history note. | Delete the sentence. Link the path when a reader needs it. Keep the why. |
+| P24 | A doc page that mixes Diátaxis modes, or hand-written reference. | Split the page by mode. Replace the reference with `--help` or the source file. |
 
 ## Cache hazards
 

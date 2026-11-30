@@ -69,6 +69,22 @@ fn task_next_prints_no_overlap_line() {
 const PLANNED: &str = "STATUS: PLANNED — ok; complexity low: x; checks: plan-review=pass";
 
 #[test]
+fn a_flagged_task_dispatches_as_execution_and_a_planned_stop_frees_its_claim() {
+    let w = W::new();
+    w.bl(&["set-meta", "t-one", "planning", "needed"], "");
+    w.steps_init("t-one\t1\t\tpending\n");
+    let r = w.state(&["task-next"]);
+    assert!(
+        r.out.starts_with("id\tt-one\norder\t1\nkind\texecution\n"),
+        "{}",
+        r.all()
+    );
+    w.state(&["task-report", "t-one", PLANNED]);
+    let again = w.state(&["task-next"]);
+    assert!(again.out.starts_with("id\tt-one\n"), "{}", again.all());
+}
+
+#[test]
 fn task_report_rejects_an_all_zero_usage_as_made_up_and_records_no_tokens() {
     let w = W::new();
     w.plan_with(&["lib/a.sh"]);

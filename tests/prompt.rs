@@ -182,8 +182,7 @@ impl E {
 fn golden(host: Host) {
     let e = env(host);
     let h = host.as_str();
-    let cases: [(&str, &[&str]); 6] = [
-        ("planning", &["planning", "t-one"]),
+    let cases: [(&str, &[&str]); 5] = [
         ("execution", &["execution", "t-one"]),
         ("debug", &["debug", "t-one", "the failure reason"]),
         ("factfind", &["factfind", "t-one", "the question?"]),
@@ -194,6 +193,22 @@ fn golden(host: Host) {
         let out = e.go(args);
         let got = e.norm(&e.prompt_of(&out));
         let want = fs::read_to_string(fixtures().join(format!("{h}-{kind}.txt"))).unwrap();
+        if kind == "execution" {
+            let review = e.ns.join("state/prompts/t-one-review.md");
+            let brief = fs::read_to_string(&review).unwrap_or_default();
+            assert!(
+                got.contains("@NS@/state/prompts/t-one-review.md"),
+                "{h}: step 9 names no review file"
+            );
+            assert!(
+                brief.contains("## Prove each finding"),
+                "{h}: review file lacks the review core"
+            );
+            assert!(
+                !brief.contains("if:!LEVEL_diff"),
+                "{h}: review file keeps non-diff blocks"
+            );
+        }
         if got != want && std::env::var_os("GOLDEN_UPDATE").is_some() {
             fs::write(fixtures().join(format!("{h}-{kind}.txt")), &got).unwrap();
         } else if got != want {
@@ -446,9 +461,9 @@ fn bad_input_exits_1_with_a_reason() {
         err(&["merge", "nope"]),
         "radin-prompt: no such branch: nope\n"
     );
-    let o = e.go_with(&["planning", "zzz"], &|_| None);
+    let o = e.go_with(&["execution", "zzz"], &|_| None);
     assert_eq!(o.2, "radin-prompt: no backlog task matches: zzz\n");
-    let o = e.go_with(&["planning", "t-one"], &|n| {
+    let o = e.go_with(&["execution", "t-one"], &|n| {
         if n == "TASK_BODY" {
             None
         } else {
@@ -488,19 +503,6 @@ fn an_unresolved_dependency_stops_the_execution_prompt() {
 }
 
 #[test]
-fn earlier_plans_reach_only_a_planning_prompt_that_names_them() {
-    let e = env(Host::Claude);
-    let alone = e.prompt_of(&e.go(&["planning", "t-one"]));
-    assert!(!alone.contains("deferred"), "{alone}");
-    let after = e.prompt_of(&e.go(&["planning", "t-one", "t-two"]));
-    assert!(after.contains("deferred"), "{after}");
-    assert!(
-        after.contains(&format!("{}/plans/t-one.md", e.ns.display())),
-        "{after}"
-    );
-}
-
-#[test]
 fn prompt_judge_renders_evidence_and_the_execution_model() {
     let e = env(Host::Claude);
     let out = e.go(&["judge", "ea", "eb"]);
@@ -520,7 +522,7 @@ fn prompt_judge_renders_evidence_and_the_execution_model() {
 }
 
 #[test]
-fn prompt_planning_names_the_unmerged_branch_of_a_done_dependency() {
+fn a_plan_first_prompt_names_the_unmerged_branch_of_a_done_dependency() {
     let e = env(Host::Claude);
     fs::write(e.ns.join("state/BACKLOG_STEPS.json"), "").unwrap();
     cli::git(&e.proj, &["switch", "-q", "-c", "radin/floor", &e.base]);
@@ -532,16 +534,45 @@ fn prompt_planning_names_the_unmerged_branch_of_a_done_dependency() {
     let main = cli::git(&e.proj, &["rev-parse", "--short=12", "HEAD"]);
     let deps = e.ns.join("state/deps-fixture");
 
+    let plan_first = || {
+        e.prompt_of(&e.go_with(&["execution", "t-one"], &|n| match n {
+            "PLAN_PATHS" => None,
+            "PLANNING" => Some("needed\n".into()),
+            _ => e.fixture(n),
+        }))
+    };
     fs::write(&deps, format!("t-floor\t{}\n", lane.trim())).unwrap();
-    let text = e.prompt_of(&e.go(&["planning", "t-one"]));
+    let text = plan_first();
     assert!(text.contains("t-floor"), "{text}");
     assert!(text.contains("is on radin/floor"), "{text}");
-    assert!(text.contains("no checkout, merge or stash"), "{text}");
+    assert!(text.contains("never\n   by checkout or merge"), "{text}");
     assert!(!text.contains("PLAN_BASE"), "{text}");
 
     fs::write(&deps, format!("t-floor\t{}\n", main.trim())).unwrap();
-    let text = e.prompt_of(&e.go(&["planning", "t-one"]));
-    assert!(!text.contains("Dependencies not on your tree"), "{text}");
+    let text = plan_first();
+    assert!(!text.contains("Work a dependency left"), "{text}");
+}
+
+#[test]
+fn a_flagged_task_with_no_plan_plans_inside_its_execution_prompt() {
+    let e = env(Host::Claude);
+    let render = |planning: bool| {
+        let out = e.go_with(&["execution", "t-one"], &|n| match n {
+            "PLAN_PATHS" => None,
+            "PLANNING" if planning => Some("needed\n".into()),
+            _ => e.fixture(n),
+        });
+        e.prompt_of(&out)
+    };
+    let flagged = render(true);
+    assert!(
+        flagged.contains("invoke\n   `/radin-plan` scoped to the backlog task \"t-one\""),
+        "{flagged}"
+    );
+    assert!(!flagged.contains("This task has no plan"), "{flagged}");
+    let plain = render(false);
+    assert!(plain.contains("This task has no plan"), "{plain}");
+    assert!(!plain.contains("/radin-plan` scoped"), "{plain}");
 }
 
 #[test]

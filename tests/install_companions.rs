@@ -6,15 +6,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use stubs::{sha, Sandbox, R};
 
-const KINDS: [&str; 7] = [
-    "planning",
-    "execution",
-    "review",
-    "debug",
-    "factfind",
-    "gate",
-    "merge",
-];
+const KINDS: [&str; 6] = ["execution", "review", "debug", "factfind", "gate", "merge"];
 
 fn with(clis: &[&str]) -> Sandbox {
     let s = Sandbox::new();
@@ -380,7 +372,7 @@ fn a_failing_opencode_companion_warns_exits_zero_and_still_writes_the_files() {
     let r = run(&s, &["--only", "opencode"], &[("MOCK_FAIL", "opencode")]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.all().contains("ponytail-opencode install failed"));
-    assert!(s.p(".config/opencode/agents/radin-planning.md").is_file());
+    assert!(s.p(".config/opencode/agents/radin-execution.md").is_file());
     assert!(s.read(".config/opencode/AGENTS.md").contains("radin:begin"));
     let r = run(
         &s,
@@ -411,12 +403,12 @@ fn an_edited_or_foreign_agent_file_is_kept_and_force_backs_it_up_and_replaces_it
     let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
     run(&s, &["--only", "opencode"], &[]);
     let dir = ".config/opencode/agents";
-    s.put(&format!("{dir}/radin-planning.md"), "mine\n");
+    s.put(&format!("{dir}/radin-execution.md"), "mine\n");
     fs::remove_file(s.p(&format!("{dir}/radin-gate.md"))).unwrap();
     s.put(&format!("{dir}/radin-gate.md"), "foreign\n");
     let r = run(&s, &["--only", "opencode"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
-    for k in ["planning", "gate"] {
+    for k in ["execution", "gate"] {
         assert!(
             r.all().contains(&format!(
                 "kept {}",
@@ -425,10 +417,10 @@ fn an_edited_or_foreign_agent_file_is_kept_and_force_backs_it_up_and_replaces_it
             "{k}"
         );
     }
-    assert_eq!(s.read(&format!("{dir}/radin-planning.md")), "mine\n");
+    assert_eq!(s.read(&format!("{dir}/radin-execution.md")), "mine\n");
     let r = run(&s, &["--only", "opencode", "--force"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
-    for k in ["planning", "gate"] {
+    for k in ["execution", "gate"] {
         assert!(s
             .read(&format!("{dir}/radin-{k}.md"))
             .lines()

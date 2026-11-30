@@ -2,7 +2,6 @@
 
 radin has two parts: a backlog that outlives the conversation, and an agent harness
 (the router, checks and gates that surround the model) that works the backlog. This page explains why each part looks the way it does.
-For the exact commands, see [Reference](reference.md).
 For every constraint and its reason, see [DECISIONS.md](agents/DECISIONS.md).
 
 ## The backlog is files, not chat
@@ -60,28 +59,16 @@ Four choices lower token use.
 
 ## The tool stack
 
-radin delegates each job to one tool and never rebuilds it.
-The installer installs, configures and wires each tool. radin does not fork any of them.
-
-| Job | Tool |
-| --- | --- |
-| Compress command output | [rtk](https://github.com/rtk-ai/rtk) |
-| Compress agent prose | [caveman](https://github.com/JuliusBrussee/caveman) |
-| Keep each change minimal | [ponytail](https://github.com/DietrichGebert/ponytail) |
-| Answer structure questions from a graph | [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) |
-| Review maintainability | [thermo-nuclear](https://github.com/cursor/plugins/tree/main/cursor-team-kit/skills/thermo-nuclear-code-quality-review) |
-| Interview, research, diagnose, design | [mattpocock-skills](https://github.com/mattpocock/skills) |
-| Strip AI-slop patterns from prose | [unslop](https://github.com/cursor/plugins/tree/main/pstack/skills/unslop) |
-| Write docs and agent-facing prose | [technical-writing](https://github.com/cursor/plugins/tree/main/pstack/skills/technical-writing) |
+radin delegates each job to one tool ([the list](../README.md#the-tool-stack)) and never rebuilds or forks it.
+A skill that delegates to a missing tool cannot work, so the installer installs and wires every tool.
 
 The savings figures in each tool's README are the tool's own claims. `/radin-stats` prints
 what each tool measured on your machine.
 
 ## Trade-offs to know
 
-- `unslop` and `technical-writing` come from cursor/plugins `main`. The installer fetches them on every install and update, unpinned.
+- `unslop`, `technical-writing` and, on Codex and opencode, the companion skills are fetched unpinned on every install and update.
   An upstream edit changes agent behavior without review.
-- On Codex and opencode, `install.sh` fetches the skills in `lib/companion-skills.txt` into `~/.agents/skills`, unpinned.
 - A code graph answer is a pointer, never proof that something does not exist. Read the file before you edit it.
 - `codebase-memory-mcp update` rewrites config and can drop other tools' hooks.
   radin snapshots the config first and `radin repair` restores the hooks.

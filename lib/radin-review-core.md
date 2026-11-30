@@ -81,6 +81,10 @@ Then report:
    holds it, so read no file there), and every existing comment the scope
    deletes or rewords without the task asking. Apply that rule's test. Level
    `plan` skips this item.
+   Every doc sentence the scope adds that breaks `RADIN_LIB/radin-doc-rule.md`.
+   Every test the scope adds or changes that breaks the test rule
+   (`RADIN_LIB/radin-test-rule.md`; an execution prompt's step 5 already holds
+   it). At level `plan`, check each `## Testing` box against it.
 6. **Plan only.** A decision left for the executor to invent, a
    `## Decisions` claim with no source, a `## Alternatives rejected` entry
    missing for a real fork, and an approach the repo contradicts.

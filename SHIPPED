@@ -11,7 +11,6 @@ skill radin-teardown
 skill radin-uninstall
 lib forbid-claude.txt
 lib forbid-agents.txt
-hostlib radin-prompt-planning.md
 hostlib radin-prompt-execution.md
 hostlib radin-prompt-debug.md
 hostlib radin-prompt-factfind.md
@@ -21,6 +20,8 @@ hostlib radin-prompt-sync.md
 hostlib radin-prompt-judge.md
 hostlib radin-leaf-contract.md
 hostlib radin-comment-rule.md
+hostlib radin-test-rule.md
+hostlib radin-doc-rule.md
 hostlib radin-explore-rule.md
 hostlib radin-open-decisions.md
 hostlib radin-ask-rule.md
@@ -56,6 +57,7 @@ retired lib radin-execute-clarify.md
 retired lib radin-execute-session.md
 retired lib radin-execute-resume.md
 retired lib radin-batch-review.md
+retired lib radin-prompt-planning.md
 retired lib radin-backlog.sh
 retired lib radin-tui.c
 retired lib radin-cbm-json.c

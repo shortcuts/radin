@@ -26,8 +26,8 @@ This line is mandatory whether the task was implemented, found already done, or
 blocked. The `checks:` clause is mandatory and last. `pass` means the check ran
 this session and exercised the change. `na` is allowed for `test` and `lint`
 only when step 5 or step 8 found nothing to run and a `**Fact:**` line says
-why. `review` is the step 9 review. Any other value or a missing item makes the
-router record `STATUS: INCONCLUSIVE`. `built:` names only what your own commits add. Credit work already on the branch to its hash in the first clause. The router acts on this line alone. Your commit stays on your own branch, and the router records the task done after the merge.
+why. `review` is the step 9 review. A `fail` value makes the router record `STATUS: INCONCLUSIVE`, and a
+missing item journals a warning. `built:` names only what your own commits add. Credit work already on the branch to its hash in the first clause. The router acts on this line alone. Your commit stays on your own branch, and the router records the task done after the merge.
 
 Before you report, record each item below with one call per line:
 `RADIN_CLI backlog fact "TASK_ID" <measured|inferred|guess> "<the line>"`. On SUCCESS, `task-done` keeps these lines in the task's facts
@@ -123,8 +123,35 @@ ACCEPTANCE
    `**Fact:**` line; a deviation that changes a decision the plan made you
    settle closest to the plan's intent and name in `chose:`.
 <!-- end -->
-<!-- if:!PLAN_PATHS -->
+<!-- if:NO_PLAN -->
 3. This task has no plan, so implement directly from the entry text.
+<!-- end -->
+<!-- if:PLAN_FIRST -->
+3. This task was flagged for a plan. Judge it by this rule:
+
+PLANNING_RULE
+
+   It needs no plan: implement directly from the entry text. Otherwise invoke
+   `/radin-plan` scoped to the backlog task "TASK_ID", with the task above as
+   its scope, and run it through its Step 4 review. Where the skill would ask,
+   take the non-destructive path: no split, no overwrite. Settle every open
+   choice by this rule, and write each one as `chose: <question> → <answer>`
+   in the plan's Decisions:
+
+OPEN_DECISIONS_RULE
+
+   Write code only once no `critical` or `warning` review finding stands. The
+   plan is in your context: implement from it without reading it again. Each
+   `You see:` line and each `## Testing` box is a check you run.
+   When an acceptance criterion or the plan's Testing section measures time,
+   frame rate, latency, throughput or memory as a pass or fail number, write
+   no code: end with `STATUS: PLANNED — <plan path>; complexity high: <reason>; exclusive: <reason>; checks: plan-review=pass`.
+   The router then runs this task alone.
+<!-- end -->
+<!-- if:PLAN_BASE -->
+   Work a dependency left on another branch, not yet on your tree:
+   PLAN_BASE_HINT. Plan against it through `git show <branch>:<path>`, never
+   by checkout or merge.
 <!-- end -->
 <!-- if:SKILLS -->
 Invoke each skill named here before implementing: SKILLS
@@ -168,11 +195,14 @@ Commits landed after this task's plan was written and touched the files
 <!-- end -->
    Apply the `@@skill:ponytail@@` ladder in every case. Its SubagentStart
    hook already put the ladder in your context, so invoke no skill for it.
-5. Where the task changes behavior (not a pure deletion/rename), add or update a unit
-   test that pins the expected behavior, following existing test conventions in the repo.
+5. Where the task changes behavior (not a pure deletion/rename), add or update
+   a test by this rule, following existing test conventions in the repo:
+
+TEST_RULE
+
    Run it without your change and confirm it fails for the reason the task
-   names, then with your change and confirm it passes. A test that passes
-   either way, or fails for another reason, pins nothing: correct it first.
+   names, then with your change and confirm it passes. A test that fails for
+   another reason pins nothing: correct it first.
    Make the code correct for every valid input, not only the tested ones. A
    test you believe is wrong: correct the test, never work around it in code,
    and name it in `chose:`.
@@ -182,6 +212,7 @@ Commits landed after this task's plan was written and touched the files
 
 COMMENT_RULE
 
+   Before you edit a doc, read `RADIN_LIB/radin-doc-rule.md` and follow it.
 7. Build in small units: one change, run its check, then the next. A unit
    that turns a check red is the one to fix before you move on.
 8. Choose the checks from what your diff reaches: ask the graph
@@ -209,9 +240,7 @@ COMMENT_RULE
    `STATUS: INCONCLUSIVE` naming it, never `SUCCESS`.
    A check that fails: suspect your observation (wrong command, stale build)
    before the code, then fix and re-run that same check until it is green. After
-   three fix rounds on one failure, report `STATUS: FAILED` with its output. A
-   test that still passes when the code under test returns nothing pins
-   nothing: assert literal expected values.
+   three fix rounds on one failure, report `STATUS: FAILED` with its output.
    A check that fails outside your diff: save your changes with
    `git stash push -u`, re-run that check on
    the base, then `git stash pop` (pop only when the stash saved something).
@@ -225,7 +254,7 @@ COMMENT_RULE
    finish your own task. A red base never makes the task `INCONCLUSIVE`.
    A gate such as `make check` that stops at a base-red step hides every step after it: run each later step on its own. Compare the red names with `base-failing`. Report `checks:` green when the only red names are listed there, and commit passing work.
 9. Stage your task's files (`git add <paths>`, never `.radin/`) and
-   follow the review brief at the end of this prompt at level `diff`: spec the
+   read REVIEW_CORE_PATH and follow it at level `diff`: spec the
    plan(s) above, else this task, plus its acceptance criteria. Fix every
    `critical` and `warning` finding in the tree, re-run the checks it covers,
    restage and review again. Two rounds at most: a `critical` still standing
@@ -241,8 +270,4 @@ COMMENT_RULE
    else is still uncommitted (including changes made incidentally while
    investigating, e.g. formatter/linter auto-fixes), either commit it as part of this
    task's commit or a separate scoped commit.
-
-Review brief (step 9):
-
-REVIEW_CORE
 ```

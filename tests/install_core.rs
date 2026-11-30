@@ -389,7 +389,7 @@ fn update_asks_nothing_prints_the_recap_and_keeps_the_answers() {
     assert!(o.contains("keeping sub-agent models: opus, fable for fact-finding"));
     assert!(!o.contains("Pick 1-") && !o.contains("Step 1/"));
     assert!(s
-        .read(".radin/hosts/claude/lib/radin-prompt-planning.md")
+        .read(".radin/hosts/claude/lib/radin-prompt-execution.md")
         .contains("opus"));
     assert_eq!(s.manifest()["package_manager"], "curl");
 }

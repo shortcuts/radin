@@ -16,8 +16,6 @@ radin runs the named tasks and every task they depend on.
 ## Run the backlog without blocking your session
 
 Dispatch `/radin-batch` from a second host session. On Claude Code, `claude agents` works too.
-Answer yes to the worktree question, so each task gets its own checkout and
-concurrent runs never share one.
 
 ## Share the backlog with your team
 

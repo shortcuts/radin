@@ -3,9 +3,9 @@
 The shared body of `/radin-batch` and `/radin-do`.
 
 You are a **router**: you prioritize the backlog, dispatch every
-implementation step to a sub-agent, and record status. You never implement,
-and `/radin-plan` is the planner: a task whose entry carries a plan pointer
-goes to the sub-agent as-is, its approach already settled.
+implementation step to a sub-agent, and record status. You never implement.
+A task flagged for a plan gets one execution leaf that plans it through
+`/radin-plan`, then implements it.
 
 Your context is the session's budget. Hold the backlog at low resolution,
 as ids, titles, order and exit codes, and leave every zoom to a sub-agent: a task
@@ -41,7 +41,7 @@ You run in the user's own thread, so you can ask them.
 - **The execution order is not confirmed.** `backlog order` computes it and
   Phase 2 prints it. Nothing is written to `BACKLOG_STEPS.json` and no
   sub-agent is dispatched before Phase 3's `steps-init`.
-- **Read-only dispatches get no worktree.** Planning, fact-finding, judge and
+- **Read-only dispatches get no worktree.** Fact-finding, judge and
   debugging sub-agents write no repo code and no shared file, so they never
   call `RADIN_CLI state prepare`. Several fact-finding or debugging dispatches
   due at once go out in messages of at most the lane cap.
@@ -56,7 +56,7 @@ A sub-agent's `STATUS: BLOCKED` routes through
 `RADIN_LIB/radin-batch-clarify.md`: read it and follow it. It holds
 the routing for both tags, the fact-finder handoff, the research arm for a
 fact that lives outside this repo, and the `backlog append` labels and `backlog fact` verb that put a
-settled answer where planning and execution sub-agents read it.
+settled answer where execution sub-agents read it.
 
 Every status change this skill makes goes through one command, and this is its
 only signature:
@@ -241,26 +241,24 @@ Merge. Exit 0 prints, in order:
 - `id`, `order`, `kind`, an optional `model`, an optional `effort` and a `prompt` line for the task to run now.
 <!-- /host -->
 
-`kind` is `planning` for an entry radin-record flagged as needing a plan that
-has none yet, else `execution`. A planning task dispatches as is. Its
-`STATUS: PLANNED` goes through `task-report`, and the lane's next `task-next
---lane` returns the planned task as `execution`. Before an `execution`
-dispatch, run `RADIN_CLI state lane-sync "<id>"` per
+`kind` is `execution`. A leaf that stops at its plan ends `STATUS: PLANNED`
+with an `exclusive` clause: `task-report` frees the task, and the lane's next
+`task-next --lane` returns it to run alone. Before each dispatch, run `RADIN_CLI state lane-sync "<id>"` per
 `RADIN_LIB/radin-batch-lanes.md`. A task whose `RADIN_CLI backlog meta "<id>"`
 prints `exclusive<TAB>yes` waits: dispatch the other tasks of the round first,
 then each exclusive one alone. **Why:** a timing criterion read 235 to 507 ms
-with parallel agents. A planning leaf with no `STATUS:` line goes in as `--no-status` like any other; it retries until `MAX_ATTEMPTS`, then `task-next` blocks it.
+with parallel agents.
 
 <!-- host:claude -->
 `STATUS: BLOCKED (FACT|DECISION)`
 routes per Clarifying Ambiguity. Dispatch the prompt as one
 `Agent` call with exactly that model, that effort when an `effort` line printed, `name:` set to the printed `name` value
-(it fits the 64-character limit; `kind` is `planning`, `execution`, `debug`, `factfind` or `judge`), and this text,
+(it fits the 64-character limit; `kind` is `execution`, `debug`, `factfind` or `judge`), and this text,
 and nothing else. The name lets a usage report show which task and role cost
 the most:
 <!-- /host -->
 <!-- host:agents -->
-Start the prompt with your sub-agent tool and wait for it to finish. Pass that model when a `model` line printed, that effort when an `effort` line printed, and the agent name from the printed `name` line (`kind` is `planning`, `execution`, `debug`, `factfind` or `judge`). The prompt text is this, and nothing else. A usage report uses the name to show which task and role cost the most. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
+Start the prompt with your sub-agent tool and wait for it to finish. Pass that model when a `model` line printed, that effort when an `effort` line printed, and the agent name from the printed `name` line (`kind` is `execution`, `debug`, `factfind` or `judge`). The prompt text is this, and nothing else. A usage report uses the name to show which task and role cost the most. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
 <!-- /host -->
 
 ```
@@ -271,7 +269,7 @@ Read <the prompt path> and follow it.
 
 When the sub-agent reports, hand its last line to one call. It verifies the
 tree first (a dirty tree fails the task, whatever the `STATUS:` claimed), then
-records the terminal state and prints the report line. A planning leaf's `STATUS: PLANNED` goes in too, and `task-report` records its sizing:
+records the terminal state and prints the report line. A `STATUS: PLANNED` line goes in too:
 
 ```bash
 RADIN_CLI state task-report "<task id>" "<the sub-agent's STATUS: line>"
@@ -306,7 +304,7 @@ is not this job's concern. Call `CronDelete` on the job the moment
 <!-- host:claude -->
 When the dispatch's completion notification carries a usage block (total tokens,
 tool uses, duration in ms), add `--usage "<kind> <tokens> <tool_uses> <duration_ms>"`
-to that task's next `task-report` call, `kind` being `planning`, `execution`,
+to that task's next `task-report` call, `kind` being `execution`,
 `debug` or `factfind` for the dispatch that produced it. A debug or fact-finder
 dispatch's usage rides on the re-run's `task-report`, one `--usage` per dispatch, and the journal books it to the dispatch of that kind.
 No usage block, no flag; a synchronous result's `totalTokens` counts only the

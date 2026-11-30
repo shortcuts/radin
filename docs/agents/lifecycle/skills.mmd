@@ -1,11 +1,9 @@
 flowchart LR
   idea([Bug, idea or follow-up]) --> record["/radin-record<br/>log, size and order entries"]
   record --> backlog[(Backlog<br/>.radin)]
-  backlog --> flag{Entry flagged<br/>planning needed?}
-  flag -- yes --> plan["/radin-plan<br/>write plan file"]
+  backlog --> run["/radin-batch or /radin-do<br/>run loop, a flagged entry plans in its leaf"]
+  backlog -. by hand .-> plan["/radin-plan<br/>write plan file"]
   plan --> backlog
-  flag -- no --> run
-  backlog --> run["/radin-batch or /radin-do<br/>run loop"]
   run --> commits[One commit<br/>per task]
   commits --> review["/radin-review<br/>triage findings"]
   review -- agreed findings --> record

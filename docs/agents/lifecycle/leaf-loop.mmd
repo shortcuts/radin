@@ -2,7 +2,10 @@ flowchart TD
   s1[1. Read task and facts] --> s1a[2. state prepare<br/>tree is chosen for you]
   s1a --> plan{Plan file?}
   plan -- yes --> s2[3. Follow the plan]
+  plan -- no, flagged --> s2p[3. /radin-plan, review it]
   plan -- no --> s2b[3. Work from entry text]
+  s2p -- review clean --> s2
+  s2p -. timing criterion .-> planned([STATUS: PLANNED exclusive])
   s2 --> s3
   s2b --> s3[4. Category skill<br/>fix, refactor, feat, chore]
   s3 --> s4[5. Write test<br/>fails before, passes after]

@@ -128,7 +128,7 @@ impl W {
         put(&self.p(".codex/AGENTS.md"), block);
         put(&self.p(".config/opencode/AGENTS.md"), block);
         put(
-            &self.p(".config/opencode/agents/radin-planning.md"),
+            &self.p(".config/opencode/agents/radin-execution.md"),
             "---\ndescription: d\nmode: subagent\n---\nbody\n",
         );
         put(
@@ -579,7 +579,7 @@ fn opencode_version_gate() {
 fn opencode_agent_files_are_validated() {
     let w = w();
     w.hosts_setup("\"opencode\"", "\"opencode\"");
-    let f = w.p(".config/opencode/agents/radin-planning.md");
+    let f = w.p(".config/opencode/agents/radin-execution.md");
     fs::write(
         &f,
         "---\ndescription: d\nmode: subagent\ntools: [bash]\n---\n",

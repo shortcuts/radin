@@ -65,7 +65,7 @@ Pick hosts with `--only`. Each row installs one host:
 | --- | --- | --- |
 | Claude Code | `curl -fsSL <url> \| bash -s -- --only claude` | Skills in `~/.claude/skills`. A radin block in `~/.claude/CLAUDE.md`. Companion hooks in `~/.claude/settings.json` |
 | Codex CLI | `curl -fsSL <url> \| bash -s -- --only codex` | Skills in `~/.agents/skills`. A radin block in `$CODEX_HOME/AGENTS.md`. Hooks run after you trust them in `/hooks` |
-| opencode | `curl -fsSL <url> \| bash -s -- --only opencode` | Skills in `~/.agents/skills`. A radin block in `~/.config/opencode/AGENTS.md`. Seven `radin-<kind>.md` agents. An allow rule for `~/.radin/**` |
+| opencode | `curl -fsSL <url> \| bash -s -- --only opencode` | Skills in `~/.agents/skills`. A radin block in `~/.config/opencode/AGENTS.md`. Six `radin-<kind>.md` agents. An allow rule for `~/.radin/**` |
 
 `<url>` is the `install.sh` URL in the first command. Pass a comma list to install several hosts: `--only claude,codex`.
 
@@ -81,9 +81,6 @@ Without `--only`, a terminal runs a step-by-step wizard (hosts as a checkbox lis
 Without a terminal, the installer installs `claude` only.
 
 Per-host details: [Codex](docs/hosts/codex.md), [opencode](docs/hosts/opencode.md).
-
-**Claude migration:** the first install after this change moves `~/.claude/.radin` to `~/.radin`.
-Restart open Claude sessions.
 
 ## Use it
 
@@ -108,22 +105,13 @@ Every skill follows the [Agent Skills specification](https://agentskills.io/spec
 `install.sh --lane-cap N` sets the most lanes `/radin-batch` runs at once (default 2, kept by `radin update`). `RADIN_LANE_CAP` overrides it for one run. Parallel lanes need the parallel switch on (the TUI `p` key).
 
 A task has a category (`feat`, `fix`, `chore`, `refactor`), an optional priority and
-dependencies, and can sit under an epic. Every field and key: [docs/reference.md](docs/reference.md).
+dependencies, and can sit under an epic. Every field: `radin backlog help`. Every key: `?` in the TUI.
 
 ## The harness
 
-`/radin-batch` and `/radin-do` run the same loop. It follows the orchestrator-workers pattern:
-a thin router drives, and sub-agents work.
-
-- **A small router.** It holds ids, titles and exit codes. A worker reads the task, the plan and the code,
-  then returns one `STATUS:` line.
-- **One worker, one task.** Each worker starts with an empty context and sees only what its task needs.
-- **A verify loop.** The worker checks its own diff and retries a failed check three times.
-  One review gate at the end of the session reviews every commit and files its findings as new tasks.
-- **Just-in-time plans.** radin lints each plan and writes it against the tree as it is now.
-- **Model by role.** The cheaper model runs fact-finding only. Every execution task runs on sonnet.
-- **State on disk.** Interrupt a run at any point and the next run picks up from there.
-- **The CLI does the deterministic work.** Ordering, status and merging are code, not prompts.
+`/radin-batch` and `/radin-do` run the same loop: a thin router drives, and one fresh sub-agent works each task.
+The worker checks its own diff, and one review gate at the end of the session reviews every commit.
+Interrupt a run at any point and the next run picks up from there.
 
 Why it works this way: [docs/how-it-works.md](docs/how-it-works.md).
 Diagrams: [docs/agents/lifecycle.md](docs/agents/lifecycle.md).
@@ -156,7 +144,6 @@ Caveats on unpinned fetches and config repair: [docs/how-it-works.md](docs/how-i
 | Install, update or uninstall | [Install guide](docs/install.md) |
 | Set up Codex or opencode | [Codex](docs/hosts/codex.md), [opencode](docs/hosts/opencode.md) |
 | Do one specific thing | [How-to guides](docs/guides.md) |
-| Look up a command, field or key | [Reference](docs/reference.md) |
 | Understand the design | [How radin works](docs/how-it-works.md), [lifecycle diagrams](docs/agents/lifecycle.md), [decisions](docs/agents/DECISIONS.md) |
 
 ## Contribute

@@ -96,19 +96,10 @@ pub fn task_next(s: &S, want: &str, lane: Option<&str>, io: &mut Io) -> R {
             }
         }
         let entry = s.need_entry(&pid)?;
-        let claimed = if planning {
-            let n = num(&entry, "attempts");
-            s.claim(
-                &pid,
-                "pending",
-                &format!("planning dispatch {} of {MAX_ATTEMPTS}", n + 1),
-            )?
-        } else {
-            if get(&entry, "note").starts_with("planning dispatch") {
-                s.write_entry(&pid, "pending", 0, "", None)?;
-            }
-            s.claim(&pid, "in_progress", "")?
-        };
+        if get(&entry, "note").starts_with("planning dispatch") {
+            s.write_entry(&pid, "pending", 0, "", None)?;
+        }
+        let claimed = s.claim(&pid, "in_progress", "")?;
         if !claimed {
             skip(io, &format!("dispatched {MAX_ATTEMPTS} times without a terminal status (MAX_ATTEMPTS), marked blocked"));
             if want.is_empty() {
@@ -116,14 +107,12 @@ pub fn task_next(s: &S, want: &str, lane: Option<&str>, io: &mut Io) -> R {
             }
             return Ok(1);
         }
-        let kind = if planning { "planning" } else { "execution" };
-        if !planning {
-            if let Ok(dropped) = s.field(&pid, "SKILLS_DROPPED") {
-                let title = s.task_title(&pid);
-                for inst in dropped.lines().filter(|l| !l.is_empty()) {
-                    let t = if title.is_empty() { &pid } else { &title };
-                    s.journal("skill-dropped", &pid, &format!("{t} — {inst}"));
-                }
+        let kind = "execution";
+        if let Ok(dropped) = s.field(&pid, "SKILLS_DROPPED") {
+            let title = s.task_title(&pid);
+            for inst in dropped.lines().filter(|l| !l.is_empty()) {
+                let t = if title.is_empty() { &pid } else { &title };
+                s.journal("skill-dropped", &pid, &format!("{t} — {inst}"));
             }
         }
         let (code, prompt, err) = (s.c.cli)(&s.root, &["prompt", kind, &pid], "");

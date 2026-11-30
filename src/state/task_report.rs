@@ -398,6 +398,10 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
                 }
             ),
         );
+        // An execution leaf that stops at its plan holds the claim; release it so the next pick runs the plan.
+        if let Some(e) = s.entry(id).filter(|e| get(e, "status") == "in_progress") {
+            s.write_entry(id, "pending", num(&e, "attempts"), "", None)?;
+        }
         let _ = writeln!(io.out, "task-report: planned {id}");
         return next_continue(io);
     }

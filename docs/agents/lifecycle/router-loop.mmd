@@ -29,16 +29,12 @@ flowchart TD
   ld -. hotfix lane takes the first slot and the queue head .-> fill
   pick -- round claimed nothing, no lane moved, lane-next exit 1 --> p45[Phase 4.5<br/>session gate: tests, lint, format, review]
   p45 -- findings filed, once --> fill
-  pick -- exit 0 --> kind{kind}
-  kind -- planning --> leafP[[Planning leaf, in its lane]]
-  kind -- execution --> leafE[[Execution leaf]]
+  pick -- exit 0 --> leafE[[Execution leaf<br/>plans first when flagged]]
   leafE -- STATUS line --> report[task-report]
   leafE -. idle, no STATUS .-> nudge[claude: ListAgents, one nudge]
   hb([claude: per-task cron heartbeat, 20 min]) -. fires .-> nudge
   nudge --> report
-  leafP -- STATUS line --> report
   leafE -. agents: leaf returns, no STATUS .-> report
-  leafP -. agents: leaf returns, no STATUS .-> report
   report -- commit on a lane branch --> blocked[done after the lane merge]
   report -- commit leaves its plan paths --> route
   report --> route{next}

@@ -2,7 +2,7 @@
 name: radin-prompt-audit
 description: |
   Use for /radin-prompt-audit. Measures the context agents load in this repo
-  and audits it for dated, redundant or cache-hostile text.
+  and audits it, its tests and its docs for dated, redundant or costly text.
 <!-- host:claude -->
 disable-model-invocation: true
 <!-- /host -->
@@ -52,9 +52,23 @@ List a finding only after you checked the claim against the file it names. Run n
 
 Done when every candidate has either named lines to cut or a one-line reason it stays.
 
-## Step 4: Report
+## Step 4: Audit the tests
 
-Edit nothing. List the findings in the entry format of the patterns file. State the checks you ran: the three tables, and the commit read for each lead. Then give the sums per scope, project first: always-loaded tokens, and tokens saved if every High and Medium finding lands. Savings in the user scope are a note, since this repo cannot change them. A surface with no hit gets "nothing to trim", with its totals.
+List the test files that the window changed: `git log --since <date> --name-only --format=` with the user's date, else the last 50 commits, kept to the repo's test paths. Apply `RADIN_LIB/radin-test-rule.md` to each test added or changed there. Then apply it to the text that tells agents how to write tests: the repo's `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md`. A rule there that contradicts the test rule is a P19 finding.
+
+A P22 finding is High when you quote the other test it repeats or the line that asserts nothing, and Low otherwise.
+
+Done when every listed test has a finding or passes all four questions.
+
+## Step 5: Audit the docs
+
+Apply `RADIN_LIB/radin-doc-rule.md` to each Markdown doc the repo tracks outside `skills/` and `lib/`, paragraph by paragraph. A paragraph that names a symbol, flag or path also present in the source is a P23 candidate. Check it against that source file before you list it.
+
+Done when every doc has a finding or the line "follows the doc rule", with its word count.
+
+## Step 6: Report
+
+Edit nothing. List the findings in the entry format of the patterns file. State the checks you ran: the three tables, the commit read for each lead, and the count of tests and docs audited. Then give the sums per scope, project first: always-loaded tokens, and tokens saved if every High and Medium finding lands. Savings in the user scope are a note, since this repo cannot change them. A surface with no hit gets "nothing to trim", with its totals.
 
 For each entry the user keeps, run `/radin-record`. After a cut lands, run Step 1 again and compare. In the radin repo, set the ceiling in `src/context.rs` to the new total plus 8%. A prose edit that claims to change behavior follows "Measure a prose edit" in `CONTRIBUTING.md`.
 

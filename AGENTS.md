@@ -48,7 +48,7 @@ A new companion that ships stats or a gain command needs a bullet in `skills/rad
 
 ## Storage
 
-The state directory is `<repo-root>/.radin/`, under `$PWD`, shared by every host. It holds `backlog/` (`index.jsonl` and `tasks/<id>.md`), `state/`, `plans/`, and `reviews/` ([rules](docs/agents/DECISIONS.md#state-and-data)). It is the only thing radin writes into a consumer repo, plus one `.radin/` line appended to `.gitignore` on the run that creates or migrates it.
+The state directory is `<repo-root>/.radin/`, under `$PWD`, shared by every host ([rules](docs/agents/DECISIONS.md#state-and-data)). It is the only thing radin writes into a consumer repo, plus one `.radin/` line appended to `.gitignore` on the run that creates or migrates it.
 
 Read and write it only through the CLI (`radin backlog …`, `radin state …`). No code parses `index.jsonl` or `completed.json`, or grabs a task by line number. When no subcommand gives the view you need, add one.
 
@@ -87,7 +87,7 @@ Applies to `skills/*/SKILL.md`, `lib/radin-*.md`, and this file. Style source: [
 - **Use the short, exact word,** one term per concept. Keep "the", "a", "not", "only". Skip em dashes, colon connectors, metaphor nouns, and "simply".
 - **A cut never adds words.** Compare `wc -w` before and after. When no sentence fails the no-op test, leave the file unchanged.
 
-More rules: `/mattpocock-skills:writing-for-agents`, the `STE` output style, `unslop` (human-facing prose), `technical-writing` (docs, READMEs, PR and commit text).
+More rules: `/mattpocock-skills:writing-for-agents`, the `STE` output style, `unslop` (human-facing prose), `technical-writing` (docs, READMEs, PR and commit text). Every doc follows `lib/radin-doc-rule.md`.
 
 ## Delegation: one owner per job
 
@@ -142,7 +142,7 @@ Every `SKILL.md`, lib file and rendered prompt spends the context of the agent t
 
 - A feature is stable only when tests verify every path it adds or changes: install, update, doctor, uninstall, the `radin` dispatcher, the TUI, and each host's render.
 - Run the feature end to end and compare the result with its stated behavior before you call it complete.
-- Reject a test that passes only when everything goes right, pins formatting or escape bytes, or repeats another test's case. Delete a test that another test or a `make check` lint already covers.
+- Every test follows `lib/radin-test-rule.md`. Reject one that pins formatting or escape bytes. Delete one that a `make check` lint already covers.
 
 ## Testing strategy
 

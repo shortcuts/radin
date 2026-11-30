@@ -1,7 +1,7 @@
 # Install, update and uninstall
 
 This guide installs radin and keeps it current. It assumes you use macOS or Linux.
-For every flag and path, see [Reference](reference.md).
+For every flag, run `radin install --help`.
 
 ## Install radin
 
@@ -56,7 +56,7 @@ The installer checks every skill and lib file it writes against `~/.radin/manife
 
 - A path radin did not install stops that host. The other hosts install. Codex and opencode share one render, so they stop together.
 - A file you edited after radin installed it stays as it is. The installer prints `kept <path>`.
-- `--force` moves either one to `~/.radin/backups/<timestamp>/` and installs radin's file. The manifest `backups` map lists each move.
+- `--force` moves either one to `~/.radin/backups/<timestamp>/` and installs radin's file.
 
 `--dry-run` prints `conflict`, `keep` and `backup` lines for the same cases and writes nothing.
 

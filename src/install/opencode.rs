@@ -4,11 +4,10 @@ use crate::jsonedit;
 use std::fs;
 
 /// (kind, description), one agent file each. No ":" or "#", so the YAML value stays plain.
-pub const KINDS: [(&str, &str); 7] = [
-    ("planning", "radin leaf that plans one backlog entry"),
+pub const KINDS: [(&str, &str); 6] = [
     (
         "execution",
-        "radin leaf that implements one planned task and commits it",
+        "radin leaf that plans when flagged, implements one task and commits it",
     ),
     ("review", "radin leaf that reviews a staged diff"),
     ("debug", "radin leaf that diagnoses a failed task"),

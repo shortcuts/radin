@@ -51,8 +51,7 @@ Press `h` to go back to the task body.
 /radin-batch run the --version task
 ```
 
-radin prints the execution order and asks which tasks to run now.
-It may also ask whether to use a worktree. Answer, and the run starts.
+radin prints the execution order and starts the run.
 A sub-agent reads the plan, makes the change, checks its own diff, and commits.
 
 ## 5. Check the result
