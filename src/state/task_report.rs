@@ -1,6 +1,6 @@
 use super::done::{record_done, task_done};
 use super::git::{dirty_files, ok, wip_commit};
-use super::plan_cover::{plan_extras, verify_edits};
+use super::plan_cover::verify_edits;
 use super::store::{get, json_escape, num, MAX_ATTEMPTS};
 use super::{arg, die, S};
 use crate::backlog::{Fail, Io, R};
@@ -484,19 +484,6 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
         if let Some(hash) = hash {
             let unproven = unproven_criteria(s, id);
             let plan = s.plan_files(id);
-            let extras = plan_extras(&s.task_dir(id), &hash, &plan);
-            if !extras.is_empty() {
-                let csv = plan.join(",");
-                s.telemetry(
-                    "out-of-bounds",
-                    &[
-                        format!("task={id}"),
-                        format!("commit={hash}"),
-                        format!("plan={csv}"),
-                        format!("extra={extras}"),
-                    ],
-                );
-            }
             let edits = verify_edits(&s.task_dir(id), &hash, &plan);
             if !edits.is_empty() {
                 s.journal("verify-edit", id, &edits);

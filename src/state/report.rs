@@ -139,12 +139,6 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
     );
     let summaries = pick("summary", true);
     let followups = pick("follow-up", true);
-    let outplan_block = dedupe(
-        pick("out-of-plan", true)
-            .iter()
-            .map(|(i, d)| format!("- {i} — out-of-plan: {d}"))
-            .collect(),
-    );
     let unproven_block = dedupe(
         pick("unproven", true)
             .iter()
@@ -313,10 +307,6 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
         ),
         ("Excluded from this run (left in the backlog):", &excluded),
         ("Uncommitted changes committed this session:", &wip_block),
-        (
-            "Out-of-plan files (commit touched paths its plan's Changes does not list):",
-            &outplan_block,
-        ),
         (
             "Acceptance criteria with no measured Fact line (SUCCESS recorded anyway):",
             &unproven_block,

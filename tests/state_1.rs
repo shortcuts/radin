@@ -29,10 +29,10 @@ fn task_report_accepts_a_commit_inside_the_plan_paths() {
 }
 
 #[test]
-fn task_report_accepts_a_commit_with_a_file_outside_the_plan_and_records_out_of_bounds() {
+fn task_report_accepts_a_commit_outside_the_plan_or_editing_agents_md_and_records_nothing() {
     let w = W::new();
     w.plan_with(&["lib/a.sh"]);
-    w.commit_files(&["lib/a.sh", "lib/other.sh"]);
+    w.commit_files(&["lib/a.sh", "lib/other.sh", "AGENTS.md"]);
     let r = w.report_success();
     assert_eq!(r.code, 0);
     assert!(
@@ -40,14 +40,7 @@ fn task_report_accepts_a_commit_with_a_file_outside_the_plan_and_records_out_of_
         "{}",
         r.out
     );
-    let tele = w.tele.borrow().clone();
-    assert_eq!(tele.len(), 1);
-    assert!(tele[0].starts_with("out-of-bounds "), "{}", tele[0]);
-    assert!(
-        tele[0].contains("plan=lib/a.sh") && tele[0].contains("extra=lib/other.sh"),
-        "{}",
-        tele[0]
-    );
+    assert!(w.tele.borrow().is_empty(), "{:?}", w.tele.borrow());
 }
 
 #[test]

@@ -1,5 +1,4 @@
 use super::git::{dirty_files, g, ok, wip_commit};
-use super::plan_cover::plan_extras;
 use super::queue::{deps_check, release_ready};
 use super::store::{self, get, json_escape, num, MAX_ATTEMPTS};
 use super::{arg, die, mkdir, write, S};
@@ -270,7 +269,6 @@ pub fn task_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
 
 /// Writes the completed line and drops the backlog and steps entries; an empty `hash` means the work is gitignored.
 pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
-    let dir = s.task_dir(id);
     let prov_branch = s.task_branch(id);
     let prov_worktree = s.task_worktree(id);
     let title = s.task_title(id);
@@ -284,7 +282,6 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
             })
         })
         .unwrap_or_default();
-    let out_of_plan = plan_extras(&dir, hash, &s.plan_files(id));
     if s.completed_get(id).is_none() {
         let row = s.find_row(id).unwrap_or_default();
         let col = |i: usize| row.get(i).cloned().unwrap_or_default();
@@ -344,9 +341,6 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
         store::write_atomic(&s.steps, &kept).map_err(|e| die(e.to_string()))?;
     }
     s.journal("done", id, hash);
-    if !out_of_plan.is_empty() {
-        s.journal("out-of-plan", id, &out_of_plan);
-    }
     let _ = writeln!(
         io.out,
         "task-done: {id} recorded at {hash}; backlog and steps entries removed"

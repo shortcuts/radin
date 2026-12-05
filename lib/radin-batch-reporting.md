@@ -4,7 +4,7 @@
 `RADIN_CLI state report --brief`
 prints the report itself: the residual-changes check (it moves files a task's plan names onto that task's branch), the tasks that landed with a Finish follow-up, every `failed`, `blocked` and `excluded` entry with its note, the
 wip commits this session made from uncommitted changes, the skills `task-next` dropped as
-unrunnable by a sub-agent, and the out-of-plan files per task. One thing it cannot do:
+unrunnable by a sub-agent. One thing it cannot do:
 
 - `RADIN_CLI backlog duplicates` finds the duplicate ids and titles manual
   edits leave behind. Exit 0: flag its output in the summary rather than
