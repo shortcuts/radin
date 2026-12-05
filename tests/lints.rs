@@ -223,8 +223,7 @@ fn lint_forbid(root: &Path) -> Vec<String> {
 
 fn token_sites(root: &Path) -> Vec<(String, usize, String)> {
     let tok = re(r"@@skill:([a-z0-9-]+)@@");
-    let mut files = prose_files(root);
-    files.extend(lib_files(root, |n| n.ends_with(".sh")));
+    let files = prose_files(root);
     let mut out = Vec::new();
     for f in files {
         for (i, l) in read(root, &f).unwrap_or_default().lines().enumerate() {
@@ -246,18 +245,7 @@ fn table_rows(root: &Path, rel: &str) -> Vec<Vec<String>> {
 }
 
 fn lint_names(root: &Path) -> Vec<String> {
-    let lit = re(r"/(mattpocock-skills|ponytail|caveman):|/thermo-nuclear");
     let mut out = Vec::new();
-    for f in lib_files(root, |n| n.ends_with(".sh")) {
-        for (i, l) in read(root, &f).unwrap_or_default().lines().enumerate() {
-            if lit.is_match(l) {
-                out.push(format!(
-                    "{f}:{}: skill name outside the table; use radin_skill NAME",
-                    i + 1
-                ));
-            }
-        }
-    }
     let sites = token_sites(root);
     for tbl in lib_files(root, |n| {
         n.starts_with("skill-names-") && n.ends_with(".txt")
@@ -275,12 +263,79 @@ fn lint_names(root: &Path) -> Vec<String> {
     out
 }
 
+fn lint_trigger(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    for f in skill_files(root) {
+        let text = read(root, &f).unwrap_or_default();
+        let mut lines = text.lines().skip_while(|l| !l.starts_with("description:"));
+        let Some(head) = lines.next().and_then(|l| l.strip_prefix("description:")) else {
+            continue;
+        };
+        let first = match head.trim() {
+            "|" | ">" => lines
+                .find(|l| !l.trim().starts_with("<!--"))
+                .unwrap_or_default()
+                .trim(),
+            h => h,
+        };
+        if !(first.starts_with("Use for") || first.starts_with("Apply when")) {
+            out.push(format!(
+                "{f}: description must start \"Use for\" or \"Apply when\""
+            ));
+        }
+    }
+    out
+}
+
+fn lint_shell(root: &Path) -> Vec<String> {
+    let mut files: Vec<_> = fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    let mut dirs: Vec<_> = ["src", "lib", "skills", "hosts", "scripts"]
+        .map(|d| root.join(d))
+        .into();
+    while let Some(d) = dirs.pop() {
+        for p in fs::read_dir(&d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+        {
+            if p.is_dir() {
+                dirs.push(p)
+            } else {
+                files.push(p)
+            }
+        }
+    }
+    let mut out: Vec<String> = files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|x| x == "sh") && **p != root.join("install.sh"))
+        .map(|p| {
+            format!(
+                "{}: install.sh is the only shell file; add a radin subcommand",
+                p.strip_prefix(root).unwrap().display()
+            )
+        })
+        .collect();
+    out.sort();
+    if read(root, "install.sh").is_some_and(|s| s.contains("uname")) {
+        out.push("install.sh: no uname branch; resolve tools with command -v".to_string());
+    }
+    out
+}
+
 fn lint_all(root: &Path) -> Vec<String> {
     let mut out = lint_guard(root);
     out.extend(lint_git(root));
     out.extend(lint_dup(root));
     out.extend(lint_forbid(root));
     out.extend(lint_names(root));
+    out.extend(lint_trigger(root));
+    out.extend(lint_shell(root));
     out
 }
 
@@ -332,6 +387,39 @@ fn raw_git_fails_unless_the_line_says_never() {
     assert_eq!(
         lint_all(t.path()),
         vec!["lib/radin-run.md:1: raw git command in router prose; add a radin subcommand, or state the prohibition with \"never\""]
+    );
+}
+
+#[test]
+fn description_that_is_not_a_trigger_fails() {
+    let t = fixture();
+    put(
+        t.path(),
+        "skills/x/SKILL.md",
+        "---\nname: x\ndescription: |\n  Records a task.\n---\n",
+    );
+    assert_eq!(
+        lint_all(t.path()),
+        vec!["skills/x/SKILL.md: description must start \"Use for\" or \"Apply when\""]
+    );
+}
+
+#[test]
+fn second_shell_file_and_uname_fail() {
+    let t = fixture();
+    put(
+        t.path(),
+        "skills/x/SKILL.md",
+        "---\ndescription: Use for x.\n---\n",
+    );
+    put(t.path(), "install.sh", "case $(uname) in\n");
+    put(t.path(), "skills/x/helper.sh", "");
+    assert_eq!(
+        lint_all(t.path()),
+        vec![
+            "skills/x/helper.sh: install.sh is the only shell file; add a radin subcommand",
+            "install.sh: no uname branch; resolve tools with command -v",
+        ]
     );
 }
 
@@ -400,19 +488,13 @@ fn sentence_repeated_outside_any_host_block_fails() {
 }
 
 #[test]
-fn skill_name_outside_the_table_and_token_missing_from_it_fail() {
+fn skill_token_missing_from_a_table_fails() {
     let t = fixture();
     put(t.path(), "skills/x/SKILL.md", "clean\n");
     for n in ["agents", "claude"] {
         let f = format!("lib/skill-names-{n}.txt");
         put(t.path(), &f, &read(repo(), &f).unwrap());
     }
-    put(t.path(), "lib/radin-scope.sh", "# /ponytail:ponytail\n");
-    assert_eq!(
-        lint_all(t.path()),
-        vec!["lib/radin-scope.sh:1: skill name outside the table; use radin_skill NAME"]
-    );
-    put(t.path(), "lib/radin-scope.sh", "clean\n");
     put(t.path(), "skills/x/SKILL.md", "@@skill:nope@@\n");
     let got = lint_names(t.path());
     assert_eq!(
@@ -426,11 +508,10 @@ fn skill_name_outside_the_table_and_token_missing_from_it_fail() {
 
 fn slash_tokens(root: &Path) -> BTreeSet<String> {
     let tok = re(r#"(^|[\s=])[*_('"]*`?/[a-z0-9][a-z0-9:-]*"#);
-    let mut files = prose_files(root)
+    let files = prose_files(root)
         .into_iter()
         .filter(|f| f.starts_with("skills/") || f.starts_with("lib/"))
         .collect::<Vec<_>>();
-    files.extend(["lib/radin-backlog.sh".into(), "lib/radin-scope.sh".into()]);
     let mut out = BTreeSet::new();
     for f in files {
         for l in read(root, &f).unwrap_or_default().lines() {

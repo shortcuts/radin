@@ -1,8 +1,8 @@
 ---
 name: radin-prompt-audit
 description: |
-  Use for /radin-prompt-audit. Measures the context agents load in this repo
-  and audits it, its tests and its docs for dated, redundant or costly text.
+  Use for /radin-prompt-audit. Audits the context agents load in this repo, its
+  tests and its docs, moves enforceable rules into checks, and ablates the rest.
 <!-- host:claude -->
 disable-model-invocation: true
 <!-- /host -->
@@ -66,10 +66,36 @@ Apply `RADIN_LIB/radin-doc-rule.md` to each Markdown doc the repo tracks outside
 
 Done when every doc has a finding or the line "follows the doc rule", with its word count.
 
-## Step 6: Report
+## Step 6: Classify and enforce
 
-Edit nothing. List the findings in the entry format of the patterns file. State the checks you ran: the three tables, the commit read for each lead, and the count of tests and docs audited. Then give the sums per scope, project first: always-loaded tokens, and tokens saved if every High and Medium finding lands. Savings in the user scope are a note, since this repo cannot change them. A surface with no hit gets "nothing to trim", with its totals.
+Sort each claim of the agent-facing text (root instructions, skills, rule files, spec docs) into one class:
+
+- **Restates code.** The code, a type or a config already says it. Cut it.
+- **Enforceable.** A lint, compiler check, type or test can fail on it. Add the check to the repo's suite with a fixture that shows it failing, run the suite green, then cut the prose. Add the check to the repo's enforcer table when it has one.
+- **Judgment.** No check can hold it. It stays only when it is concise and Step 7 keeps it.
+
+A rule whose check would flag parsed protocol text, such as a `STATUS:` line or a template, stays prose. A check that makes older lint code unreachable removes that code in the same change.
+
+Ask which entries to apply, per `RADIN_LIB/radin-ask-rule.md`. Apply those in the working tree, uncommitted, and hand the rest to `/radin-record`.
+
+## Step 7: Ablate
+
+Run this step when the user asks to prove which text earns its place.
+
+1. **Pre-register.** Before any run, write the task, conditions, probes, rubric and prune rule to a scratch file. The default prune rule: drop the larger text set unless its median beats the smaller set by at least 2 points.
+2. **Pick tasks.** Take 1 or 2 real backlog entries with objective acceptance, one for each kind of work the text under test governs (code, skill prose, docs). Write probes that test the acceptance, never one preferred fix. Run each probe on the base commit and confirm that it fails.
+3. **Build conditions.** Make one commit per condition, which differs only in the text under test. A is the full text. B keeps project facts and drops generic process sections. C is a root file of a few lines with no extra docs.
+4. **Run.** Run 3 replicates per condition, each in its own worktree, through headless `claude -p --output-format stream-json --verbose` started from that worktree. A sub-agent of this session inherits this session's project instructions, so it cannot isolate a condition. Give every run the same prompt, a path with no condition or eval name, and its own build directory. Delete each build directory after its probes run.
+5. **Audit leaks.** From each transcript's `tool_use` inputs, list the instruction files the run opened, its cost and its turns. User-scope config loads in every condition: name it as a confound.
+6. **Grade blind.** Drop the `index` lines from each diff, shuffle the names and keep the key apart. One judge on a different model scores every diff on the rubric, in plan mode. Score = probes + rubric. Read every diff yourself. When you disagree with the judge, suspect the rubric first.
+7. **Prune.** Apply the pre-registered rule. A section that governs work no task exercised is untested: report it, and cut it only on the user's word.
+
+## Step 8: Report
+
+Steps 1 to 5 edit nothing. List the findings in the entry format of the patterns file. State the checks you ran: the three tables, the commit read for each lead, and the count of tests and docs audited. Then give the sums per scope, project first: always-loaded tokens, and tokens saved if every High and Medium finding lands. Savings in the user scope are a note, since this repo cannot change them. A surface with no hit gets "nothing to trim", with its totals.
 
 For each entry the user keeps, run `/radin-record`. After a cut lands, run Step 1 again and compare. In the radin repo, set the ceiling in `src/context.rs` to the new total plus 8%. A prose edit that claims to change behavior follows "Measure a prose edit" in `CONTRIBUTING.md`.
+
+When Step 7 ran, add the scorecard per condition, the files no run opened, where extra text helped or hurt, and each cut the prune rule made. Turn a failure that recurs across runs into a test or lint, never new prose.
 
 **Reply:** the ranked findings, then the two totals that frame them: always-loaded tokens per scope (project, user) and the tokens saved.

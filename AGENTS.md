@@ -4,7 +4,7 @@ radin is a Claude Code plugin of skills, a CLI, and install glue.
 
 ## Hard rules
 
-- **Rust, one binary.** Every deterministic behavior is a `radin` subcommand in `src/`. The crate sets `rust-version = "1.88"`. `install.sh` is the only shell file: POSIX `sh`, checked by `shellcheck` and `shfmt`, because it runs before the binary exists. Add no `uname` branch. Resolve tools with `command -v` or `brew shellenv`. Branch only where a tool differs (`md5` versus `md5sum`).
+- **Rust, one binary.** Every deterministic behavior is a `radin` subcommand in `src/`. `install.sh` stays POSIX `sh`, because it runs before the binary exists. Resolve tools with `command -v` or `brew shellenv`. Branch only where a tool differs (`md5` versus `md5sum`).
 - **`~/.claude` is not ours.** `~/.radin` is. `radin install` writes `.txt` only under `~/.radin/lib` and `.md` only under `~/.radin/hosts/<host>/lib`. It copies only radin's own named files, plus the directories they need. It never deletes with a wildcard or overwrites a file radin does not ship. Eleven exceptions:
   1. The `<!-- radin:begin -->`…`<!-- radin:end -->` block in `~/.claude/CLAUDE.md`.
   2. The `radin wire` snapshot (kept in `~/.radin/backups`) and restore of `settings.json` and `~/.claude.json`.
@@ -78,7 +78,6 @@ Applies to `skills/*/SKILL.md`, `lib/radin-*.md`, and this file. Style source: [
 - **No-op test.** Delete a whole sentence that does not change what the model does. Never trim one word out of it. Measure disputed cases ([how](CONTRIBUTING.md#measure-a-prose-edit)).
 - **Positive over prohibition.** State the target behavior. Keep a prohibition only as a hard guardrail with no positive form, and pair it with the target.
 - **Start at the job.** Open with the task or step 1.
-- **Description is a trigger.** Start "Use for" or "Apply when".
 - **Every sentence carries a value:** a flag, a field, a default, a fallback, or a decision rule.
 - **Bold lead phrase, one imperative sentence.** Add `**Why:**` only when the rule looks wrong without it.
 - **One yes/no `**The test:**` per judgment call.**
@@ -137,12 +136,6 @@ Every `SKILL.md`, lib file and rendered prompt spends the context of the agent t
   - No test makes a network request.
 - Optional: `make verify-hosts` runs the real opencode and codex CLIs. With `VERIFY_ARGS=--install-missing`, it installs a missing CLI with npm.
 - Update the docs in the same commit: `docs/agents/DECISIONS.md` (a new constraint or decision, as one rule plus its `**Why:**`), `docs/agents/lifecycle/*.mmd` (a changed skill flow, run-loop phase, leaf step or task status), the README (a new skill or companion).
-
-## Test coverage
-
-- A feature is stable only when tests verify every path it adds or changes: install, update, doctor, uninstall, the `radin` dispatcher, the TUI, and each host's render.
-- Run the feature end to end and compare the result with its stated behavior before you call it complete.
-- Every test follows `lib/radin-test-rule.md`. Reject one that pins formatting or escape bytes. Delete one that a `make check` lint already covers.
 
 ## Testing strategy
 

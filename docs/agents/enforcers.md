@@ -5,7 +5,9 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | Rule | Enforcer | Gap |
 | --- | --- | --- |
 | Agents-host `SKILL.md` follows the Agent Skills spec | `tests/lints.rs` (`agents_render_of_every_skill_follows_the_agent_skills_spec`: fields, name, description length, body lines) | The spec's `skills-ref validate` is not run. |
-| Rust style and lint | `make lint` and `make check` (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `shellcheck` and `shfmt` on `install.sh`) | Review only for a runtime OS branch (no `uname`). |
+| Rust style and lint | `make lint` and `make check` (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `shellcheck` and `shfmt` on `install.sh`) | None. |
+| `install.sh` is the only shell file and has no `uname` branch | `tests/lints.rs` shell lint (`*.sh` at the root, in `src/`, `lib/`, `skills/`, `hosts/`, `scripts/`) | A runtime OS branch written without `uname`; review only. |
+| A skill description is a trigger | `tests/lints.rs` trigger lint (starts "Use for" or "Apply when") | Whether the trigger phrases match real asks; review only. |
 | `~/.claude` ownership | `tests/cbm_config.rs` and `src/cbm/config.rs` (`allow` keeps foreign rules, follows a symlink, `unallow` removes only radin's), `tests/install_*.rs` ("never overwrites a skill radin did not install", the agents companion skill cases), `SHIPPED` (install copies and uninstall removes only listed names) | Foreign content in the `CLAUDE.md` block and settings restore is untested. |
 | Migration of `~/.claude/.radin` aborts before any write | `tests/install_*.rs` (foreign `~/.radin`, failed `mv`, leftover staging directory, half-migrated, symlinked `~/.claude`, old updater) | An interrupted copy on a real second device is untested. |
 | Rendered `.md` only under `~/.radin/hosts/<host>/lib` | `tests/install_*.rs` layout test, `tests/shipped.rs` (`lib` versus `hostlib` kinds) | None. |
@@ -48,7 +50,7 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | Context a host loads stays under a ceiling | `radin context --check` in `make check` (`ALWAYS_CEILING` and `ROUTE_CEILING` in `src/context.rs`), `tests/context.rs` | The 4-bytes-a-token estimate is rough; `radin stats` shows the measured load. A new `RADIN_LIB/` reference in a lib file raises a route, so a ceiling bump needs a reason in the commit. |
 | Same checks locally and in CI | `make check` and `make test` in `.github/workflows/ci.yml` | Linux run unverified. |
 | Deterministic work lives in the CLI | `tests/lints.rs` raw `git` lint over `lib/radin-run.md` and `lib/radin-batch-*.md` | Other deterministic steps in prose, and a raw `git` outside those files; review only. |
-| No namespaced companion name outside the table | `tests/lints.rs` name lint (`.sh` literals, tokens missing from a table) and its skill-name tests | A bare name written without a slash; review only. |
+| No namespaced companion name outside the table | `tests/lints.rs` name lint (tokens missing from a table) and its skill-name tests | A bare name written without a slash; review only. |
 | Host-specific text lives in host blocks | `src/render.rs` (marker errors, surviving forbidden string) and the `tests/lints.rs` forbid lint with `hosts/forbid-baseline.txt` | A Claude-only idea worded with no forbidden string; review only. |
 | Lifecycle diagrams match the skills and the run loop | None; `make diagrams` regenerates the SVGs | Review only. |
 | Claude render unchanged | `tests/golden_render.rs` and `tests/install_core.rs`, `make golden` | Files outside `SKILL.md` and `lib/*.md` are unhashed. |
