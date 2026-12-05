@@ -208,7 +208,7 @@ defers stays open: append it again as `**Open decision:** <question>, <options>,
 
 ## Phase 4: Lane Loop
 
-A lane is one epic. Its tasks run one at a time, each with its own `task-next`,
+A lane is one track of an epic: `<epic>` or `<epic>.<n>`. Its tasks run one at a time, each with its own `task-next`,
 its own dispatch and its own `task-report`. Repeat the four steps below as rounds.
 
 **Fill slots.** Run `RADIN_CLI state lane-next` until it exits 1 or 2.

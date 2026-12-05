@@ -254,7 +254,8 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         if extra.is_empty() {
             return die("usage: judge <candidate-epic> <running-epic>");
         }
-        let (code, evidence, err) = c.nested(&root, &["backlog", "overlap", id, extra]);
+        let (ea, eb) = (crate::state::lane_epic(id), crate::state::lane_epic(extra));
+        let (code, evidence, err) = c.nested(&root, &["backlog", "overlap", ea, eb]);
         match code {
             0 => {}
             2 => {} // a graph gap is unknown evidence: the judge still decides
@@ -293,8 +294,15 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
             return die("no base branch");
         }
         let list = c.nested(&root, &["backlog", "list", "--order", "created"]);
+        let tracked = if by_epic {
+            String::new()
+        } else {
+            c.nested(&root, &["state", "task-lane", id]).1
+        };
         let lane = if by_epic {
             a(2).to_string()
+        } else if !chomp(&tracked).is_empty() {
+            chomp(&tracked).to_string()
         } else {
             list.1
                 .lines()
@@ -309,7 +317,11 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         sub(&mut body, "SYNC_ANSWER", answer);
         sub(&mut body, "LEAF_CONTRACT", &leaf);
         sub(&mut body, "SYNC_DIR", chomp(&dir.1));
-        sub(&mut body, "SYNC_BASE", &base);
+        sub(
+            &mut body,
+            "SYNC_BASE",
+            &crate::state::lane_base(&lane, &base),
+        );
         sub(&mut body, "SYNC_LANE", &lane);
         let name = if by_epic {
             format!("lane-{lane}")

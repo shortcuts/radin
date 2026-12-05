@@ -52,6 +52,7 @@
   gate-done                    # the gate returned SUCCESS or filed entries: mark the session reviewed for report
   deps-check <id>             # print "dep<TAB>hash" per dependency, exit 1 naming the first unresolved one (radin-prompt.sh)
   task-dir <id>                # print the task's worktree if it exists, else the repo root (radin-prompt.sh)
+  task-lane <id>               # print the task's lane (`<epic>` or a track `<epic>.<n>`); nothing outside lanes mode
   journal-tail [n]             # last n journal events (default 20); each line holds run, and a status line also holds from, dispatch and kind
   plan-covers <plan-csv> <path>  # print in (a listed plan's Changes names the path), test (a test path, exempt) or out
   review-findings              # stdin "<task><TAB><plan|executor|none><TAB><plan path>[<TAB><section>]" per logged review finding (section: plan only, a plan-template label): journal one review-finding event each, print the per-class and per-task rollup

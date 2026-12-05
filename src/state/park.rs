@@ -56,6 +56,7 @@ pub(super) fn sync_lane(s: &S, dir: &Path, lane: &str, id: &str, io: &mut Io) ->
         let _ = writeln!(io.out, "skipped\t{lane}\tno base branch");
         return Ok(0);
     }
+    let base = super::lanes::lane_base(lane, &base);
     if ok(dir, &["merge-base", "--is-ancestor", &base, "HEAD"]) {
         let _ = writeln!(io.out, "current\t{lane}");
         return Ok(0);

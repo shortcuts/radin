@@ -70,6 +70,85 @@ fn lanes_init_rejects_epics_whose_tasks_depend_on_each_other() {
     );
 }
 
+fn tracked_epic(w: &W) {
+    w.cap.set(None);
+    assert_eq!(w.bl(&["epic-add", "ea"], "").code, 0);
+    for (t, deps) in [("a one", ""), ("a two", "a-one"), ("a three", "")] {
+        let mut a = vec!["add", "fix", t, "--epic", "ea"];
+        if !deps.is_empty() {
+            a.extend(["--deps", deps]);
+        }
+        assert_eq!(w.bl(&a, "body\n").code, 0);
+    }
+    w.steps_init("a-one\t1\t\tpending\na-two\t2\ta-one\tpending\na-three\t3\t\tpending\n");
+}
+
+#[test]
+fn one_epic_splits_into_tracks_that_run_beside_each_other() {
+    let w = W::new();
+    tracked_epic(&w);
+    let r = w.state(&["lanes-init"]);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (
+            0,
+            "mode\tlanes\ncap\t2\nlane\tea.1\twaiting\t2\nlane\tea.2\twaiting\t1\n"
+        )
+    );
+    assert_eq!(w.state(&["lane-next"]).out, "start\tea.1\n");
+    let r = w.state(&["lane-next"]);
+    assert_eq!((r.code, r.out.as_str()), (0, "start\tea.2\n"));
+    let r = w.state(&["task-next", "--lane", "ea.2"]);
+    assert!(r.out.starts_with("id\ta-three\n"), "{}", r.all());
+    let r = w.state(&["task-next", "--lane", "ea.1"]);
+    assert!(r.out.starts_with("id\ta-one\n"), "{}", r.all());
+}
+
+#[test]
+fn tracks_merge_into_their_epic_branch_and_the_epic_merges_into_main_once() {
+    let w = W::new();
+    tracked_epic(&w);
+    clean_root(&w);
+    w.state(&["lanes-init"]);
+    w.state(&["lane-next"]);
+    w.state(&["lane-next"]);
+    let main = w.git(&["rev-parse", "HEAD"]);
+    let t1 = lane_tree(&w, "a-one");
+    let a3 = w.git_at(
+        &finish_lane_task(&w, "a-three", "a3.txt"),
+        &["rev-parse", "HEAD"],
+    );
+    assert_eq!(w.state(&["lane-queue", "ea.2"]).out, "queued\tea.2\t1\n");
+    let r = w.state(&["lane-merge"]);
+    assert!(r.out.starts_with("merged\tea.2\t"), "{}", r.all());
+    assert_eq!(w.git(&["rev-parse", "HEAD"]), main);
+    assert!(w.git_ok(&["merge-base", "--is-ancestor", &a3, "radin/ea"]));
+    assert_eq!(w.state(&["lane-gate", "ea.2"]).out, "green\tea.2\n");
+    assert_eq!(w.state(&["lane-done", "ea.2"]).out, "");
+    assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/ea.2"]));
+    assert!(!t1.join("a3.txt").exists());
+    finish_lane_task(&w, "a-one", "a1.txt");
+    let r = w.state(&["lane-sync", "a-two"]);
+    assert!(r.out.starts_with("synced\tea.1\t"), "{}", r.all());
+    assert!(t1.join("a3.txt").exists());
+    finish_lane_task(&w, "a-two", "a2.txt");
+    w.state(&["lane-queue", "ea.1"]);
+    let r = w.state(&["lane-merge"]);
+    assert!(r.out.starts_with("merged\tea.1\t"), "{}", r.all());
+    assert_eq!(w.git(&["rev-parse", "HEAD"]), main);
+    w.state(&["lane-gate", "ea.1"]);
+    assert_eq!(w.state(&["lane-done", "ea.1"]).out, "queued\tea\t1\n");
+    let r = w.state(&["lane-merge"]);
+    assert!(r.out.starts_with("merged\tea\t"), "{}", r.all());
+    assert!(w.git_ok(&["merge-base", "--is-ancestor", &a3, "HEAD"]));
+    assert_eq!(w.git(&["rev-parse", "HEAD^1"]), main);
+    assert_eq!(w.state(&["lane-gate", "ea"]).out, "run\tea\t1\n");
+    w.state(&["lane-gate", "ea", "--report", "STATUS: SUCCESS — ok"]);
+    assert_eq!(w.state(&["lane-done", "ea"]).code, 0);
+    assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/ea"]));
+    assert_eq!(w.state(&["lane-merge"]).code, 1);
+}
+
 #[test]
 fn lane_next_fills_slots_waits_for_merges_and_asks_for_clearance() {
     let w = W::new();

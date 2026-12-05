@@ -15,6 +15,8 @@ mod report;
 mod store;
 mod task_report;
 
+pub use lanes::{lane_base, lane_epic};
+
 use crate::backlog::{Fail, Io, R};
 use crate::manifest::Manifest;
 use crate::paths::Namespace;
@@ -41,7 +43,7 @@ pub struct S<'a> {
 
 const HELP: &str = include_str!("help.txt");
 
-const VERBS: &str = "teardown|steps-init|steps-list|steps-open|steps-waiting|answered|dep-owed|retry|task-next|task-report|task-fact|task-diagnosis|task-done|base-failing|set-status|stuck|stop-check|preflight|resume|recover|recover-reject|report|session-set|session-get|prepare|dirty-check|trace|completed-show|completed-list|unlanded|session-commits|gate-map|leftovers|stash-triage|stash-claim|reconcile|gate-fix|gate-filed|gate-done|deps-check|task-dir|journal-tail|plan-covers|review-findings|finding-classes|pattern-seen|lane-cap|lanes-init|lane-next|lane-done|lane-judge|lanes-show|lanes-view|lane-sync|lane-queue|lane-merge|lane-gate|lanes-recover";
+const VERBS: &str = "teardown|steps-init|steps-list|steps-open|steps-waiting|answered|dep-owed|retry|task-next|task-report|task-fact|task-diagnosis|task-done|base-failing|set-status|stuck|stop-check|preflight|resume|recover|recover-reject|report|session-set|session-get|prepare|dirty-check|trace|completed-show|completed-list|unlanded|session-commits|gate-map|leftovers|stash-triage|stash-claim|reconcile|gate-fix|gate-filed|gate-done|deps-check|task-dir|task-lane|journal-tail|plan-covers|review-findings|finding-classes|pattern-seen|lane-cap|lanes-init|lane-next|lane-done|lane-judge|lanes-show|lanes-view|lane-sync|lane-queue|lane-merge|lane-gate|lanes-recover";
 
 const ID_VERBS: &[&str] = &[
     "task-next",
@@ -60,6 +62,7 @@ const ID_VERBS: &[&str] = &[
     "completed-show",
     "deps-check",
     "task-dir",
+    "task-lane",
     "gate-filed",
     "lane-sync",
 ];
@@ -393,6 +396,7 @@ fn dispatch(c: &Ctx, args: &[String], io: &mut Io) -> R {
         "session-set" => branches::session_set(&s, a),
         "session-get" => branches::session_get(&s, io),
         "task-dir" => branches::task_dir_verb(&s, a, io),
+        "task-lane" => branches::task_lane_verb(&s, a, io),
         "dirty-check" => branches::dirty_check(&s, io),
         "trace" => branches::trace(&s, a, io),
         "completed-show" => branches::completed_show(&s, a, io),

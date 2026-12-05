@@ -91,7 +91,14 @@ pub(super) fn ensure_lane_tree(s: &S, lane: &str, io: &mut Io) -> Result<std::pa
     } else if s.branch_exists(&branch) {
         must(gx(&s.root, &["worktree", "add", &wts, &branch], io))?;
     } else {
-        must(gx(&s.root, &["worktree", "add", &wts, "-b", &branch], io))?;
+        let epic = super::lanes::lane_epic(lane);
+        let mut add = vec!["worktree", "add", &wts, "-b", &branch];
+        let from = format!("radin/{epic}");
+        if epic != lane {
+            ensure_lane_tree(s, epic, io)?;
+            add.push(&from);
+        }
+        must(gx(&s.root, &add, io))?;
     }
     Ok(wt)
 }

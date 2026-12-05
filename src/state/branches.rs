@@ -14,6 +14,17 @@ pub fn task_dir_verb(s: &S, a: &[String], io: &mut Io) -> R {
     Ok(0)
 }
 
+pub fn task_lane_verb(s: &S, a: &[String], io: &mut Io) -> R {
+    if arg(a, 0).is_empty() {
+        return Err(die("usage: task-lane <id>"));
+    }
+    let lane = s.task_lane(arg(a, 0));
+    if !lane.is_empty() {
+        let _ = writeln!(io.out, "{lane}");
+    }
+    Ok(0)
+}
+
 pub fn dirty_check(s: &S, io: &mut Io) -> R {
     io.out.push_str(
         &g(

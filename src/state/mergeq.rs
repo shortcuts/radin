@@ -1,6 +1,7 @@
 use super::gate;
 use super::git::{dirty_files, g, gt, gx};
 use super::land::{ensure_lane_tree, settle_checkout};
+use super::lanes::lane_epic;
 use super::park::{merge_in_progress, sync_lane};
 use super::{arg, die, write, S};
 use crate::backlog::{Io, R};
@@ -80,7 +81,7 @@ pub fn lane_queue(s: &S, a: &[String], io: &mut Io) -> R {
     if let Some(why) = super::lanes::queue_blocker(s, epic)? {
         return Err(die(why));
     }
-    let base = base_of(s)?;
+    let base = super::lanes::lane_base(epic, &base_of(s)?);
     let branch = format!("radin/{epic}");
     let ahead = s.branch_exists(&branch)
         && s.gt(&["rev-list", "--count", &format!("{base}..{branch}")]) != "0";
@@ -109,14 +110,23 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
     if s.lane_mode() != "lanes" {
         return Ok(1);
     }
-    let Some((epic, st)) = read(s).into_iter().find(|(_, st)| st != "held") else {
+    let q = read(s);
+    // A track merges into its epic branch, not the base, so it waits for no base merge or gate.
+    let track = q.iter().find(|(e, st)| st == "queued" && lane_epic(e) != e);
+    let Some((epic, st)) = track
+        .or_else(|| q.iter().find(|(_, st)| st != "held"))
+        .cloned()
+    else {
         return Ok(1);
     };
+    let into = (track.is_some()).then(|| lane_epic(&epic).to_string());
     if st == "merged" {
         let _ = writeln!(io.out, "waiting\t{epic}");
         return Ok(2);
     }
-    if let Some(id) = gate::open_hotfix(s).filter(|id| epic != format!("hotfix-{id}")) {
+    if let Some(id) =
+        gate::open_hotfix(s).filter(|id| into.is_none() && epic != format!("hotfix-{id}"))
+    {
         let _ = writeln!(io.out, "paused\t{epic}\t{id}");
         return Ok(2);
     }
@@ -141,11 +151,17 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
         io.out.push_str(&sync.out);
         return Ok(code);
     }
-    settle_checkout(s, &base, io)?;
+    let (target, base) = match &into {
+        Some(e) => (ensure_lane_tree(s, e, io)?, format!("radin/{e}")),
+        None => {
+            settle_checkout(s, &base, io)?;
+            (s.root.clone(), base)
+        }
+    };
     let msg = format!("merge lane {epic}");
     let branch = format!("radin/{epic}");
     if !gx(
-        &s.root,
+        &target,
         &[
             "merge",
             "--no-ff",
@@ -157,12 +173,17 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
         ],
         io,
     ) {
-        g(&s.root, &["merge", "--abort"]);
+        g(&target, &["merge", "--abort"]);
         return Err(die(format!("cannot merge {branch} into {base}")));
     }
     set(s, &epic, "merged");
-    let h = gt(&s.root, &["rev-parse", "--short=12", "HEAD"]);
-    gate::record_merge(s, &epic, &h);
+    let h = gt(&target, &["rev-parse", "--short=12", "HEAD"]);
+    if into.is_some() {
+        // Its epic passes the gate once, after the epic merges into the base.
+        gate::record_green(s, &epic);
+    } else {
+        gate::record_merge(s, &epic, &h);
+    }
     s.journal("lane-merge", "", &format!("{epic} at {h}"));
     let _ = writeln!(io.out, "merged\t{epic}\t{h}");
     Ok(0)

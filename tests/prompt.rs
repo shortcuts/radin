@@ -149,6 +149,11 @@ impl E {
                     }
                 }
                 ("state", "task-dir") => (0, format!("{}\n", self.proj.display()), String::new()),
+                ("state", "task-lane") => (
+                    0,
+                    fs::read_to_string(self.ns.join("state/lane-fixture")).unwrap_or_default(),
+                    String::new(),
+                ),
                 _ => (1, String::new(), format!("unexpected {a:?}\n")),
             }
         };
@@ -376,6 +381,10 @@ fn prompt_sync_renders_the_lane_and_base() {
         assert!(!text.contains(token), "{token} left in {text}");
     }
     assert_eq!(e.go(&["sync"]).0, 1);
+    fs::write(e.ns.join("state/lane-fixture"), "ea.2\n").unwrap();
+    let text = e.prompt_of(&e.go(&["sync", "t-one"]));
+    assert!(text.contains("lane ea.2"), "{text}");
+    assert!(text.contains("merge of radin/ea into"), "{text}");
 }
 
 #[test]
@@ -390,6 +399,8 @@ fn prompt_sync_lane_renders_the_epic_dir_and_answer() {
     );
     assert!(text.contains("completed-show"), "{text}");
     assert!(!text.contains("The user settled"), "{text}");
+    let text = e.prompt_of(&e.go(&["sync", "--lane", "ea.1", "/tmp/x"]));
+    assert!(text.contains("merge of radin/ea into"), "{text}");
     let out = e.go(&["sync", "--lane", "ea", "/tmp/x", "keep the lane"]);
     let text = e.prompt_of(&out);
     assert!(

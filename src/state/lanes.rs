@@ -24,6 +24,62 @@ fn epics_of(tasks: &[Task]) -> BTreeSet<String> {
     tasks.iter().map(|t| t.epic.clone()).collect()
 }
 
+/// The epic of a lane: `world-render.2` is track 2 of `world-render`. An epic is a slug, so it holds no `.`.
+pub fn lane_epic(lane: &str) -> &str {
+    lane.split('.').next().unwrap_or(lane)
+}
+
+/// The branch a lane syncs from and merges into: a track's epic branch, else `base`.
+pub fn lane_base(lane: &str, base: &str) -> String {
+    match lane_epic(lane) {
+        e if e == lane => base.to_string(),
+        e => format!("radin/{e}"),
+    }
+}
+
+/// `(id, lane)` for every open task of an epic that splits into tracks. A track is one group of open
+/// tasks linked by dependencies inside the epic; the epic's own name is left to its integration branch.
+fn tracks(tasks: &[Task], done: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
+    let open: Vec<&Task> = tasks.iter().filter(|t| !done(&t.id)).collect();
+    let mut root: Vec<usize> = (0..open.len()).collect();
+    fn find(root: &mut [usize], i: usize) -> usize {
+        let mut i = i;
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    }
+    for (i, t) in open.iter().enumerate() {
+        for dep in &t.deps {
+            if let Some(j) = open.iter().position(|x| &x.id == dep && x.epic == t.epic) {
+                let (a, b) = (find(&mut root, i), find(&mut root, j));
+                root[a] = b;
+            }
+        }
+    }
+    let mut groups: BTreeMap<usize, Vec<&Task>> = BTreeMap::new();
+    for (i, t) in open.iter().enumerate() {
+        let r = find(&mut root, i);
+        groups.entry(r).or_default().push(t);
+    }
+    let mut by_epic: BTreeMap<&str, Vec<Vec<&Task>>> = BTreeMap::new();
+    for g in groups.into_values() {
+        by_epic.entry(g[0].epic.as_str()).or_default().push(g);
+    }
+    let mut out = Vec::new();
+    for (epic, mut gs) in by_epic.into_iter().filter(|(_, gs)| gs.len() > 1) {
+        gs.sort_by_key(|g| g.iter().map(|t| t.order).min());
+        for (n, g) in gs.iter().enumerate() {
+            out.extend(
+                g.iter()
+                    .map(|t| (t.id.clone(), format!("{epic}.{}", n + 1))),
+            );
+        }
+    }
+    out
+}
+
 /// Edges come from `epic-set-deps` and from any single task dependency between two run epics.
 fn epic_deps(tasks: &[Task], declared: &[(String, String)]) -> Deps {
     let run = epics_of(tasks);
@@ -169,7 +225,13 @@ fn candidates(
     ordered(tasks, done)
         .into_iter()
         .filter(|e| state(e) == "waiting")
-        .filter(|e| d[e].iter().all(|a| state(a) == "done"))
+        // A track's work reaches the base only with its epic, so another epic waits for that epic.
+        .filter(|e| {
+            d[e].iter().all(|a| {
+                let ea = lane_epic(a);
+                state(a) == "done" && (ea == a || ea == lane_epic(e) || state(ea) == "done")
+            })
+        })
         .filter(|e| first_ready(e, tasks, done).is_some())
         .collect()
 }
@@ -324,6 +386,14 @@ pub fn epic_map(s: &S) -> Result<HashMap<String, String>, Fail> {
     for (id, _) in s.files_in("hotfix") {
         map.insert(id.clone(), format!("hotfix-{id}"));
     }
+    // A task moved to another epic since lanes-init leaves its track.
+    for l in s.read("tracks").lines() {
+        if let Some((id, lane)) = l.split_once('\t') {
+            if let Some(e) = map.get_mut(id).filter(|e| e.as_str() == lane_epic(lane)) {
+                *e = lane.to_string();
+            }
+        }
+    }
     Ok(map)
 }
 
@@ -336,7 +406,7 @@ pub(super) fn lane_names(s: &S) -> Result<Vec<String>, Fail> {
 pub(super) fn is_lane(s: &S, names: &[String], name: &str) -> bool {
     name.starts_with("hotfix-")
         || name == FALLBACK_EPIC
-        || names.iter().any(|n| n == name)
+        || names.iter().any(|n| n == lane_epic(name))
         || s.exists(&format!("lanes/{name}"))
 }
 
@@ -358,6 +428,7 @@ pub fn lanes_init(s: &S, io: &mut Io) -> R {
             let _ = std::fs::remove_file(p);
         }
     }
+    s.rm("tracks");
     let r = Run::load(s)?;
     if r.tasks.is_empty() {
         return Err(die("no tasks in the run"));
@@ -372,6 +443,13 @@ pub fn lanes_init(s: &S, io: &mut Io) -> R {
     if let Some(msg) = cycle_message(&r.tasks, &r.deps) {
         return Err(die(msg));
     }
+    // Recorded once per run: a task added later must not rename a running track.
+    let split = tracks(&r.tasks, &r.done());
+    if !split.is_empty() {
+        let lines: String = split.iter().map(|(id, l)| format!("{id}\t{l}\n")).collect();
+        write(s, "tracks", &lines);
+    }
+    let r = Run::load(s)?;
     let cap = s.lane_cap()?;
     let m = mode(s.session_parallel(), cap, &r.tasks, &r.deps);
     for (_, p) in s.files_in("lanes") {
@@ -430,7 +508,8 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
                 return lane_next(s, &["--cleared".into(), all.join(",")], io);
             }
             for e in c {
-                let _ = writeln!(io.out, "judge\t{e}\t{}", running.join(","));
+                let others = other_epics(&e, &running);
+                let _ = writeln!(io.out, "judge\t{e}\t{}", others.join(","));
             }
             Ok(2)
         }
@@ -445,10 +524,11 @@ fn auto_clear(s: &S, candidate: &str, running: &[String]) -> bool {
             .and_then(|l| l.split_once("\tb="))
             .is_some_and(|(a, b)| a != "0" && b != "0")
     };
-    let seen: Vec<(String, i32, String, String)> = running
+    // Tracks of one epic share no dependency, and git merges what they both touch.
+    let seen: Vec<(String, i32, String, String)> = other_epics(candidate, running)
         .iter()
         .map(|r| {
-            let (code, out, err) = s.bl(&["overlap", candidate, r], "");
+            let (code, out, err) = s.bl(&["overlap", lane_epic(candidate), lane_epic(r)], "");
             (r.clone(), code, out, err)
         })
         .collect();
@@ -468,6 +548,14 @@ fn auto_clear(s: &S, candidate: &str, running: &[String]) -> bool {
         }
     }
     clear
+}
+
+fn other_epics(candidate: &str, running: &[String]) -> Vec<String> {
+    running
+        .iter()
+        .filter(|r| lane_epic(r) != lane_epic(candidate))
+        .cloned()
+        .collect()
 }
 
 fn flatten(out: &str, err: &str) -> String {
@@ -515,7 +603,7 @@ pub fn lane_judge(s: &S, a: &[String], io: &mut Io) -> R {
     } else {
         ("no", format!("no PARALLEL line: {line}"))
     };
-    let (_, out, err) = s.bl(&["overlap", c, r], "");
+    let (_, out, err) = s.bl(&["overlap", lane_epic(c), lane_epic(r)], "");
     record_judged(s, c, r, verdict, &reason, &flatten(&out, &err));
     let _ = writeln!(io.out, "judged\t{c}\t{r}\t{verdict}");
     Ok(0)
@@ -565,6 +653,29 @@ pub fn lane_done(s: &S, a: &[String], io: &mut Io) -> R {
     }
     write(s, &format!("lanes/{e}"), "done\n");
     s.journal("lane-done", "", e);
+    if lane_epic(e) != e && s.lane_mode() == "lanes" {
+        return queue_epic(s, lane_epic(e), io);
+    }
+    Ok(0)
+}
+
+/// After its last track, the epic branch takes the base merge queue like any lane.
+fn queue_epic(s: &S, epic: &str, io: &mut Io) -> R {
+    let r = Run::load(s)?;
+    let open = |l: &str| lane_epic(l) == epic && l != epic && r.lane_state(l) != "done";
+    let marked = s.files_in("lanes").into_iter().map(|(l, _)| l);
+    if r.deps.keys().cloned().chain(marked).any(|l| open(&l)) {
+        return Ok(0);
+    }
+    write(s, &format!("lanes/{epic}"), "running\n");
+    s.journal("lane-start", "", epic);
+    let mut q = Io::default();
+    super::mergeq::lane_queue(s, &[epic.to_string()], &mut q)?;
+    io.out.push_str(&q.out);
+    io.err.push_str(&q.err);
+    if q.out.starts_with("empty\t") {
+        return lane_done(s, &[epic.to_string()], io);
+    }
     Ok(0)
 }
 
@@ -700,6 +811,29 @@ mod tests {
     }
 
     #[test]
+    fn tracks_split_an_epic_on_open_in_epic_dependencies_only() {
+        let tasks = [
+            t("a1", "a", 1, &[]),
+            t("a2", "a", 2, &["a1"]),
+            t("a3", "a", 3, &["a1"]),
+            t("a4", "a", 4, &["b1"]),
+            t("b1", "b", 5, &[]),
+        ];
+        let pairs = |done: &dyn Fn(&str) -> bool| -> Vec<String> {
+            tracks(&tasks, done)
+                .into_iter()
+                .map(|(id, l)| format!("{id}={l}"))
+                .collect()
+        };
+        let all = ["a1=a.1", "a2=a.1", "a3=a.1", "a4=a.2"];
+        assert_eq!(pairs(&none), all);
+        assert_eq!(
+            pairs(&|id: &str| id == "a1"),
+            ["a2=a.1", "a3=a.2", "a4=a.3"]
+        );
+    }
+
+    #[test]
     fn an_epic_outside_the_run_adds_no_edge() {
         let two = [t("a1", "a", 1, &[]), t("b1", "b", 2, &[])];
         assert_eq!(mode_of(true, 2, &two, &[("b", "gone")]), "lanes");
@@ -729,6 +863,22 @@ mod tests {
         assert_eq!(candidates(&tasks, &d, &st, &none), ["a"]);
         let st = |e: &str| if e == "a" { "done" } else { "waiting" };
         assert_eq!(candidates(&tasks, &d, &st, &none), ["b"]);
+        let tracked = [
+            t("a1", "a.1", 5, &[]),
+            t("a2", "a.2", 6, &[]),
+            t("b1", "b", 1, &["a1"]),
+        ];
+        let d = epic_deps(&tracked, &[]);
+        let st = |e: &str| if e == "a.1" { "done" } else { "waiting" };
+        assert_eq!(candidates(&tracked, &d, &st, &none), ["a.2"]);
+        let st = |e: &str| {
+            if e == "a.1" || e == "a" {
+                "done"
+            } else {
+                "waiting"
+            }
+        };
+        assert_eq!(candidates(&tracked, &d, &st, &none), ["b", "a.2"]);
     }
 
     fn names(v: &[&str]) -> Vec<String> {
