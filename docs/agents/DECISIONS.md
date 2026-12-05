@@ -231,7 +231,7 @@ What an audit checks prose against:
 - **A radin stash is judged against every open task and applied, never popped, into that task's tree.** **Why:** the stash message names the task about to start, not the owner of the work, and `pop` loses the only copy on a conflict.
 - **A leaf records its own base's red tests, and `prepare` runs no test.** **Why:** each task has its own base, and the CLI holds no test command. **Accepted cost:** a red base test the diff never reaches goes unrecorded.
 - **A sub-agent never spawns a sub-agent.** The leaf contract states it once.
-- **A task's lane, branch and worktree are derived at call time, never recorded.** The one record is `tracks`, written by `lanes-init`, and it applies only while the task stays in its epic. **Why:** a recorded value goes stale when the task's epic changes. A track derived at call time would rename a running lane when a task added mid-run links two tracks.
+- **A task's lane, branch and worktree are derived at call time, never recorded.** The one record is `tracks`, written by `lanes-init`, and it applies only while the task stays in its epic. A task that joins a split epic later takes a new track. **Why:** a recorded value goes stale when the task's epic changes. A track derived at call time would rename a running lane when a task added mid-run links two tracks.
 - **`steps-init` deletes the legacy marker paths after the run start lands leftovers.** **Accepted cost:** a legacy finished task whose branch was deleted by hand reruns.
 
 ## The human TUI

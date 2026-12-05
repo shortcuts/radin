@@ -353,7 +353,20 @@ impl<'a, 'b> Run<'a, 'b> {
     }
 
     fn count(&self, epic: &str) -> usize {
-        self.tasks.iter().filter(|t| t.epic == epic).count()
+        self.tasks
+            .iter()
+            .filter(|t| t.epic == epic || lane_epic(&t.epic) == epic)
+            .count()
+    }
+
+    /// Lanes with a marker but no task of their own: an epic branch merging its tracks.
+    fn merging(&self) -> Vec<String> {
+        self.s
+            .files_in("lanes")
+            .into_iter()
+            .map(|(l, _)| l)
+            .filter(|l| !self.deps.contains_key(l))
+            .collect()
     }
 }
 
@@ -387,11 +400,21 @@ pub fn epic_map(s: &S) -> Result<HashMap<String, String>, Fail> {
         map.insert(id.clone(), format!("hotfix-{id}"));
     }
     // A task moved to another epic since lanes-init leaves its track.
+    let mut last: HashMap<String, u32> = HashMap::new();
     for l in s.read("tracks").lines() {
         if let Some((id, lane)) = l.split_once('\t') {
-            if let Some(e) = map.get_mut(id).filter(|e| e.as_str() == lane_epic(lane)) {
+            let (epic, n) = lane.split_once('.').unwrap_or((lane, ""));
+            let top = last.entry(epic.to_string()).or_default();
+            *top = (*top).max(n.parse().unwrap_or(0));
+            if let Some(e) = map.get_mut(id).filter(|e| e.as_str() == epic) {
                 *e = lane.to_string();
             }
+        }
+    }
+    // A task that joins a split epic mid-run takes a new track: the epic's own lane only merges.
+    for e in map.values_mut() {
+        if let Some(n) = last.get(e.as_str()) {
+            *e = format!("{e}.{}", n + 1);
         }
     }
     Ok(map)
@@ -671,11 +694,12 @@ fn queue_epic(s: &S, epic: &str, io: &mut Io) -> R {
     s.journal("lane-start", "", epic);
     let mut q = Io::default();
     super::mergeq::lane_queue(s, &[epic.to_string()], &mut q)?;
-    io.out.push_str(&q.out);
     io.err.push_str(&q.err);
+    // Only `queued` reaches the router, so an `empty` line cannot route to a second lane-done.
     if q.out.starts_with("empty\t") {
-        return lane_done(s, &[epic.to_string()], io);
+        return lane_done(s, &[epic.to_string()], &mut Io::default());
     }
+    io.out.push_str(&q.out);
     Ok(0)
 }
 
@@ -688,6 +712,7 @@ pub fn lanes_show(s: &S, io: &mut Io) -> R {
     let r = Run::load(s)?;
     let _ = writeln!(io.out, "mode\t{m}\ncap\t{}", r.limit(&m)?);
     let mut order = ordered(&r.tasks, &r.done());
+    order.extend(r.merging());
     order.sort_by_key(|e| r.lane_state(e) == "waiting");
     let mut started: Vec<String> = order
         .iter()
@@ -731,7 +756,11 @@ pub fn lanes_view(s: &S, io: &mut Io) -> R {
     }
     let r = Run::load(s)?;
     let queue = super::mergeq::read(s);
-    for e in r.running() {
+    let merging = r
+        .merging()
+        .into_iter()
+        .filter(|e| r.lane_state(e) == "running");
+    for e in r.running().into_iter().chain(merging) {
         let task = r
             .tasks
             .iter()

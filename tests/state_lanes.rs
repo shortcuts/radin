@@ -102,6 +102,34 @@ fn one_epic_splits_into_tracks_that_run_beside_each_other() {
     assert!(r.out.starts_with("id\ta-three\n"), "{}", r.all());
     let r = w.state(&["task-next", "--lane", "ea.1"]);
     assert!(r.out.starts_with("id\ta-one\n"), "{}", r.all());
+    assert_eq!(
+        w.bl(&["add", "fix", "a four", "--epic", "ea"], "body\n")
+            .code,
+        0
+    );
+    assert_eq!(w.state(&["gate-filed", "a-four"]).code, 0);
+    assert_eq!(w.state(&["task-lane", "a-four"]).out, "ea.3\n");
+}
+
+#[test]
+fn an_epic_with_no_track_commit_closes_inside_lane_done() {
+    let w = W::new();
+    tracked_epic(&w);
+    clean_root(&w);
+    w.state(&["lanes-init"]);
+    for lane in ["ea.1", "ea.2"] {
+        w.write(&format!(".radin/state/lanes/{lane}"), "running\n");
+        w.state(&["teardown"]);
+        assert_eq!(
+            w.state(&["lane-queue", lane]).out,
+            format!("empty\t{lane}\n")
+        );
+    }
+    assert_eq!(w.state(&["lane-done", "ea.2"]).out, "");
+    let r = w.state(&["lane-done", "ea.1"]);
+    assert_eq!((r.code, r.out.as_str()), (0, ""), "{}", r.all());
+    assert!(w.state(&["lanes-show"]).out.contains("lane\tea\tdone\t3\n"));
+    assert_eq!(w.state(&["lane-merge"]).code, 1);
 }
 
 #[test]
@@ -138,6 +166,9 @@ fn tracks_merge_into_their_epic_branch_and_the_epic_merges_into_main_once() {
     assert_eq!(w.git(&["rev-parse", "HEAD"]), main);
     w.state(&["lane-gate", "ea.1"]);
     assert_eq!(w.state(&["lane-done", "ea.1"]).out, "queued\tea\t1\n");
+    let shown = w.state(&["lanes-show"]).out;
+    assert!(shown.contains("lane\tea\trunning\t0\n"), "{shown}");
+    assert!(w.state(&["lanes-view"]).out.starts_with("lane\tea\t-\t"));
     let r = w.state(&["lane-merge"]);
     assert!(r.out.starts_with("merged\tea\t"), "{}", r.all());
     assert!(w.git_ok(&["merge-base", "--is-ancestor", &a3, "HEAD"]));
