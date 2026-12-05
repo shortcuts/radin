@@ -132,6 +132,11 @@ pub fn run_in(
         }
         None => fail(1, USAGE.to_string()),
         Some("help") => (0, USAGE.to_string(), String::new()),
+        Some("--version") => (
+            0,
+            format!("radin {}\n", env!("CARGO_PKG_VERSION")),
+            String::new(),
+        ),
         Some("backlog") => {
             let mut e = backlog::Env::process(host, env);
             if cwd != Path::new(".") {
@@ -244,6 +249,13 @@ mod tests {
     #[test]
     fn help_prints_usage_to_stdout() {
         assert_eq!(go(&["help"], &[]), (0, USAGE.to_string(), String::new()));
+    }
+
+    #[test]
+    fn version_flag_prints_the_crate_version() {
+        // release-please bumps Cargo.toml each release, so a hand-written version would go stale.
+        let want = format!("radin {}\n", env!("CARGO_PKG_VERSION"));
+        assert_eq!(go(&["--version"], &[]), (0, want, String::new()));
     }
 
     #[test]
