@@ -14,7 +14,9 @@ pub struct Gap {
     pub detail: String,
 }
 
-const RETRY_WAIT_MS: u64 = 300;
+// A busy CBM daemon took over a second to clear in real runs, so one 300 ms retry still left gaps.
+const RETRY_WAITS_MS: [u64; 3] = [300, 1000, 2000];
+const MAX_PAGES: usize = 50;
 
 fn gap(kind: &'static str, detail: impl Into<String>) -> Vec<Gap> {
     vec![Gap {
@@ -32,9 +34,11 @@ fn call(tool: &str, flags: &[&str]) -> Result<Value, Vec<Gap>> {
             .map_err(|e| gap("graph-cli", format!("{tool}: {e}")))
     };
     let mut o = run()?;
-    // A busy CBM daemon clears in seconds, so one bounded retry saves a false gap.
-    if !o.status.success() && String::from_utf8_lossy(&o.stderr).contains("daemon") {
-        std::thread::sleep(std::time::Duration::from_millis(RETRY_WAIT_MS));
+    for ms in RETRY_WAITS_MS {
+        if o.status.success() || !String::from_utf8_lossy(&o.stderr).contains("daemon") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(ms));
         o = run()?;
     }
     if !o.status.success() {
@@ -124,27 +128,43 @@ pub fn load(repo_root: &Path, files: &[String]) -> Result<Vec<Edge>, Vec<Gap>> {
     let query = format!(
         "MATCH (a)-[r:CALLS]->(b) WHERE a.file_path IN {list} OR b.file_path IN {list} RETURN a.qualified_name, a.file_path, b.qualified_name, b.file_path"
     );
-    let v = call(
-        "query_graph",
-        &[
+    let mut rows: Vec<Value> = Vec::new();
+    let mut cursor = String::new();
+    // The CLI caps each page by an output budget whatever --max-rows says, so follow its cursor.
+    for _ in 0..MAX_PAGES {
+        let mut flags = vec![
             "--project",
             &project,
             "--query",
             &query,
             "--max-rows",
             "99998",
-        ],
-    )?;
-    if v["has_more"].as_bool() == Some(true) || v["truncated"].as_bool() == Some(true) {
-        return Err(gap("truncated", "query_graph has_more or truncated"));
+        ];
+        if !cursor.is_empty() {
+            flags.extend(["--cursor", &cursor]);
+        }
+        let v = call("query_graph", &flags)?;
+        rows.extend(v["rows"].as_array().cloned().unwrap_or_default());
+        if v["has_more"].as_bool() != Some(true) && v["truncated"].as_bool() != Some(true) {
+            cursor.clear();
+            break;
+        }
+        match v["next_cursor"].as_str() {
+            Some(c) if !c.is_empty() => cursor = c.to_string(),
+            _ => return Err(gap("truncated", "query_graph has_more with no next_cursor")),
+        }
+    }
+    if !cursor.is_empty() {
+        return Err(gap(
+            "truncated",
+            format!("query_graph more than {MAX_PAGES} pages"),
+        ));
     }
     let prefix = format!("{project}.");
     let cell = |r: &Value, i: usize| r[i].as_str().unwrap_or("").to_string();
     let strip = |s: String| s.strip_prefix(&prefix).map_or(s.clone(), str::to_string);
-    Ok(v["rows"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    Ok(rows
+        .iter()
         .map(|r| Edge {
             src_qn: strip(cell(r, 0)),
             src_file: cell(r, 1),

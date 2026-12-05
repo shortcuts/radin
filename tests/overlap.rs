@@ -32,7 +32,7 @@ impl W {
         stub(
             &w.bin,
             "codebase-memory-mcp",
-            "echo \"$*\" >> \"$STUB/calls.log\"\nf=\"$STUB/$2.json\"\n[ -f \"$f\" ] || { echo '{\"error\":\"stub\"}' >&2; exit 1; }\ncat \"$f\"\n",
+            "echo \"$*\" >> \"$STUB/calls.log\"\nf=\"$STUB/$2.json\"\nprev=\nfor a; do [ \"$prev\" = --cursor ] && f=\"$STUB/$2.$a.json\"; prev=$a; done\nb=\"$STUB/busy-$2\"\nif [ -s \"$b\" ]; then n=$(cat \"$b\"); echo $((n - 1)) > \"$b\"; [ \"$n\" -gt 0 ] && { echo 'CBM CLI could not start because an active pre-coordination or unverified CBM daemon' >&2; exit 1; }; fi\n[ -f \"$f\" ] || { echo '{\"error\":\"stub\"}' >&2; exit 1; }\ncat \"$f\"\n",
         );
         w
     }
@@ -178,8 +178,14 @@ fn a_directory_counts_only_when_a_task_names_it() {
 fn symbol_tier_prints_call_and_common_evidence() {
     let w = W::new();
     w.rust_epics();
-    w.healthy_graph(
-        "[[\"p.a_fn\",\"src/a.rs\",\"p.b_fn\",\"src/b.rs\"],[\"p.a_fn\",\"src/a.rs\",\"p.util\",\"u.rs\"],[\"p.b_fn\",\"src/b.rs\",\"p.util\",\"u.rs\"]]",
+    w.healthy_graph("[[\"p.b_fn\",\"src/b.rs\",\"p.util\",\"u.rs\"]]");
+    w.stub_json(
+        "query_graph",
+        "{\"rows\":[[\"p.a_fn\",\"src/a.rs\",\"p.b_fn\",\"src/b.rs\"],[\"p.a_fn\",\"src/a.rs\",\"p.util\",\"u.rs\"]],\"has_more\":true,\"truncated\":true,\"next_cursor\":\"c2\"}",
+    );
+    w.stub_json(
+        "query_graph.c2",
+        "{\"rows\":[[\"p.b_fn\",\"src/b.rs\",\"p.util\",\"u.rs\"]],\"has_more\":false,\"truncated\":false}",
     );
     let r = w.overlap(true);
     assert_eq!(r.code, 0, "{}", r.err);
@@ -199,6 +205,18 @@ symbol\tcommon\tutil\tu.rs\tsrc/a.rs\tsrc/b.rs\n"
         q.contains("src/a.rs") && q.contains("src/b.rs") && !q.contains("lib/shared.rs"),
         "{q}"
     );
+}
+
+#[test]
+fn a_busy_graph_daemon_is_retried_until_it_answers() {
+    let w = W::new();
+    w.rust_epics();
+    w.healthy_graph("[]");
+    fs::write(w.root.join("busy-list_projects"), "2").unwrap();
+    let r = w.overlap(true);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert_eq!(w.calls().matches("list_projects").count(), 3);
+    assert_eq!(w.telemetry(), "");
 }
 
 #[test]
