@@ -38,21 +38,24 @@ fn codex_box() -> Sandbox {
 }
 
 #[test]
-fn the_wizard_walks_hosts_models_and_package_manager_then_prints_the_review_box_and_installs() {
+fn the_wizard_walks_hosts_models_lanes_and_package_manager_then_prints_the_review_box_and_installs()
+{
     let s = codex_box();
     let mut t = term(&s, &[]);
     t.wait_for("Install radin for");
     t.keys("\r");
     t.keys("\r");
     t.keys("\r");
+    t.keys("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     for want in [
-        "Step 1/3  Hosts > Models > Package manager",
+        "Step 1/4  Hosts > Models > Parallel lanes > Package manager",
         "> [x] Claude Code",
         "[ ] Codex CLI",
         "┌─ Review ",
         "Hosts            Claude Code ",
+        "Parallel lanes   2 at once",
         "[1/6] Installing radin",
     ] {
         assert!(o.contains(want), "{want}\n{o}");
@@ -71,9 +74,10 @@ fn left_returns_to_the_previous_step_and_keeps_its_answer() {
     t.keys("\r");
     t.keys("\r");
     t.keys("\r");
+    t.keys("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
-    assert!(o.matches("Step 1/3").count() >= 2, "{o}");
+    assert!(o.matches("Step 1/4").count() >= 2, "{o}");
     assert!(o.contains("Hosts            Claude Code, Codex CLI"), "{o}");
 }
 
@@ -86,6 +90,7 @@ fn unticking_every_host_is_refused_and_the_list_stays() {
     t.keys("\r");
     t.wait_for("pick at least one host");
     t.keys(" ");
+    t.keys("\r");
     t.keys("\r");
     t.keys("\r");
     t.keys("\r");
@@ -107,13 +112,17 @@ fn arrow_keys_move_the_selection_and_enter_confirms_it() {
     t.keys("\x1b[B\r");
     t.wait_for("fact-finding sub-agents");
     t.keys("\r");
+    t.wait_for("Parallel lanes");
+    t.keys("\x1b[A\r");
     t.keys("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
-    assert!(
-        o.contains("Models           haiku: planning, execution, review, debug"),
-        "{o}"
-    );
+    for want in [
+        "Models           haiku: planning, execution, review, debug",
+        "Parallel lanes   off",
+    ] {
+        assert!(o.contains(want), "{want}\n{o}");
+    }
 }
 
 #[test]

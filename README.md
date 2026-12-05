@@ -102,7 +102,7 @@ Record, plan, execute, review. Each skill runs in your own conversation, so it c
 
 Every skill follows the [Agent Skills specification](https://agentskills.io/specification). The Codex and opencode installs carry only `name` and `description` in the frontmatter. The Claude install adds `argument-hint` and `disable-model-invocation`, which are Claude Code extensions.
 
-`install.sh --lane-cap N` sets the most lanes `/radin-batch` runs at once (default 2, kept by `radin update`). `RADIN_LANE_CAP` overrides it for one run. Parallel lanes need the parallel switch on (the TUI `p` key).
+The installer asks how many lanes `/radin-batch` runs at once: off, 2, 3 or 4 (default 2). `install.sh --lane-cap N` sets it without the question, and `radin update` keeps it without asking. Off runs one sub-agent at a time. `RADIN_LANE_CAP` overrides it for one run. Parallel lanes need the parallel switch on (the TUI `p` key).
 
 A task has a category (`feat`, `fix`, `chore`, `refactor`), an optional priority and
 dependencies, and can sit under an epic. Every field: `radin backlog help`. Every key: `?` in the TUI.

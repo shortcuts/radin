@@ -358,14 +358,15 @@ fn no_flag_no_terminal_installs_claude_only_even_with_codex_on_path() {
 }
 
 #[test]
-fn picking_mise_installs_rtk_through_mise_not_brew() {
+fn picking_mise_and_lanes_off_installs_rtk_through_mise_and_stores_lane_cap_one() {
     let s = Sandbox::new();
     s.add("mise");
-    let r = s.run_env(&["install"], "2\n2\n", &[]);
+    let r = s.run_env(&["install"], "2\n1\n2\n", &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(s.log("mise").contains("aqua:rtk-ai/rtk"));
     assert!(!s.log("brew").contains("install rtk"));
     assert_eq!(s.manifest()["package_manager"], "mise");
+    assert_eq!(s.manifest()["lane_cap"], 1);
 }
 
 #[test]

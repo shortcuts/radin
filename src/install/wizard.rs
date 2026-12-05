@@ -16,6 +16,7 @@ fn label(step: &str) -> &'static str {
     match step {
         "hosts" => "Hosts",
         "models" => "Models",
+        "lanes" => "Parallel lanes",
         _ => "Package manager",
     }
 }
@@ -58,6 +59,9 @@ impl Session<'_> {
             }
             if self.is_selected("claude") {
                 steps.push("models");
+            }
+            if self.o.lane_cap.is_none() {
+                steps.push("lanes");
             }
             if self.brew.is_some() || self.mise.is_some() {
                 steps.push("pkg");
@@ -173,10 +177,11 @@ impl Session<'_> {
         } else {
             rows.push(row("Models", "n/a, Claude Code not selected"));
         }
-        rows.push(row(
-            "Concurrency",
-            &format!("{} lanes at once", self.lane_cap),
-        ));
+        let lanes = match self.lane_cap {
+            1 => "off".to_string(),
+            n => format!("{n} at once"),
+        };
+        rows.push(row("Parallel lanes", &lanes));
         rows.push(row("Package manager", &self.pkg));
         let into = self.rh.strip_prefix(&self.home).unwrap_or(&self.rh);
         rows.push(row("Install into", &format!("~/{}", into.display())));
@@ -224,6 +229,7 @@ impl Session<'_> {
             let back = match name {
                 "hosts" => self.step_hosts(&mut checked, can_back)?,
                 "models" => self.step_models(can_back)?,
+                "lanes" => self.step_lanes(can_back)?,
                 _ => match self.wiz_pkg(can_back)? {
                     Answer::Back => true,
                     Answer::Value(p) => {
@@ -258,6 +264,20 @@ impl Session<'_> {
                     .map(|h| h.0)
                     .filter(|id| ids.iter().any(|i| i == id))
                     .collect();
+                Ok(false)
+            }
+        }
+    }
+
+    /// Off stores a lane cap of 1, which keeps every run in main mode.
+    fn step_lanes(&mut self, can_back: bool) -> Result<bool, Abort> {
+        let opts: Vec<String> = ["off", "2 lanes", "3 lanes", "4 lanes"]
+            .map(String::from)
+            .to_vec();
+        match self.pick_one("Parallel lanes for radin-batch", 2, &opts, can_back)? {
+            Answer::Back => Ok(true),
+            Answer::Value(i) => {
+                self.lane_cap = i as u32;
                 Ok(false)
             }
         }
