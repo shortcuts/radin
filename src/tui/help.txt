@@ -4,13 +4,16 @@ legend
   own badge colour; an epic header row is bold cyan. 256 colours when TERM
   or COLORTERM says so, else 16. NO_COLOR (non-empty) keeps bold, dim and
   reverse video only.
-  A * in the left margin marks a row matching the active / search.
+  / filters the list as you type: every word must appear in the id, title
+  or epic. esc at the prompt restores the last filter; esc in the list
+  clears it.
   Creation order is the default sort every start returns to.
   par in the header is the parallel switch radin-batch reads at its start
   (? = unreadable).
   At 100 columns or more the detail is the right-hand 60% of the screen;
   under that, enter opens it full-screen.
-  : opens the command palette: type to filter, up/down to pick, enter runs.
+  ^p opens the command palette: type to filter, ^n/^p or up/down to pick,
+  enter runs. ^n/^p also move in a picker and at the / prompt.
   Tasks live in .radin/backlog/ in this repo.
 
 j/k scroll  any other key closes

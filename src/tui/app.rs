@@ -360,12 +360,29 @@ impl<'a> App<'a> {
         };
     }
 
+    /// Applies a filter as it is typed; `keep` holds the selected row when it still shows, else the first row is selected.
+    fn set_filter(&mut self, q: String, keep: bool) {
+        let id = self.m.ident();
+        self.m.search = q;
+        self.m.build_rows();
+        self.m.sel = self
+            .m
+            .rows
+            .iter()
+            .position(|r| matches!(r, Row::Task(_)))
+            .unwrap_or(0);
+        self.m.top = 0;
+        if keep {
+            self.m.reselect(id);
+        }
+    }
+
     fn submit(&mut self, then: InputThen, text: String) -> Effect {
         match then {
-            InputThen::Search => {
-                self.m.search = text;
-                self.m.sel = 0;
-                self.m.top = 0;
+            InputThen::Search(_) => {
+                if !text.trim().is_empty() && self.m.shown_tasks() == 0 {
+                    self.msg(format!("no task matches \"{text}\""));
+                }
             }
             InputThen::NewTitle(cat) => {
                 if text.is_empty() {
@@ -486,8 +503,8 @@ impl<'a> App<'a> {
         };
         let last = items.len().saturating_sub(1);
         match k {
-            Key::Char('j') => *sel = (*sel + 1).min(last),
-            Key::Char('k') => *sel = sel.saturating_sub(1),
+            Key::Char('j') | Key::CtrlN => *sel = (*sel + 1).min(last),
+            Key::Char('k') | Key::CtrlP => *sel = sel.saturating_sub(1),
             Key::Char('g') => *sel = 0,
             Key::Char('G') => *sel = last,
             Key::Char(' ') if *multi => {
@@ -622,13 +639,30 @@ impl<'a> App<'a> {
     }
 
     fn input_key(&mut self, k: Key) -> Effect {
-        let Overlay::Input { text, .. } = &mut self.m.overlay else {
+        let Overlay::Input { text, then, .. } = &mut self.m.overlay else {
             return Effect::None;
+        };
+        let filter = match then {
+            InputThen::Search(prev) => Some(prev.clone()),
+            _ => None,
         };
         match k {
             Key::Char(c) => text.push(c),
             Key::Back => {
                 text.pop();
+            }
+            Key::Down | Key::CtrlN | Key::Up | Key::CtrlP if filter.is_some() => {
+                let last = self.m.rows.len().saturating_sub(1);
+                self.m.sel = match k {
+                    Key::Down | Key::CtrlN => (self.m.sel + 1).min(last),
+                    _ => self.m.sel.saturating_sub(1),
+                };
+                return Effect::None;
+            }
+            Key::Esc | Key::CtrlC if filter.is_some() => {
+                self.m.overlay = Overlay::None;
+                self.set_filter(filter.unwrap_or_default(), true);
+                return Effect::None;
             }
             Key::Enter | Key::Esc | Key::CtrlC => {
                 let typed = if k == Key::Enter {
@@ -643,7 +677,11 @@ impl<'a> App<'a> {
                 };
                 return self.submit(then, typed);
             }
-            _ => {}
+            _ => return Effect::None,
+        }
+        if filter.is_some() {
+            let q = text.clone();
+            self.set_filter(q, false);
         }
         Effect::None
     }
@@ -782,8 +820,8 @@ impl<'a> App<'a> {
                 query.pop();
                 *sel = 0;
             }
-            Key::Down | Key::Tab => *sel = (*sel + 1).min(n.saturating_sub(1)),
-            Key::Up => *sel = sel.saturating_sub(1),
+            Key::Down | Key::Tab | Key::CtrlN => *sel = (*sel + 1).min(n.saturating_sub(1)),
+            Key::Up | Key::CtrlP => *sel = sel.saturating_sub(1),
             Key::Esc => self.m.overlay = Overlay::None,
             Key::Enter => {
                 let pick = items.get(*sel).map(|a| a.id);
@@ -916,7 +954,18 @@ impl<'a> App<'a> {
                 self.m.build_rows();
                 self.msg(format!("sort:{}", self.m.sort.name()));
             }
-            "search" => self.input("search: ", InputThen::Search),
+            "search" => {
+                let cur = self.m.search.clone();
+                self.input("/", InputThen::Search(cur.clone()));
+                if let Overlay::Input { text, .. } = &mut self.m.overlay {
+                    *text = cur;
+                }
+            }
+            "search-clear" => {
+                if !self.m.search.is_empty() {
+                    self.set_filter(String::new(), true);
+                }
+            }
             "meta" => {
                 if let Some(ti) = self.need_task() {
                     self.meta_field(ti);

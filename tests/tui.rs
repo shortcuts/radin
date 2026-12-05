@@ -27,6 +27,8 @@ fn press(app: &mut App, keys: &str) -> Vec<Effect> {
             '\u{7f}' => key(KeyCode::Backspace, KeyModifiers::NONE),
             '\u{4}' => key(KeyCode::Char('d'), KeyModifiers::CONTROL),
             '\u{15}' => key(KeyCode::Char('u'), KeyModifiers::CONTROL),
+            '\u{e}' => key(KeyCode::Char('n'), KeyModifiers::CONTROL),
+            '\u{10}' => key(KeyCode::Char('p'), KeyModifiers::CONTROL),
             c => key(KeyCode::Char(c), KeyModifiers::NONE),
         };
         let e = app.key(ev);
@@ -299,18 +301,23 @@ fn a_cancels_on_an_empty_title_or_an_untouched_body() {
 }
 
 #[test]
-fn slash_marks_matching_rows_and_hides_nothing() {
+fn slash_filters_the_list_as_typed_and_escape_restores_it() {
     let fx = Fx::new();
     fx.seed();
     fx.with(|a| {
-        press(a, "/auth\r");
+        press(a, "/auth");
         let s = render(a, 80, 24);
-        assert!(s.has("2 task(s)"));
-        assert!(s.has("search:\"auth\""));
-        assert!(s.has("dark mode") && s.has("broken auth"));
-        let marked: Vec<_> = s.rows.iter().filter(|r| r.contains(" * ")).collect();
-        assert_eq!(marked.len(), 1);
-        assert!(marked[0].contains("broken auth"));
+        assert!(s.has("broken auth") && !s.has("dark mode"), "{}", s.text());
+        assert!(s.has("filter:/auth 1 shown"));
+        press(a, "\r");
+        assert!(!render(a, 80, 24).has("dark mode"));
+        press(a, "/x\u{1b}");
+        assert!(render(a, 80, 24).has("filter:/auth 1 shown"));
+        press(a, "/zzz\r");
+        assert!(render(a, 80, 24).has("no task matches \"authzzz\""));
+        press(a, "\u{1b}");
+        let s = render(a, 80, 24);
+        assert!(s.has("dark mode") && s.has("broken auth") && !s.has("filter:"));
     });
 }
 
@@ -611,11 +618,11 @@ fn n_and_capital_n_walk_the_matches_and_wrap() {
     fx.add("chore", "dark chore", "body");
     fx.with(|a| {
         press(a, "/dark\rn");
-        assert_eq!(a.m.sel, 2);
+        assert_eq!(a.m.sel, 1);
         press(a, "n");
         assert_eq!(a.m.sel, 0);
         press(a, "N");
-        assert_eq!(a.m.sel, 2);
+        assert_eq!(a.m.sel, 1);
     });
 }
 
@@ -764,15 +771,15 @@ fn p_picks_a_priority_and_then_clears_it() {
     let fx = Fx::new();
     fx.seed();
     fx.with(|a| {
-        press(a, ":priority\r\r");
+        press(a, "\u{10}priority\r\r");
     });
     assert!(fx.entry("dark-mode").contains("\"priority\":21"));
     fx.with(|a| {
-        press(a, ":priority\rj\r");
+        press(a, "\u{10}priority\rj\r");
     });
     assert!(fx.entry("dark-mode").contains("\"priority\":13"));
     fx.with(|a| {
-        press(a, ":priority\rG\r");
+        press(a, "\u{10}priority\rG\r");
     });
     assert!(!fx.entry("dark-mode").contains("\"priority\""));
 }
@@ -784,14 +791,14 @@ fn the_picker_cancels_on_q_and_escape() {
     let before = fx.index();
     fx.with(|a| {
         let s = {
-            press(a, ":priority\r");
+            press(a, "\u{10}priority\r");
             render(a, 80, 24)
         };
-        assert!(s.has("priority for dark-mode (higher wins)") && s.has("enter select  q cancel"));
+        assert!(s.has("priority for dark-mode (higher wins)") && s.has("enter select  esc cancel"));
         assert!(s.has("(none) -- clear the priority"));
         press(a, "q");
         assert!(render(a, 80, 24).has("priority cancelled"));
-        press(a, ":priority\r\u{1b}");
+        press(a, "\u{10}priority\r\u{1b}");
         assert!(render(a, 80, 24).has("priority cancelled"));
         press(a, "m");
         assert!(render(a, 80, 24).has("no epics yet -- press E to create one"));
@@ -1046,7 +1053,7 @@ fn a_mutation_leaves_the_row_where_it_was_and_a_creates_at_the_bottom() {
             .collect::<Vec<_>>()
     };
     fx.with(|a| {
-        press(a, "j:priority\r\r");
+        press(a, "j\u{10}priority\r\r");
         assert_eq!(a.m.sel, 1);
         press(a, "q");
     });
@@ -1105,7 +1112,8 @@ fn capital_d_clears_depends_on_when_nothing_stays_marked() {
             render(a, 80, 24)
         };
         assert!(
-            s.has("[x] broken-auth -- broken auth") && s.has("space mark  enter confirm  q cancel")
+            s.has("[x] broken-auth -- broken auth")
+                && s.has("space mark  enter confirm  esc cancel")
         );
         press(a, " \r");
     });
@@ -1232,14 +1240,17 @@ fn the_palette_filters_actions_and_enter_runs_the_highlighted_one() {
     let fx = Fx::new();
     fx.seed();
     fx.with(|a| {
-        press(a, ":");
+        press(a, "\u{10}");
         let s = render(a, 120, 24);
         assert!(s.has("\u{256d}\u{2500} commands ") && s.has("set priority") && s.has("quit"));
-        press(a, "set pri");
+        press(a, "pri");
         let s = render(a, 120, 24);
-        assert!(s.has("set priority") && !s.has("retitle task"));
-        assert_eq!(s.cursor, Some((39, 2)));
-        press(a, "\r");
+        assert!(s.has("set priority") && s.has("sort by priority") && !s.has("retitle task"));
+        assert!(s.has(" 2/"));
+        assert_eq!(s.cursor, Some((31, 2)));
+        press(a, "\u{e}\u{e}\r");
+        assert!(render(a, 120, 24).has("sort:priority"));
+        press(a, "\u{10}pri\u{e}\u{10}\r");
         assert!(render(a, 120, 24).has("priority for"));
         press(a, "\r");
     });
@@ -1250,10 +1261,10 @@ fn the_palette_filters_actions_and_enter_runs_the_highlighted_one() {
 fn the_palette_closes_on_escape_and_shows_no_match() {
     let fx = Fx::new();
     fx.with(|a| {
-        press(a, ":zzzz");
+        press(a, "\u{10}zzzz");
         assert!(render(a, 80, 24).has("no matching command"));
         assert!(press(a, "\r").is_empty());
-        press(a, ":q\u{1b}");
+        press(a, "\u{10}q\u{1b}");
         assert!(!a.quit());
         assert!(!render(a, 80, 24).has("\u{256d}\u{2500} commands "));
     });
@@ -1265,8 +1276,8 @@ fn an_arrow_key_in_a_text_prompt_types_nothing() {
     fx.with(|a| {
         press(a, "/ab");
         a.key(key(KeyCode::Up, KeyModifiers::NONE));
-        assert!(render(a, 80, 24).has("search: ab"));
-        assert!(!render(a, 80, 24).has("search: abk"));
+        assert!(render(a, 80, 24).has("/ab"));
+        assert!(!render(a, 80, 24).has("/abk"));
     });
 }
 
@@ -1434,13 +1445,13 @@ fn the_palette_sets_epic_deps_and_removes_an_empty_epic_only() {
     fx.two_epics();
     assert_eq!(fx.bl(&["epic-add", "ccc-epic"], "").0, 0);
     fx.with(|a| {
-        press(a, "jj:epic-deps\r");
+        press(a, "jj\u{10}epic-deps\r");
         assert!(render(a, 80, 24).has("epics bbb-epic depends on"));
         press(a, " \r");
-        press(a, "G:epic-remove\ry\r");
-        press(a, "gg:epic-remove\ry\r");
+        press(a, "G\u{10}epic-remove\ry\r");
+        press(a, "gg\u{10}epic-remove\ry\r");
         assert!(render(a, 80, 24).has("epic-remove failed:"));
-        press(a, "j:epic-deps\r");
+        press(a, "j\u{10}epic-deps\r");
         assert!(render(a, 80, 24).has("select an epic header first"));
     });
     assert_eq!(
@@ -1455,15 +1466,15 @@ fn a_read_only_view_pages_cli_output_or_says_there_is_nothing() {
     fx.seed();
     fx.plan("dark-mode", "plan step one");
     fx.with(|a| {
-        assert!(press(a, ":run-status\r").is_empty());
+        assert!(press(a, "\u{10}run-status\r").is_empty());
         assert!(render(a, 80, 24).has("run-status: nothing to show"));
-        let (prog, path, _) = run_of(press(a, ":show\r"));
+        let (prog, path, _) = run_of(press(a, "\u{10}show\r"));
         assert_eq!(prog, "pg-test");
         assert!(fs::read_to_string(&path).unwrap().contains("dark mode"));
-        let (_, path, _) = run_of(press(a, ":plan-lint\r"));
+        let (_, path, _) = run_of(press(a, "\u{10}plan-lint\r"));
         assert!(fs::read_to_string(&path).unwrap().contains("no defect"));
         press(a, "j");
-        assert!(press(a, ":plan-lint\r").is_empty());
+        assert!(press(a, "\u{10}plan-lint\r").is_empty());
         assert!(render(a, 80, 24).has("plan-lint: the task has no plan"));
     });
 }
@@ -1482,14 +1493,14 @@ fn run_lanes_pages_the_running_lanes_or_says_there_is_nothing() {
     );
     assert_eq!(r.0, 0, "{}", r.2);
     fx.with(|a| {
-        assert!(press(a, ":run-lanes\r").is_empty());
+        assert!(press(a, "\u{10}run-lanes\r").is_empty());
         assert!(render(a, 80, 24).has("run-lanes: nothing to show"));
     });
     fs::create_dir_all(fx.ns().join("state/lanes")).unwrap();
     fs::write(fx.ns().join("state/lane-mode"), "lanes\n").unwrap();
     fs::write(fx.ns().join("state/lanes/maintenance"), "running\n").unwrap();
     fx.with(|a| {
-        let (_, path, _) = run_of(press(a, ":run-lanes\r"));
+        let (_, path, _) = run_of(press(a, "\u{10}run-lanes\r"));
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             "lane\tmaintenance\t-\tnone\t-\n"

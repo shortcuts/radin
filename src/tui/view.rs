@@ -117,8 +117,8 @@ fn header(app: &App) -> String {
         h += &format!("  [{}/{}]", m.sel + 1, m.rows.len());
     }
     h += &format!("  par:{}  sort:{}", yn(m.session), m.sort.name());
-    if !m.search.is_empty() {
-        h += &format!("  search:\"{}\"", m.search);
+    if !m.search.trim().is_empty() {
+        h += &format!("  filter:/{} {} shown", m.search.trim(), m.shown_tasks());
     }
     let mut run: Vec<(&str, usize)> = Vec::new();
     for t in &m.tasks {
@@ -161,7 +161,7 @@ fn row_prefix(app: &App, i: usize) -> Prefix {
         (false, None | Some(Row::Epic(_))) => "\u{2514}\u{2500}\u{2500} ",
         _ => "\u{251c}\u{2500}\u{2500} ",
     };
-    let lead = format!(" {}", if m.search_hit(t) { "* " } else { "  " });
+    let lead = " ".to_string();
     let cell = |s: &str, w: usize| {
         let s = fit(s, w);
         format!("{s}{}", " ".repeat(w - dwidth(s)))
@@ -214,15 +214,15 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
     let pal = app.pal.clone();
     let mut used = 0;
     if app.m.rows.is_empty() {
-        line(
-            buf,
-            1,
-            2,
-            iw,
-            "  (no tasks) press a to create one",
-            Style::new(),
-            &[],
-        );
+        let empty = if app.m.search.trim().is_empty() {
+            "  (no tasks) press a to create one".to_string()
+        } else {
+            clean(&format!(
+                "  no task matches /{}  (esc clears)",
+                app.m.search.trim()
+            ))
+        };
+        line(buf, 1, 2, iw, &empty, pal.dim, &[]);
         used = 1;
     }
     for i in app.m.top..app.m.rows.len() {
@@ -241,7 +241,19 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                 } else {
                     "-"
                 };
-                let text = clean(&format!(" {mark} epic: {e}  ({})", app.m.kids(e)));
+                let total = app.m.kids(e);
+                let count = if app.m.search.trim().is_empty() {
+                    total.to_string()
+                } else {
+                    let m = &app.m;
+                    let shown = m
+                        .rows
+                        .iter()
+                        .filter(|r| matches!(r, Row::Task(t) if m.tasks[*t].epic == *e))
+                        .count();
+                    format!("{shown}/{total}")
+                };
+                let text = clean(&format!(" {mark} epic: {e}  ({count})"));
                 line(
                     buf,
                     1,
@@ -383,9 +395,10 @@ fn draw_done(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
     boxed(buf, app, 1, 0, list_h, lw, "done");
 }
 
-fn draw_pick(buf: &mut Buffer, app: &mut App, list_h: usize) {
-    let w = app.size.0 as usize;
-    let sel_style = app.pal.sel;
+/// A picker as a box over the frame, sized to its rows, with the selected row marked and the scroll position in the bottom edge.
+fn draw_pick(buf: &mut Buffer, app: &mut App) {
+    let (sw, sh) = (app.size.0 as usize, app.size.1 as usize);
+    let pal = app.pal.clone();
     let Overlay::Pick {
         title,
         multi,
@@ -398,44 +411,85 @@ fn draw_pick(buf: &mut Buffer, app: &mut App, list_h: usize) {
     else {
         return;
     };
+    let rows = items.len().max(1).min(sh.saturating_sub(5));
+    if rows == 0 || sw < 12 {
+        return;
+    }
     if *sel < *top {
         *top = *sel;
     }
-    if *sel >= *top + list_h {
-        *top = *sel + 1 - list_h;
+    if *sel >= *top + rows {
+        *top = *sel + 1 - rows;
     }
-    let (title, multi, sel, top) = (title.clone(), *multi, *sel, *top);
-    let rows: Vec<String> = items
+    let (title, multi, sel, top, n) = (clean(title), *multi, *sel, *top, items.len());
+    let mark_w = if multi { 4 } else { 0 };
+    let widest = items.iter().map(|(_, l)| dwidth(l)).max().unwrap_or(0);
+    let w = (widest + mark_w + 6)
+        .max(dwidth(&title) + 6)
+        .max(30)
+        .min(sw.saturating_sub(4).max(12));
+    let iw = w - 2;
+    let x = (sw - w) / 2;
+    let lines: Vec<(String, bool)> = items
         .iter()
         .skip(top)
-        .take(list_h)
+        .take(rows)
         .map(|(v, l)| {
-            if multi {
-                format!(" [{}] {l}", if marked.contains(v) { "x" } else { " " })
-            } else {
-                format!("  {l}")
-            }
+            let tick = match (multi, marked.contains(v)) {
+                (false, _) => "",
+                (true, true) => "[x] ",
+                (true, false) => "[ ] ",
+            };
+            (clean(&format!("{tick}{l}")), marked.contains(v))
         })
         .collect();
-    bar(buf, app, 0, &title, Bar::Head);
-    for (i, r) in rows.iter().enumerate() {
-        let base = if top + i == sel {
-            sel_style
-        } else {
-            Style::new()
-        };
-        line(buf, 1, 2 + i, w.saturating_sub(2), &clean(r), base, &[]);
+    boxed(buf, app, 1, x, rows, w, &title);
+    for (i, (l, on_mark)) in lines.iter().enumerate() {
+        let on = top + i == sel;
+        let body = fit(l, iw.saturating_sub(3));
+        let text = format!(
+            " {} {body}{}",
+            if on { "\u{258c}" } else { " " },
+            " ".repeat(iw.saturating_sub(3 + dwidth(body)))
+        );
+        let mut spans: Vec<Span> = vec![(1, 1, pal.key)];
+        if *on_mark {
+            spans.push((3, 3, pal.key));
+        }
+        let base = if on { pal.sel } else { Style::new() };
+        line(buf, x + 1, 2 + i, iw, &text, base, &spans);
     }
-    boxed(buf, app, 1, 0, list_h, w, "");
-    let foot = if multi {
-        "space mark  enter confirm  q cancel"
-    } else {
-        "enter select  q cancel"
-    };
-    bar(buf, app, app.size.1 as usize - 1, foot, Bar::Keys);
+    if n > rows {
+        let pos = format!(" {}/{n} ", sel + 1);
+        put(buf, x + w - 2 - dwidth(&pos), 2 + rows, &pos, pal.dim);
+    }
 }
 
-/// The `:` palette as a box over the frame: the filter line, then one row per match with its key on the right.
+/// Char indices of `label` to highlight for `query`: a substring hit, else an in-order subsequence, else none (the hit was on the id).
+fn hit_chars(label: &str, query: &str) -> Vec<usize> {
+    let (l, q) = (label.to_ascii_lowercase(), query.to_ascii_lowercase());
+    if q.is_empty() {
+        return Vec::new();
+    }
+    if let Some(at) = l.find(&q) {
+        let start = l[..at].chars().count();
+        return (start..start + q.chars().count()).collect();
+    }
+    let mut want = q.chars().peekable();
+    let mut out = Vec::new();
+    for (i, c) in l.chars().enumerate() {
+        if want.peek() == Some(&c) {
+            out.push(i);
+            want.next();
+        }
+    }
+    if want.peek().is_some() {
+        out.clear();
+    }
+    out
+}
+
+/// The `^p` palette, near the top like an editor's: the filter row, a rule, a fixed-height result list with key and group, and the match count in the bottom edge.
 fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     let (sw, sh) = (app.size.0 as usize, app.size.1 as usize);
     let Overlay::Palette { query, sel } = &app.m.overlay else {
@@ -443,56 +497,89 @@ fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     };
     let (query, sel) = (query.clone(), *sel);
     let items = app.palette_items();
-    let w = sw.saturating_sub(4).min(64);
-    if w < 12 || sh < 6 {
+    let total = actions::matches("", app_scope(app)).len();
+    let w = sw.saturating_sub(4).min(72);
+    if w < 24 || sh < 7 {
         return None;
     }
+    let pal = app.pal.clone();
     let x = (sw - w) / 2;
     let iw = w - 2;
-    let rows = items.len().max(1).min(sh.saturating_sub(6));
+    let rows = sh.saturating_sub(6).min(12);
     let top = sel.saturating_sub(rows - 1);
-    let pad = |s: String| {
-        let s = fit(&s, iw).to_string();
-        let n = dwidth(&s);
-        s + &" ".repeat(iw - n)
+    boxed(buf, app, 1, x, rows + 2, w, "commands");
+    put(
+        buf,
+        x,
+        3,
+        &format!("\u{251c}{}\u{2524}", "\u{2500}".repeat(iw)),
+        pal.border,
+    );
+    let input = clean(&query);
+    let prompt = format!(" \u{203a} {input}");
+    let cur = dwidth(&prompt);
+    let text = if input.is_empty() {
+        format!("{prompt}type a command")
+    } else {
+        prompt.clone()
     };
-    let input = clean(&format!(" : {query}"));
-    line(buf, x + 1, 2, iw, &pad(input.clone()), Style::new(), &[]);
+    let spans = [(1, 1, pal.key), (cur, iw.saturating_sub(cur), pal.dim)];
+    let spans = if input.is_empty() {
+        &spans[..]
+    } else {
+        &spans[..1]
+    };
+    let text = format!("{text}{}", " ".repeat(iw.saturating_sub(dwidth(&text))));
+    line(buf, x + 1, 2, iw, &text, Style::new(), spans);
+    for i in 0..rows {
+        line(buf, x + 1, 4 + i, iw, &" ".repeat(iw), Style::new(), &[]);
+    }
     if items.is_empty() {
-        line(
-            buf,
-            x + 1,
-            3,
-            iw,
-            &pad("   no matching command".into()),
-            app.pal.dim,
-            &[],
-        );
+        line(buf, x + 1, 4, iw, "  no matching command", pal.dim, &[]);
     }
+    const KEY_W: usize = 6;
+    const GROUP_W: usize = 5;
+    let room = iw.saturating_sub(KEY_W + GROUP_W + 7);
     for (i, a) in items.iter().skip(top).take(rows).enumerate() {
-        let keys = a.keys_label();
-        let room = iw.saturating_sub(dwidth(&keys) + 6);
+        let on = top + i == sel;
         let label = fit(a.label, room);
-        let gap = iw.saturating_sub(dwidth(label) + dwidth(&keys) + 4);
-        let text = format!("   {label}{}{keys} ", " ".repeat(gap));
-        let base = if top + i == sel {
-            app.pal.sel
-        } else {
-            Style::new()
-        };
-        let k_at = dwidth(&text) - dwidth(&keys) - 1;
-        line(
-            buf,
-            x + 1,
-            3 + i,
-            iw,
-            &text,
-            base,
-            &[(k_at, dwidth(&keys), app.pal.key)],
+        let keys = a.keys_label();
+        let text = format!(
+            " {} {label}{} {keys:>KEY_W$}  {:<GROUP_W$} ",
+            if on { "\u{258c}" } else { " " },
+            " ".repeat(room - dwidth(label)),
+            a.group
         );
+        let key_at = 3 + room + 1 + KEY_W.saturating_sub(dwidth(&keys));
+        let mut spans: Vec<Span> = vec![
+            (1, 1, pal.key),
+            (key_at, dwidth(&keys), pal.key),
+            (
+                key_at + dwidth(&keys) + 2,
+                GROUP_W,
+                if on { Style::new() } else { pal.dim },
+            ),
+        ];
+        let hl = pal.key.add_modifier(Modifier::UNDERLINED);
+        for c in hit_chars(label, &query) {
+            let col = 3 + dwidth(&label.chars().take(c).collect::<String>());
+            spans.push((col, 1, hl));
+        }
+        let base = if on { pal.sel } else { Style::new() };
+        line(buf, x + 1, 4 + i, iw, &text, base, &spans);
     }
-    boxed(buf, app, 1, x, rows + 1, w, "commands");
-    Some(((x + 1 + dwidth(&input)).min(sw - 1) as u16, 2))
+    let count = format!(" {}/{} ", items.len(), total);
+    if dwidth(&count) + 4 <= w {
+        put(buf, x + w - 2 - dwidth(&count), 4 + rows, &count, pal.dim);
+    }
+    Some(((x + 1 + cur).min(sw - 1) as u16, 2))
+}
+
+fn app_scope(app: &App) -> Scope {
+    match app.m.mode {
+        Mode::List => Scope::List,
+        Mode::Done => Scope::Done,
+    }
 }
 
 impl App<'_> {
@@ -512,10 +599,6 @@ impl App<'_> {
                 };
                 put(buf, 0, i, l, st);
             }
-            return None;
-        }
-        if matches!(self.m.overlay, Overlay::Pick { .. }) {
-            draw_pick(buf, self, list_h);
             return None;
         }
         self.sync_extra();
@@ -557,6 +640,16 @@ impl App<'_> {
         if matches!(self.m.overlay, Overlay::Palette { .. }) {
             return draw_palette(buf, self);
         }
+        if let Overlay::Pick { multi, .. } = self.m.overlay {
+            let foot_text = if multi {
+                "j/k ^n/^p move  space mark  enter confirm  esc cancel"
+            } else {
+                "j/k ^n/^p move  enter select  esc cancel"
+            };
+            bar(buf, self, foot, foot_text, Bar::Keys);
+            draw_pick(buf, self);
+            return None;
+        }
         match &self.m.overlay {
             Overlay::Category => {
                 let t = "category: [f]eat  [x] fix  [c]hore  [r]efactor  (any other key cancels)";
@@ -572,7 +665,8 @@ impl App<'_> {
             }
             Overlay::Input { label, text, .. } => {
                 let s = clean(&format!("{label}{text}"));
-                line(buf, 0, foot, w, &s, Style::new(), &[]);
+                let lw = dwidth(&clean(label));
+                line(buf, 0, foot, w, &s, Style::new(), &[(0, lw, self.pal.key)]);
                 return Some((dwidth(&s).min(w.saturating_sub(1)) as u16, foot as u16));
             }
             _ => {}

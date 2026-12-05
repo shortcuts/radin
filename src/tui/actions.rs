@@ -15,6 +15,8 @@ pub enum Key {
     CtrlD,
     CtrlU,
     CtrlC,
+    CtrlN,
+    CtrlP,
     Other,
 }
 
@@ -39,6 +41,7 @@ impl Key {
             Key::Esc => "esc".into(),
             Key::CtrlD => "^d".into(),
             Key::CtrlU => "^u".into(),
+            Key::CtrlP => "^p".into(),
             k => format!("{k:?}").to_ascii_lowercase(),
         }
     }
@@ -53,6 +56,8 @@ pub fn map(k: KeyEvent) -> Option<Key> {
         KeyCode::Char('c') if ctrl => Key::CtrlC,
         KeyCode::Char('d') if ctrl => Key::CtrlD,
         KeyCode::Char('u') if ctrl => Key::CtrlU,
+        KeyCode::Char('n') if ctrl => Key::CtrlN,
+        KeyCode::Char('p') if ctrl => Key::CtrlP,
         KeyCode::Char(_) if ctrl => Key::Other,
         KeyCode::Char(c) => Key::Char(c),
         KeyCode::Up => Key::Up,
@@ -167,7 +172,7 @@ pub const ACTIONS: &[Action] = &[
     Action::new(
         "matches",
         &[ch('n'), ch('N')],
-        "next / previous search match",
+        "next / previous task row",
         "move",
         Nav,
     )
@@ -180,7 +185,21 @@ pub const ACTIONS: &[Action] = &[
         Any,
     )
     .hint("open"),
-    Action::new("search", &[ch('/')], "search id and title", "move", List).hint("search"),
+    Action::new(
+        "search",
+        &[ch('/')],
+        "filter the list by id, title or epic",
+        "move",
+        List,
+    )
+    .hint("filter"),
+    Action::new(
+        "search-clear",
+        &[Key::Esc],
+        "clear the filter",
+        "move",
+        List,
+    ),
     Action::new("new", &[ch('a')], "new task", "task", List).hint("new"),
     Action::new(
         "edit",
@@ -351,7 +370,7 @@ pub const ACTIONS: &[Action] = &[
         List,
     ),
     Action::new("reload", &[ch('R')], "reload from disk", "app", Any),
-    Action::new("palette", &[ch(':')], "command palette", "app", Any).hint("commands"),
+    Action::new("palette", &[Key::CtrlP], "command palette", "app", Any).hint("commands"),
     Action::new("help", &[ch('?')], "keys and legend", "app", Any).hint("keys"),
     Action::new("quit", &[ch('q')], "quit", "app", Any).hint("quit"),
 ];
@@ -368,7 +387,7 @@ fn subsequence(q: &str, s: &str) -> bool {
     q.chars().all(|c| it.any(|x| x == c))
 }
 
-/// Palette rows for `query`: substring hits on label or id first, then subsequence hits, registry order within each.
+/// Palette rows for `query`: substring hits on label or id, or subsequence hits only when no substring hits, registry order within each.
 pub fn matches(query: &str, scope: Scope) -> Vec<&'static Action> {
     let q = query.to_ascii_lowercase();
     let hay = |a: &Action| format!("{} {}", a.id, a.label).to_ascii_lowercase();
@@ -384,8 +403,11 @@ pub fn matches(query: &str, scope: Scope) -> Vec<&'static Action> {
             seq.push(a);
         }
     }
-    sub.extend(seq);
-    sub
+    if sub.is_empty() {
+        seq
+    } else {
+        sub
+    }
 }
 
 /// The footer hints that fit `width`: the last three (palette, keys, quit) stay, and the others drop from the right.
@@ -459,10 +481,12 @@ mod tests {
     }
 
     #[test]
-    fn substring_hits_rank_before_subsequence_hits() {
+    fn substring_hits_hide_subsequence_hits() {
         let ids: Vec<&str> = matches("pri", List).iter().map(|a| a.id).collect();
         assert_eq!(ids[0], "priority");
         assert!(ids.contains(&"sort-priority"));
+        assert!(!ids.contains(&"open"), "{ids:?}");
+        assert_eq!(matches("srtpri", List)[0].id, "sort-priority");
         assert!(matches("zzz", List).is_empty());
     }
 
@@ -471,7 +495,7 @@ mod tests {
         assert!(footer(List, 200).starts_with("j/k move  enter open"));
         let f = footer(List, 40);
         assert!(
-            f.chars().count() <= 40 && f.ends_with(": commands  ? keys  q quit"),
+            f.chars().count() <= 40 && f.ends_with("^p commands  ? keys  q quit"),
             "{f}"
         );
     }

@@ -318,7 +318,7 @@ fn escape_cancels_an_overlay() {
     let fx = Fx::new();
     fx.seed();
     let mut t = fx.tui(&[]);
-    t.keys(":priority\r");
+    t.keys("\u{10}priority\r");
     assert!(t.screen().contains("priority for dark-mode"));
     t.keys("\x1b");
     t.wait_for("priority cancelled");

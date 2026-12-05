@@ -47,7 +47,8 @@ pub enum Row {
 pub enum InputThen {
     NewTitle(String),
     Retitle(String),
-    Search,
+    /// The filter before the prompt opened, which `esc` restores.
+    Search(String),
     NewEpic,
     ConfirmDelete(String),
     /// Task id, then the `set-meta` field the typed values go to.
@@ -72,7 +73,7 @@ pub enum Overlay {
     None,
     /// The help overlay, scrolled to this line.
     Help(usize),
-    /// The `:` command palette: the filter text and the highlighted match.
+    /// The `^p` command palette: the filter text and the highlighted match.
     Palette {
         query: String,
         sel: usize,
@@ -234,9 +235,16 @@ impl Model {
     }
 
     /// Ungrouped tasks first, then one collapsible header per epic in name order followed by its children; an empty epic still gets its header.
+    /// A filter keeps only matching tasks and the epics that hold one, expanded, so every row on screen is a hit.
     pub fn build_rows(&mut self) {
+        let filtering = !self.search.trim().is_empty();
+        let shown: Vec<bool> = self
+            .tasks
+            .iter()
+            .map(|t| !filtering || self.search_hit(t))
+            .collect();
         let mut rows: Vec<Row> = (0..self.tasks.len())
-            .filter(|&i| self.tasks[i].epic.is_empty())
+            .filter(|&i| shown[i] && self.tasks[i].epic.is_empty())
             .map(Row::Task)
             .collect();
         let mut epics: Vec<&str> = self
@@ -249,13 +257,15 @@ impl Model {
         epics.sort_unstable();
         epics.dedup();
         for e in epics {
+            let kids: Vec<usize> = (0..self.tasks.len())
+                .filter(|&i| shown[i] && self.tasks[i].epic == e)
+                .collect();
+            if filtering && kids.is_empty() {
+                continue;
+            }
             rows.push(Row::Epic(e.to_string()));
-            if !self.collapsed.iter().any(|c| c == e) {
-                rows.extend(
-                    (0..self.tasks.len())
-                        .filter(|&i| self.tasks[i].epic == e)
-                        .map(Row::Task),
-                );
+            if filtering || !self.collapsed.iter().any(|c| c == e) {
+                rows.extend(kids.into_iter().map(Row::Task));
             }
         }
         self.rows = rows;
@@ -277,11 +287,20 @@ impl Model {
         }
     }
 
+    /// Every space-separated word of the filter appears in the task's id, title or epic, in any order.
     pub fn search_hit(&self, t: &Task) -> bool {
-        !self.search.is_empty()
-            && format!("{} {}", t.id, t.title)
-                .to_ascii_lowercase()
-                .contains(&self.search.to_ascii_lowercase())
+        let hay = format!("{} {} {}", t.id, t.title, t.epic).to_ascii_lowercase();
+        let q = self.search.to_ascii_lowercase();
+        let mut words = q.split_whitespace().peekable();
+        words.peek().is_some() && words.all(|w| hay.contains(w))
+    }
+
+    /// Task rows the filter shows; the header counts them.
+    pub fn shown_tasks(&self) -> usize {
+        self.rows
+            .iter()
+            .filter(|r| matches!(r, Row::Task(_)))
+            .count()
     }
 
     pub fn kids(&self, epic: &str) -> usize {
@@ -310,7 +329,7 @@ impl Model {
         }
     }
 
-    /// Next (dir 1) or previous (dir -1) row matching the search, wrapping; a match in a collapsed epic has no row.
+    /// Next (dir 1) or previous (dir -1) task row matching the search, wrapping past epic headers.
     pub fn search_jump(&mut self, dir: isize) {
         let n = self.rows.len() as isize;
         if self.search.is_empty() || n == 0 {

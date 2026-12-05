@@ -243,6 +243,7 @@ What an audit checks prose against:
 - **The run that creates `.radin` ignores it in git, once.** **Why:** the default is an untracked backlog, and a user who deletes the line keeps it tracked with no marker file.
 - **The tree is in creation order, and only four keys reorder it, for one session.** **Why:** a reload must move no row under the cursor. k9s is the reference for later keybindings.
 - **One action table drives keys, footer, help and palette.** **Why:** a key added in one place and missing from help was the old drift.
+- **`/` filters the rows as typed, and `^p` opens the palette.** A filter expands every epic that holds a match. **Why:** a marked full list still had to be scanned by eye. `^p` and `^n` are the palette keys of editors, so they also move in the palette, a picker and the `/` prompt.
 - **`o` pages the run order verbatim.** **Why:** priority sort is not the order `radin-batch` runs, and a human can create that conflict with nothing on screen to show it.
 - **A list row shows only the two sort keys, and the pane shows the rest.** There is no focus concept.
 - **The pane renders a Markdown subset and wraps by display column at build time.** **Why:** one buffer entry is one screen line, so scrolling needs no map.
