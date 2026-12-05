@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.5.0](https://github.com/shortcuts/radin/compare/v3.4.0...v3.5.0) (2026-12-05)
+
+
+### Features
+
+* **doctor:** note when CLAUDE_CONFIG_DIR points outside ~/.claude ([710ea5a](https://github.com/shortcuts/radin/commit/710ea5a5a80f9cfb9f6b0ef05ef1bfb8357c0c8a))
+* plan inside the execution leaf, add test and doc rules ([e0db015](https://github.com/shortcuts/radin/commit/e0db015f65771cb04e5a3fe17f0df48e5559e6e6))
+* **prompt-audit:** enforce rules as lints and ablate the remaining prose ([bf79364](https://github.com/shortcuts/radin/commit/bf79364a8162ab48350f5b937859133ed7ffe9c1))
+* radin --version prints the installed version ([748ff83](https://github.com/shortcuts/radin/commit/748ff83153a81dd120eebbdc604c4f6015a844cf))
+
+
+### Bug Fixes
+
+* **backlog:** read a 0-byte index as an empty backlog ([0d0ac2b](https://github.com/shortcuts/radin/commit/0d0ac2b2b5842710f2407340576ebbd26fdfd2c5))
+* **doctor:** stay quiet for a CLAUDE_CONFIG_DIR alias linked to ~/.claude ([05c1c7c](https://github.com/shortcuts/radin/commit/05c1c7c0dce02325d93a8782431ccc6ee5105b59))
+* **overlap:** page query_graph by cursor and back off on a busy daemon ([d350074](https://github.com/shortcuts/radin/commit/d350074f8f5ee0923de6adb14e35970ac2b519aa))
+
 ## [3.4.0](https://github.com/shortcuts/radin/compare/v3.3.0...v3.4.0) (2026-11-27)
 
 
