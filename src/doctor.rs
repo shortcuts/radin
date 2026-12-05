@@ -592,6 +592,17 @@ impl Doctor<'_, '_> {
         let claude = self.host_installed("claude");
         if claude {
             self.line(&format!("\nSkills ({}/skills):", self.claude.display()));
+            // radin leaves a user's own CLAUDE_CONFIG_DIR alone (DECISIONS.md), so say what it does not cover.
+            let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            if let Some(cfg) = (self.c.env)("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()) {
+                if canon(Path::new(&cfg)) != canon(&self.claude) {
+                    let note = format!(
+                        "  NOTE     CLAUDE_CONFIG_DIR is {cfg}; radin installs into {} only",
+                        self.claude.display()
+                    );
+                    self.line(&note);
+                }
+            }
             let names: Vec<&str> = self
                 .s
                 .skills

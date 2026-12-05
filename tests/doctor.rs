@@ -178,6 +178,35 @@ fn complete_fixture_passes_and_the_dispatcher_is_checked_by_presence() {
 }
 
 #[test]
+fn a_claude_config_dir_outside_claude_gets_a_note_and_passes() {
+    let w = w();
+    w.install_all_expected();
+    let path = format!("{}:/usr/bin:/bin", w.bin.display());
+    // isolate() strips CLAUDE_CONFIG_DIR, so set a temp one after it.
+    let run = |dir: &Path| {
+        let mut cmd = std::process::Command::new(env!("CARGO_BIN_EXE_radin"));
+        cmd.arg("doctor").current_dir(&w.work).env("PATH", &path);
+        common::isolate(&mut cmd, &w.home);
+        let o = cmd.env("CLAUDE_CONFIG_DIR", dir).output().unwrap();
+        (
+            o.status.code().unwrap(),
+            String::from_utf8(o.stdout).unwrap(),
+        )
+    };
+    let alt = w.p(".claude-alt");
+    fs::create_dir_all(&alt).unwrap();
+    let (code, out) = run(&alt);
+    assert_eq!(code, 0, "{out}");
+    let note = format!(
+        "  NOTE     CLAUDE_CONFIG_DIR is {}; radin installs into {} only\n",
+        alt.display(),
+        w.p(".claude").display()
+    );
+    assert!(out.contains(&note), "{out}");
+    assert!(!run(&w.p(".claude")).1.contains("CLAUDE_CONFIG_DIR"));
+}
+
+#[test]
 fn path_symlink_line_follows_the_link_target() {
     let w = w();
     w.install_all_expected();
