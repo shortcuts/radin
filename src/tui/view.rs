@@ -197,15 +197,22 @@ fn row_lines(app: &App, i: usize, iw: usize) -> usize {
 /// Scrolls so every wrapped line of the selected row is on screen.
 fn clamp_top(app: &App, h: usize, iw: usize) -> usize {
     let sel = app.m.sel;
-    let mut top = app.m.top.min(sel);
-    while top < sel {
-        let used: usize = (top..=sel).map(|i| row_lines(app, i, iw)).sum();
-        if used <= h {
+    if app.m.rows.is_empty() {
+        return 0;
+    }
+    let top = app.m.top.min(sel);
+    // Walk up from the selection so a jump costs one screen of rows, not the whole gap.
+    let mut first = sel;
+    let mut used = row_lines(app, sel, iw);
+    while first > top {
+        let n = row_lines(app, first - 1, iw);
+        if used + n > h {
             break;
         }
-        top += 1;
+        used += n;
+        first -= 1;
     }
-    top
+    first
 }
 
 fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
@@ -237,9 +244,9 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         let ti = match &app.m.rows[i] {
             Row::Epic(e) => {
                 let mark = if app.m.collapsed.contains(e) {
-                    "+"
+                    "\u{25b8}"
                 } else {
-                    "-"
+                    "\u{25be}"
                 };
                 let total = app.m.kids(e);
                 let count = if app.m.search.trim().is_empty() {
@@ -310,6 +317,8 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
 }
 
 fn detail_pane(buf: &mut Buffer, app: &mut App, x: usize, width: usize, h: usize) {
+    // One blank column each side keeps the text off the border.
+    let (x, width) = (x + 1, width.saturating_sub(2));
     app.m.sync_det_scroll();
     let pal = app.pal.clone();
     let color = pal.color;

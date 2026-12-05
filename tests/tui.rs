@@ -649,9 +649,9 @@ fn a_collapsed_epic_hides_its_children_and_keeps_its_marker() {
     fx.with(|a| {
         press(a, "g\r");
         let s = render(a, 80, 24);
-        assert!(!s.has("\u{2514}\u{2500}\u{2500} ") && s.has("+ epic: ui-polish  (1)"));
+        assert!(!s.has("\u{2514}\u{2500}\u{2500} ") && s.has("\u{25b8} epic: ui-polish  (1)"));
         press(a, "\r");
-        assert!(render(a, 80, 24).has("- epic: ui-polish"));
+        assert!(render(a, 80, 24).has("\u{25be} epic: ui-polish"));
     });
 }
 
@@ -976,11 +976,11 @@ fn an_over_wide_token_is_cut_at_the_panes_edge_and_continues() {
     fx.seed();
     fx.write(
         "dark-mode.md",
-        &format!("{}{}\n", "A".repeat(200), "\u{e9}".repeat(5)),
+        &format!("{}{}\n", "A".repeat(196), "\u{e9}".repeat(5)),
     );
     fx.with(|a| {
         let s = wide(a);
-        assert!(s.has(&"A".repeat(70)) && !s.has(&"A".repeat(71)));
+        assert!(s.has(&"A".repeat(68)) && !s.has(&"A".repeat(69)));
         assert!(s.has(&"\u{e9}".repeat(5)));
     });
 }
@@ -1372,7 +1372,7 @@ fn the_epic_pane_shows_description_epic_deps_and_children_and_an_empty_epic_gets
             "{}",
             s.text()
         );
-        assert!(s.has("- epic: ccc-epic  (0)") && s.has("epics:3"));
+        assert!(s.has("\u{25be} epic: ccc-epic  (0)") && s.has("epics:3"));
         press(a, "jj");
         assert!(render(a, 140, 30).has("depends    aaa-epic"));
     });
