@@ -178,7 +178,7 @@ fn complete_fixture_passes_and_the_dispatcher_is_checked_by_presence() {
 }
 
 #[test]
-fn a_claude_config_dir_outside_claude_gets_a_note_and_passes() {
+fn a_claude_config_dir_that_does_not_link_to_claude_gets_a_note_and_passes() {
     let w = w();
     w.install_all_expected();
     let path = format!("{}:/usr/bin:/bin", w.bin.display());
@@ -195,14 +195,24 @@ fn a_claude_config_dir_outside_claude_gets_a_note_and_passes() {
     };
     let alt = w.p(".claude-alt");
     fs::create_dir_all(&alt).unwrap();
+    put(&alt.join("settings.json"), "{}");
+    symlink(w.p(".claude/skills"), alt.join("skills")).unwrap();
     let (code, out) = run(&alt);
     assert_eq!(code, 0, "{out}");
     let note = format!(
-        "  NOTE     CLAUDE_CONFIG_DIR is {}; radin installs into {} only\n",
+        "  NOTE     CLAUDE_CONFIG_DIR is {}; radin installs into {} only; not linked there: CLAUDE.md, settings.json\n",
         alt.display(),
         w.p(".claude").display()
     );
     assert!(out.contains(&note), "{out}");
+    for f in ["CLAUDE.md", "settings.json"] {
+        let _ = fs::remove_file(alt.join(f));
+        symlink(w.p(".claude").join(f), alt.join(f)).unwrap();
+    }
+    assert!(
+        !run(&alt).1.contains("CLAUDE_CONFIG_DIR"),
+        "a fully linked alias is covered"
+    );
     assert!(!run(&w.p(".claude")).1.contains("CLAUDE_CONFIG_DIR"));
 }
 

@@ -592,13 +592,23 @@ impl Doctor<'_, '_> {
         let claude = self.host_installed("claude");
         if claude {
             self.line(&format!("\nSkills ({}/skills):", self.claude.display()));
-            // radin leaves a user's own CLAUDE_CONFIG_DIR alone (DECISIONS.md), so say what it does not cover.
-            let canon = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            // radin leaves a user's own CLAUDE_CONFIG_DIR alone (DECISIONS.md); an alias that links these to ~/.claude is covered.
+            // A link to a file radin has not written yet still counts, so fall back to its target.
+            let canon = |p: &Path| {
+                fs::canonicalize(p)
+                    .or_else(|_| fs::read_link(p))
+                    .unwrap_or_else(|_| p.to_path_buf())
+            };
             if let Some(cfg) = (self.c.env)("CLAUDE_CONFIG_DIR").filter(|v| !v.is_empty()) {
-                if canon(Path::new(&cfg)) != canon(&self.claude) {
+                let unlinked: Vec<&str> = ["skills", "CLAUDE.md", "settings.json"]
+                    .into_iter()
+                    .filter(|f| canon(&Path::new(&cfg).join(f)) != canon(&self.claude.join(f)))
+                    .collect();
+                if !unlinked.is_empty() {
                     let note = format!(
-                        "  NOTE     CLAUDE_CONFIG_DIR is {cfg}; radin installs into {} only",
-                        self.claude.display()
+                        "  NOTE     CLAUDE_CONFIG_DIR is {cfg}; radin installs into {} only; not linked there: {}",
+                        self.claude.display(),
+                        unlinked.join(", ")
                     );
                     self.line(&note);
                 }
