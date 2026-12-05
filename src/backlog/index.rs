@@ -162,7 +162,8 @@ impl Index {
     }
 
     pub fn require(path: PathBuf) -> Result<Index, Fail> {
-        if fs::metadata(&path).map_or(true, |m| m.len() == 0) {
+        // A 0-byte index is a drained backlog: the last task-done leaves one, and lane verbs still list it.
+        if !path.is_file() {
             return Err(die(format!("no backlog at {}", path.display())));
         }
         Index::load(path)

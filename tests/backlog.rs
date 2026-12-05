@@ -683,7 +683,7 @@ fn epic_move_moves_a_task_in_and_back_out_rewriting_the_file_field() {
 }
 
 #[test]
-fn remove_does_not_leave_an_empty_epic_directory_behind() {
+fn removing_the_last_task_leaves_no_epic_directory_and_a_readable_empty_backlog() {
     let w = W::new();
     w.ok(&["epic-add", "auth"], "ctx");
     w.ok(&["add", "feat", "only child"], "body");
@@ -691,6 +691,8 @@ fn remove_does_not_leave_an_empty_epic_directory_behind() {
     w.ok(&["remove", "only-child"], "");
     assert!(!w.tasks().join("auth").exists());
     assert_eq!(w.ok(&["epics"], ""), "");
+    assert_eq!(w.ok(&["list"], ""), "");
+    w.ok(&["show"], "");
 }
 
 #[test]
