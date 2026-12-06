@@ -190,7 +190,8 @@ Then run `RADIN_CLI state stop-check`. Exit 0 means no task can run: print its
 `id<TAB>reason<TAB>note` lines as the stop message and end the run, dispatching
 nothing. Exit 1: go on.
 
-Then run `RADIN_CLI state lanes-init` and print its output. It derives the lane
+A scope that asks for one task at a time first runs `RADIN_CLI state session-set no`.
+A listed order is only the rank. Then run `RADIN_CLI state lanes-init` and print its output. It derives the lane
 mode and prints one `lane<TAB>epic<TAB>state<TAB>count` line per epic. An exit 1 with
 `epic dependency cycle` names the epics and the task dependency behind each edge. Print it and stop.
 

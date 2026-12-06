@@ -112,6 +112,33 @@ fn one_epic_splits_into_tracks_that_run_beside_each_other() {
 }
 
 #[test]
+fn a_track_splits_into_new_tracks_once_its_shared_dependency_is_done() {
+    let w = W::new();
+    w.cap.set(None);
+    assert_eq!(w.bl(&["epic-add", "ea"], "").code, 0);
+    for (t, deps) in [("hub", ""), ("x", "hub"), ("y", "hub"), ("o", "")] {
+        let mut a = vec!["add", "fix", t, "--epic", "ea"];
+        if !deps.is_empty() {
+            a.extend(["--deps", deps]);
+        }
+        assert_eq!(w.bl(&a, "body\n").code, 0);
+    }
+    w.steps_init("hub\t1\t\tpending\nx\t2\thub\tpending\ny\t3\thub\tpending\no\t4\t\tpending\n");
+    w.state(&["lanes-init"]);
+    assert_eq!(w.state(&["lane-next"]).out, "start\tea.1\n");
+    let hash = w.git(&["rev-parse", "--short=12", "HEAD"]);
+    let r = w.state(&["task-done", "hub", &hash]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    let r = w.state(&["task-next", "--lane", "ea.1"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    let shown = w.state(&["lanes-show"]).out;
+    assert!(
+        shown.contains("lane\tea.3\twaiting\t1\nlane\tea.4\twaiting\t1\n"),
+        "{shown}"
+    );
+}
+
+#[test]
 fn an_epic_with_no_track_commit_closes_inside_lane_done() {
     let w = W::new();
     tracked_epic(&w);
@@ -189,7 +216,21 @@ fn lane_next_fills_slots_waits_for_merges_and_asks_for_clearance() {
     assert_eq!((r.code, r.out.as_str()), (0, "start\tea\n"));
     let r = w.state(&["lane-next"]);
     assert_eq!((r.code, r.out.as_str()), (2, "judge\teb\tea\n"));
-    assert_eq!(w.state(&["lane-next", "--cleared", "zz"]).code, 2);
+    let r = w.state(&["lane-next", "--cleared", "eb"]);
+    assert_eq!(r.code, 1, "{}", r.all());
+    assert!(
+        r.err.contains("eb has no yes verdict against ea"),
+        "{}",
+        r.err
+    );
+    w.state(&[
+        "lane-judge",
+        "eb",
+        "ea",
+        "STATUS: PARALLEL — no: both edit cli",
+    ]);
+    assert_eq!(w.state(&["lane-next", "--cleared", "eb"]).code, 1);
+    w.state(&["lane-judge", "eb", "ea", "STATUS: PARALLEL — yes: disjoint"]);
     let r = w.state(&["lane-next", "--cleared", "eb"]);
     assert_eq!((r.code, r.out.as_str()), (0, "start\teb\n"));
     let r = w.state(&["lane-next"]);
@@ -1281,6 +1322,7 @@ fn task_next_lane_picks_per_epic_refuses_a_waiting_lane_and_honors_teardown() {
     assert_eq!(r.code, 1, "{}", r.all());
     assert!(r.err.contains("lane eb is not running"), "{}", r.err);
     w.state(&["lane-next"]);
+    w.state(&["lane-judge", "eb", "ea", "STATUS: PARALLEL — yes: disjoint"]);
     w.state(&["lane-next", "--cleared", "eb"]);
     let r = w.state(&["task-next", "--lane", "eb"]);
     assert_eq!(r.code, 0, "{}", r.all());
@@ -1332,6 +1374,7 @@ fn lanes_view_lists_running_lanes_with_task_sync_and_queue() {
     assert_eq!(w.state(&["lanes-view"]).out, "lane\tea\t-\tnone\t-\n");
     w.state(&["set-status", "a-one", "in_progress"]);
     assert_eq!(w.state(&["lanes-view"]).out, "lane\tea\ta-one\tnone\t-\n");
+    w.state(&["lane-judge", "eb", "ea", "STATUS: PARALLEL — yes: disjoint"]);
     w.state(&["lane-next", "--cleared", "eb"]);
     w.write(".radin/state/merge-queue", "ea\tqueued\neb\tqueued\n");
     assert_eq!(

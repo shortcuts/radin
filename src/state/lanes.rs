@@ -41,6 +41,24 @@ pub fn lane_base(lane: &str, base: &str) -> String {
 /// tasks linked by dependencies inside the epic; the epic's own name is left to its integration branch.
 fn tracks(tasks: &[Task], done: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
     let open: Vec<&Task> = tasks.iter().filter(|t| !done(&t.id)).collect();
+    let mut by_epic: BTreeMap<&str, Vec<Vec<&Task>>> = BTreeMap::new();
+    for g in groups(&open) {
+        by_epic.entry(g[0].epic.as_str()).or_default().push(g);
+    }
+    let mut out = Vec::new();
+    for (epic, gs) in by_epic.into_iter().filter(|(_, gs)| gs.len() > 1) {
+        for (n, g) in gs.iter().enumerate() {
+            out.extend(
+                g.iter()
+                    .map(|t| (t.id.clone(), format!("{epic}.{}", n + 1))),
+            );
+        }
+    }
+    out
+}
+
+/// Groups of tasks linked by dependencies inside one epic, lowest order first.
+fn groups<'t>(open: &[&'t Task]) -> Vec<Vec<&'t Task>> {
     let mut root: Vec<usize> = (0..open.len()).collect();
     fn find(root: &mut [usize], i: usize) -> usize {
         let mut i = i;
@@ -58,26 +76,81 @@ fn tracks(tasks: &[Task], done: &dyn Fn(&str) -> bool) -> Vec<(String, String)> 
             }
         }
     }
-    let mut groups: BTreeMap<usize, Vec<&Task>> = BTreeMap::new();
+    let mut by_root: BTreeMap<usize, Vec<&Task>> = BTreeMap::new();
     for (i, t) in open.iter().enumerate() {
         let r = find(&mut root, i);
-        groups.entry(r).or_default().push(t);
+        by_root.entry(r).or_default().push(t);
     }
-    let mut by_epic: BTreeMap<&str, Vec<Vec<&Task>>> = BTreeMap::new();
-    for g in groups.into_values() {
-        by_epic.entry(g[0].epic.as_str()).or_default().push(g);
+    let mut gs: Vec<Vec<&Task>> = by_root.into_values().collect();
+    gs.sort_by_key(|g| g.iter().map(|t| t.order).min());
+    gs
+}
+
+/// `(id, lane)` for each open task of a track whose open tasks form two groups or more, on new tracks past `top`.
+fn resplit_pairs(
+    lane: &str,
+    tasks: &[Task],
+    done: &dyn Fn(&str) -> bool,
+    top: u32,
+) -> Vec<(String, String)> {
+    let open: Vec<&Task> = tasks
+        .iter()
+        .filter(|t| t.epic == lane && !done(&t.id))
+        .collect();
+    let gs = groups(&open);
+    if gs.len() < 2 || open.iter().any(|t| t.status == "in_progress") {
+        return Vec::new();
     }
-    let mut out = Vec::new();
-    for (epic, mut gs) in by_epic.into_iter().filter(|(_, gs)| gs.len() > 1) {
-        gs.sort_by_key(|g| g.iter().map(|t| t.order).min());
-        for (n, g) in gs.iter().enumerate() {
-            out.extend(
-                g.iter()
-                    .map(|t| (t.id.clone(), format!("{epic}.{}", n + 1))),
-            );
+    let epic = lane_epic(lane);
+    gs.iter()
+        .enumerate()
+        .flat_map(|(n, g)| {
+            g.iter()
+                .map(move |t| (t.id.clone(), format!("{epic}.{}", top + 1 + n as u32)))
+        })
+        .collect()
+}
+
+/// Moves a track's open tasks to new tracks once the dependency they shared is done, so the track
+/// merges that dependency and the groups run in parallel lanes from the epic branch.
+pub(super) fn resplit(s: &S, lane: &str) -> Result<(), Fail> {
+    let epic = lane_epic(lane);
+    if epic == lane {
+        return Ok(());
+    }
+    let r = Run::load(s)?;
+    let text = s.read("tracks");
+    let marked = s.files_in("lanes").into_iter().map(|(l, _)| l);
+    let top = text
+        .lines()
+        .filter_map(|l| l.split_once('\t').map(|(_, l)| l.to_string()))
+        .chain(marked)
+        .filter_map(|l| {
+            let (e, n) = l.split_once('.')?;
+            (e == epic).then(|| n.parse::<u32>().ok()).flatten()
+        })
+        .max()
+        .unwrap_or(0);
+    let pairs = resplit_pairs(lane, &r.tasks, &r.done(), top);
+    if pairs.is_empty() {
+        return Ok(());
+    }
+    let moved: BTreeSet<&str> = pairs.iter().map(|(id, _)| id.as_str()).collect();
+    let mut out: String = text
+        .lines()
+        .filter(|l| !moved.contains(l.split('\t').next().unwrap_or("")))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let mut lanes: Vec<&str> = Vec::new();
+    for (id, l) in &pairs {
+        let _ = writeln!(out, "{id}\t{l}");
+        if !lanes.contains(&l.as_str()) {
+            lanes.push(l);
         }
     }
-    out
+    write(s, "tracks", &out);
+    s.journal("lane-split", "", &format!("{lane}: {}", lanes.join(",")));
+    Ok(())
 }
 
 /// Edges come from `epic-set-deps` and from any single task dependency between two run epics.
@@ -478,6 +551,9 @@ pub fn lanes_init(s: &S, io: &mut Io) -> R {
     for (_, p) in s.files_in("lanes") {
         let _ = std::fs::remove_file(p);
     }
+    for (_, p) in s.files_in("judged") {
+        let _ = std::fs::remove_file(p);
+    }
     for (_, p) in s.files_in("lane-base") {
         let _ = std::fs::remove_file(p);
     }
@@ -503,10 +579,21 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
         _ => return Err(usage()),
     };
     let r = Run::load(s)?;
+    let running = r.running();
+    for c in &cleared {
+        if let Some(e) = running.iter().find(|e| !judged_yes(s, c, e)) {
+            return Err(die(format!(
+                "lane-next: {c} has no yes verdict against {e}: run lane-judge first"
+            )));
+        }
+    }
+    start_next(s, &r, &running, cleared, io)
+}
+
+fn start_next(s: &S, r: &Run, running: &[String], cleared: Vec<String>, io: &mut Io) -> R {
     let m = s.lane_mode();
     let cands = candidates(&r.tasks, &r.deps, &|e| r.lane_state(e), &r.done());
-    let running = r.running();
-    match next(&m, r.limit(&m)?, &running, &cands, &cleared) {
+    match next(&m, r.limit(&m)?, running, &cands, &cleared) {
         Next::Nothing => {
             if cands.is_empty() {
                 r.write_waiting(io);
@@ -523,15 +610,15 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
         Next::Judge(c) => {
             let auto: Vec<String> = c
                 .iter()
-                .filter(|e| auto_clear(s, e, &running))
+                .filter(|e| auto_clear(s, e, running))
                 .cloned()
                 .collect();
             if !auto.is_empty() {
                 let all: Vec<String> = cleared.iter().chain(&auto).cloned().collect();
-                return lane_next(s, &["--cleared".into(), all.join(",")], io);
+                return start_next(s, r, running, all, io);
             }
             for e in c {
-                let others = other_epics(&e, &running);
+                let others = other_epics(&e, running);
                 let _ = writeln!(io.out, "judge\t{e}\t{}", others.join(","));
             }
             Ok(2)
@@ -610,6 +697,15 @@ fn record_judged(s: &S, c: &str, r: &str, verdict: &str, reason: &str, evidence:
     );
 }
 
+/// True when the last `lane-judge` of `candidate` against `running` said yes.
+fn judged_yes(s: &S, candidate: &str, running: &str) -> bool {
+    s.read(&format!("judged/{candidate}"))
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .rfind(|(r, _)| *r == running)
+        .is_some_and(|(_, v)| v == "yes")
+}
+
 /// Records the overlap judge's decision for one candidate and running lane.
 pub fn lane_judge(s: &S, a: &[String], io: &mut Io) -> R {
     let usage =
@@ -628,6 +724,9 @@ pub fn lane_judge(s: &S, a: &[String], io: &mut Io) -> R {
     };
     let (_, out, err) = s.bl(&["overlap", lane_epic(c), lane_epic(r)], "");
     record_judged(s, c, r, verdict, &reason, &flatten(&out, &err));
+    mkdir(s, "judged");
+    let path = format!("judged/{c}");
+    write(s, &path, &format!("{}{r}\t{verdict}\n", s.read(&path)));
     let _ = writeln!(io.out, "judged\t{c}\t{r}\t{verdict}");
     Ok(0)
 }
@@ -860,6 +959,30 @@ mod tests {
             pairs(&|id: &str| id == "a1"),
             ["a2=a.1", "a3=a.2", "a4=a.3"]
         );
+    }
+
+    #[test]
+    fn a_track_whose_shared_dependency_is_done_splits_into_new_tracks() {
+        let tasks = [
+            t("hub", "a.3", 1, &[]),
+            t("x", "a.3", 2, &["hub"]),
+            t("y", "a.3", 3, &["hub"]),
+            t("z", "a.3", 4, &["y"]),
+            t("o", "a.4", 5, &[]),
+        ];
+        let hub = |id: &str| id == "hub";
+        assert_eq!(
+            resplit_pairs("a.3", &tasks, &hub, 8),
+            [
+                ("x".into(), "a.9".into()),
+                ("y".into(), "a.10".into()),
+                ("z".into(), "a.10".into())
+            ]
+        );
+        assert!(resplit_pairs("a.3", &tasks, &none, 8).is_empty());
+        let mut busy = tasks;
+        busy[1].status = "in_progress".into();
+        assert!(resplit_pairs("a.3", &busy, &hub, 8).is_empty());
     }
 
     #[test]

@@ -33,6 +33,7 @@ pub fn task_next(s: &S, want: &str, lane: Option<&str>, io: &mut Io) -> R {
             if s.read(&format!("lanes/{e}")).trim() != "running" {
                 return Err(die(format!("lane {e} is not running")));
             }
+            super::lanes::resplit(s, e)?;
             Some(super::lanes::epic_map(s)?)
         }
         None => None,
