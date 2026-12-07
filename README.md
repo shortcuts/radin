@@ -19,9 +19,6 @@
   <img src="docs/img/tui.svg" alt="The radin TUI: a backlog of two epics and nine tasks, with a detail pane" width="860">
 </p>
 
-Your subscription has a limit. A long agent session hits it by Tuesday.
-radin is for the person who would rather ship than upgrade the plan.
-
 It works with Claude Code, Codex CLI and opencode. It has two parts.
 
 1. **A backlog that outlives the conversation.** Tasks and epics are files in your repo.
