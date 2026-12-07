@@ -1,6 +1,6 @@
 # Contributing to radin
 
-## Test `install.sh` changes local
+## Test a change
 
 ```sh
 make lint
@@ -18,8 +18,7 @@ Optional: `make verify-hosts` runs the real opencode and codex CLIs against a te
 make bench-tui
 ```
 
-The bench seeds a 42-task backlog, presses `j` 20 times on a 200x50 pty, and
-prints the median and max key-to-frame time. Run it before and after the
+It prints the median and max key-to-frame time. Run it before and after the
 change. It stays out of `make test` because timing depends on the machine.
 
 ## Measure a prose edit

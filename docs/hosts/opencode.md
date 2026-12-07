@@ -18,19 +18,7 @@ opencode 1.18.29 or newer is required. `radin doctor` prints `INVALID` for an ol
 opencode asks before it reads any path outside the project. radin keeps its files in `~/.radin`,
 so each read there would prompt you.
 
-The installer adds this rule to the opencode config:
-
-```json
-{
-  "permission": {
-    "external_directory": {
-      "/Users/you/.radin/**": "allow"
-    }
-  }
-}
-```
-
-The path is your own `~/.radin`. The installer copies the config to `~/.radin/backups/` before it writes the rule.
+The installer adds an `allow` rule for your own `~/.radin/**` under `permission.external_directory` in the opencode config. The installer copies the config to `~/.radin/backups/` before it writes the rule.
 
 If the config holds comments (JSONC), or `external_directory` is a string, the installer cannot edit it safely.
 It then prints the exact rule. Merge that rule into `permission` by hand.
@@ -49,7 +37,7 @@ radin doctor
 `radin doctor` checks the version, each `radin-*.md` agent file and the `external_directory` rule.
 A `MISSING` line for the rule means the rule is gone. Run the installer again with `--only opencode`.
 
-To check against the real CLI, run `make verify-hosts VERIFY_ARGS="--only opencode"`.
+To check against the real CLI, run `make verify-hosts VERIFY_ONLY=opencode`.
 It installs radin into a temporary `HOME` and runs `opencode debug agents --standalone` and `opencode debug config --standalone`.
 It fails when:
 
