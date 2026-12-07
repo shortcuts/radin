@@ -7,8 +7,9 @@ This page covers radin on Codex CLI. For the installer steps, see [Install](../i
 `radin install --only codex --dry-run` prints every path radin writes and changes nothing.
 
 radin writes no `config.toml`, no `hooks.json` and no agent role file.
+With no agent role file, sub-agents inherit the model of the session.
 Companion hooks go into `$CODEX_HOME/hooks.json` through each companion's own installer.
-Codex has no agent role files from radin, so sub-agents inherit the model of the session.
+`codex mcp add` registers the `fff` MCP server when Codex has no `fff` entry.
 
 Codex has no version floor. `radin doctor` checks that the features radin uses respond.
 
@@ -32,7 +33,7 @@ codex debug prompt-input | grep radin-batch
 `radin doctor` prints a `NOTE` when the hooks are untrusted, and `OK` once the trust is recorded.
 The Codex skills listing is informational: a `NOTE` there does not fail the check.
 
-To check against the real CLI, run `make verify-hosts VERIFY_ARGS="--only codex"`.
+To check against the real CLI, run `make verify-hosts VERIFY_ONLY=codex`.
 It installs radin into a temporary `HOME` and runs `codex debug prompt-input` there.
 It fails when:
 

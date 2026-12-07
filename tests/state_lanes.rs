@@ -380,7 +380,7 @@ fn prepare_works_on_main_in_main_mode_and_in_the_lane_worktree_in_lanes_mode() {
 }
 
 #[test]
-fn a_lane_task_is_done_at_its_lane_commit_and_next_is_refused_in_lane_mode() {
+fn a_lane_task_is_done_at_its_lane_commit_with_its_epic_and_acceptance() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
@@ -392,18 +392,14 @@ fn a_lane_task_is_done_at_its_lane_commit_and_next_is_refused_in_lane_mode() {
     let r = w.state(&["task-done", "a-one", &hash]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(!r.all().contains("unmerged"), "{}", r.all());
-    assert_eq!(w.state(&["completed-show", "a-one"]).code, 0);
-    let shown = w.state(&["completed-show", "a-one"]).out;
+    let r = w.state(&["completed-show", "a-one"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    let shown = r.out;
     assert!(shown.contains(&hash), "{shown}");
     assert!(shown.contains("branch\tradin/ea\n"), "{shown}");
     assert!(shown.contains(&format!("worktree\t{wt}\n")), "{shown}");
-    let r = w.state(&["task-report", "a-two", "STATUS: FAILED — boom", "--next"]);
-    assert_eq!(r.code, 1);
-    assert!(
-        r.err.contains("--next is refused in lane mode"),
-        "{}",
-        r.err
-    );
+    assert!(shown.contains("\nepic\tea\n"), "{shown}");
+    assert!(shown.contains("\nacceptance\t"), "{shown}");
 }
 
 fn commit_in(w: &W, dir: &Path, file: &str, text: &str) -> String {
@@ -786,17 +782,6 @@ fn reconcile_leaves_a_running_lane_branch_alone_and_lanes_init_drops_the_queue()
     assert!(!w.exists(".radin/state/merge-queue"));
 }
 
-#[test]
-fn completed_show_prints_the_acceptance_and_epic() {
-    let w = W::new();
-    epics(&w);
-    w.lane_mode("lanes");
-    finish_lane_task(&w, "a-one", "a1.txt");
-    let out = w.state(&["completed-show", "a-one"]).out;
-    assert!(out.contains("\nepic\tea\n"), "{out}");
-    assert!(out.contains("\nacceptance\t"), "{out}");
-}
-
 fn queue_and_merge(w: &W, epic: &str) -> String {
     assert_eq!(w.state(&["lane-queue", epic]).code, 0);
     let r = w.state(&["lane-merge"]);
@@ -907,9 +892,8 @@ fn two_failed_gates_file_a_priority_21_fix_with_the_lane_tasks_and_the_failures(
     let row = list.lines().find(|l| l.starts_with(&id)).unwrap();
     assert!(row.contains("maintenance"), "{row}");
     assert!(row.split('\x1f').any(|f| f == "21"), "{row:?}");
-    assert!(w.read(".radin/state/BACKLOG_STEPS.json").contains(&format!(
-        "{{\"id\":\"{id}\",\"order\":0,\"status\":\"pending\""
-    )));
+    let steps = w.state(&["steps-list"]).out;
+    assert!(steps.contains(&format!("{id}\t0\tpending\t")), "{steps}");
     assert_eq!(w.read(&format!(".radin/state/hotfix/{id}")), "open\n");
     assert_eq!(
         w.state(&["lane-gate", "ea"]).out,

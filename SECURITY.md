@@ -6,4 +6,4 @@ Open a private security advisory on the repo's GitHub "Security" tab, or contact
 
 ## Scope note: `install.sh`
 
-`install.sh` runs `brew`/`npm`/`cargo` installs for companion tools (rtk, caveman, codebase-memory-mcp). It never installs without an explicit yes. It offers each tool individually and skips it by default. Found a path where `install.sh` installs without asking? That is a security bug. Report it as above.
+`install.sh` downloads the release installer and runs `radin install`. That installs the companion tools (rtk, caveman, codebase-memory-mcp and others) with the package manager you pick, and asks every question before its first write. Found a path where it writes before your answers, or runs a package manager you have not already run? That is a security bug. Report it as above.

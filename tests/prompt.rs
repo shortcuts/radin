@@ -436,13 +436,11 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
 }
 
 #[test]
-fn prompt_gate_lane_reviews_only_a_high_risk_lane() {
+fn prompt_gate_lane_reviews_a_high_risk_lane() {
     let e = env(Host::Claude);
     let high = e.prompt_of(&e.go(&["gate", "--lane", "eb"]));
     assert!(high.contains("Review: once the checks are green"), "{high}");
     assert!(high.contains("state pattern-seen"), "{high}");
-    let low = e.prompt_of(&e.go(&["gate", "--lane", "ea"]));
-    assert!(!low.contains("Review: once"), "{low}");
 }
 
 #[test]

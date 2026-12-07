@@ -424,10 +424,9 @@ pub fn run(c: &Ctx, args: &[String], update: bool) -> Out {
     let code = match r {
         Ok(()) => {
             ui.say(&format!(
-                "radin {} in {}s. {}",
+                "radin {} in {}s.",
                 if s.o.update { "updated" } else { "installed" },
-                ui.elapsed(),
-                ui.dim("Go be stingy with those tokens.")
+                ui.elapsed()
             ));
             if !s.o.update {
                 ui.say(&format!(
