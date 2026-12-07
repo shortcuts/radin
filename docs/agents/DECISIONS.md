@@ -53,6 +53,24 @@ A new rule goes here as one bullet: the rule, then `**Why:**`. It follows `lib/r
 - **Install moves `~/.claude/.radin` to `~/.radin` once, through a staging name, only when the old directory holds a radin manifest.** A foreign `~/.radin` or a leftover staging directory aborts before any write. **Why:** a cross-device `mv` copies, then deletes, so a half copy must never pass the manifest test. The staging name makes the last step a same-directory rename.
 - **`radin install` deletes `~/.radin/registry.json`.** **Why:** the shell version wrote it and no code reads it. The telemetry store already records every repo, so the file only looks like missing data.
 
+### Writes outside radin
+
+`radin install` writes only radin's own named files, with eleven exceptions:
+
+1. The `<!-- radin:begin -->`…`<!-- radin:end -->` block in `~/.claude/CLAUDE.md`.
+2. The `radin wire` snapshot (kept in `~/.radin/backups`) and restore of `settings.json` and `~/.claude.json`.
+3. `skills/unslop/SKILL.md` and `skills/technical-writing/SKILL.md`. `radin install` fetches both from upstream and overwrites them only when `manifest.json` lists them as radin's own. It also writes the skills of `lib/companion-skills.txt` into `~/.agents/skills`, and overwrites one only when `manifest.json` lists it in `agents_skills`.
+4. `skills/radin-execute`, `skills/radin-implement` and `skills/radin-run`, renamed to `radin-batch` and `radin-do`. `radin install` removes one only when its `SKILL.md` still has radin's own `name:` line.
+5. `skills/thermo-nuclear`. `radin install` removes it only when the fresh `thermo-nuclear-code-quality-review` copy is ready.
+6. `.ponytail-band`. `radin install` writes `off` only when the file is absent, so ponytail's band starts hidden.
+7. Two `Read(//…/.radin/**)` strings in `permissions.allow` of `settings.json`. `cbm::allow` adds them and `cbm::unallow` removes exactly those strings and the two legacy `Read(//…/.claude/.radin/**)` ones. `cbm::unallow_legacy` removes the legacy pair alone, after a migration. No other key or rule changes.
+8. `~/.claude/.radin`. `radin install` moves it once to `~/.radin` with `mv`, only when it holds a radin manifest, through `~/.radin.migrating`. A foreign `~/.radin` or a leftover staging directory aborts before any write.
+9. `--force` moves an unowned or edited radin-named path to `~/.radin/backups` with `mv`, then installs radin's file. It runs no `rm` there. Without `--force` that path stops its host or stays as the user left it.
+10. The `fff` MCP server entry. `radin install` adds it through `claude mcp add -s user` and `codex mcp add`, and writes `mcp.fff` into the opencode config, only when the host has no `fff` entry. `manifest.json` records each one it added as `fff:<host>` in `companion_tools`, and `radin uninstall` removes only those.
+11. `~/.radin/registry.json`. `radin install` removes it, because no code reads it. It is a leftover of the shell version.
+
+The **Why:** of each exception is its bullet above.
+
 ### Limits of the codebase-memory-mcp bracket
 
 Read these before you change `src/cbm/config.rs` or tell a user they are covered.
@@ -256,3 +274,18 @@ What an audit checks prose against:
 - **`p` writes the parallel switch through the CLI, and the batch reads it once at start.** **Why:** one owner for the switch, and a toggle never splits a run. An unset switch counts as yes.
 - **`NO_COLOR` keeps attributes and drops colors, and priority colors use an absolute map.** **Why:** no other task's number moves a row's color, and every other color is structural.
 - **It is not a skill, and no agent invokes it.** Off a terminal it prints usage and exits non-zero. **Why:** a skill or pipe trapped in a full-screen app would hang until a timeout.
+
+## Decisions that look like bugs
+
+The router's per-task verification and just-in-time planning are in [the run loop](#the-run-loop).
+
+- **What a sub-agent learns stays on its task.** It records a `**Fact:**` or `**Root cause:**` line, and the long form goes in `state/facts/<id>.md`. **Why:** a shared note file is cross-task memory, and a leaf must start cold.
+- **`radin-batch` lane mode never reaches a prompt.** Only `radin state lanes-init` and `radin state prepare` turn it into git commands. **Why:** a model that receives a tree name can eventually override the mode.
+- **A task's lane, branch and worktree are derived, not recorded.** `task_lane`, `task_branch` and `task_worktree` read the lane mode and the task's epic at call time. **Why:** no `prepared/` file exists to go stale.
+- **The TUI `p` key is the parallel switch, and priority is palette-only.** **Why:** `ACTIONS` allows one action per key, and the epic assigns `p` to the switch.
+- **`radin wire` snapshots before the upstream write.** **Why:** the upstream installer replaces the whole hook array and does not merge ([limits](#limits-of-the-codebase-memory-mcp-bracket)).
+- **`order` moves a dependency up, never a dependent down.** **Why:** Kahn's algorithm with a priority tie-break discards more of the human ranking.
+- **The TUI loads `backlog list --order created`, so a mutation reorders nothing.** `Shift-A`, `Shift-P`, `Shift-C` and `Shift-T` are the only reorder keys. They last one session, and the header shows the active one. **Why:** the CLI default stays `priority`, the contract `radin-prioritization.md` reads.
+- **One sub-agent takes one task and returns one `STATUS` line.** **Why:** a leaf starts cold, so batching tasks for file locality saves no tokens.
+- **No arena or judge at execution level.** At planning it stays an opt-in in its own backlog entry, gated on a review-origin rollup. **Why:** N worktrees and a judge that reads N diffs break the router's low-resolution rule.
+- **No model escalation on retry.** All four roles (planning, execution, review, debug) default to sonnet.

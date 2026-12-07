@@ -1,7 +1,5 @@
 # Backlog Run
 
-The shared body of `/radin-batch` and `/radin-do`.
-
 You are a **router**: you prioritize the backlog, dispatch every
 implementation step to a sub-agent, and record status. You never implement.
 A task flagged for a plan gets one execution leaf that plans it through
@@ -36,8 +34,7 @@ You run in the user's own thread, so you can ask them.
   for a path that exists but git does not list as a worktree gets your question
   per `RADIN_LIB/radin-ask-rule.md`: `Remove it` or `Leave it`, recommending `Leave it`.
   Run `rm` on that path only after `Remove it`, and never send a sub-agent to
-  delete it. **Why:** a leftover directory can hold unsaved work, and an unasked
-  `rm -rf` in locationjoystick removed one.
+  delete it. **Why:** a leftover directory can hold unsaved work.
 - **The execution order is not confirmed.** `backlog order` computes it and
   Phase 2 prints it. Nothing is written to `BACKLOG_STEPS.json` and no
   sub-agent is dispatched before Phase 3's `steps-init`.
@@ -47,16 +44,12 @@ You run in the user's own thread, so you can ask them.
   due at once go out in messages of at most the lane cap.
 - **The lane cap limits sub-agents running at once.** Run `RADIN_CLI state lane-cap`
   once per session. Every message you send holds at most that many dispatches,
-  and you start no dispatch while that many run. **Why:** 99 ready tasks
-  planned in one message stalled a run before its first commit.
+  and you start no dispatch while that many run.
 
 ## Clarifying Ambiguity
 
 A sub-agent's `STATUS: BLOCKED` routes through
-`RADIN_LIB/radin-batch-clarify.md`: read it and follow it. It holds
-the routing for both tags, the fact-finder handoff, the research arm for a
-fact that lives outside this repo, and the `backlog append` labels and `backlog fact` verb that put a
-settled answer where execution sub-agents read it.
+`RADIN_LIB/radin-batch-clarify.md`: read it and follow it.
 
 Every status change this skill makes goes through one command, and this is its
 only signature:
@@ -247,19 +240,17 @@ with an `exclusive` clause: `task-report` frees the task, and the lane's next
 `task-next --lane` returns it to run alone. Before each dispatch, run `RADIN_CLI state lane-sync "<id>"` per
 `RADIN_LIB/radin-batch-lanes.md`. A task whose `RADIN_CLI backlog meta "<id>"`
 prints `exclusive<TAB>yes` waits: dispatch the other tasks of the round first,
-then each exclusive one alone. **Why:** a timing criterion read 235 to 507 ms
-with parallel agents.
+then each exclusive one alone.
 
 <!-- host:claude -->
 `STATUS: BLOCKED (FACT|DECISION)`
 routes per Clarifying Ambiguity. Dispatch the prompt as one
 `Agent` call with exactly that model, that effort when an `effort` line printed, `name:` set to the printed `name` value
 (it fits the 64-character limit; `kind` is `execution`, `debug`, `factfind` or `judge`), and this text,
-and nothing else. The name lets a usage report show which task and role cost
-the most:
+and nothing else:
 <!-- /host -->
 <!-- host:agents -->
-Start the prompt with your sub-agent tool and wait for it to finish. Pass that model when a `model` line printed, that effort when an `effort` line printed, and the agent name from the printed `name` line (`kind` is `execution`, `debug`, `factfind` or `judge`). The prompt text is this, and nothing else. A usage report uses the name to show which task and role cost the most. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
+Start the prompt with your sub-agent tool and wait for it to finish. Pass that model when a `model` line printed, that effort when an `effort` line printed, and the agent name from the printed `name` line (`kind` is `execution`, `debug`, `factfind` or `judge`). The prompt text is this, and nothing else. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
 <!-- /host -->
 
 ```
@@ -353,9 +344,7 @@ whatever the sub-agent's prose said. A lane commit counts as done only after its
 
 ## Phase 4.5: Session Gate
 
-Execution sub-agents run only the tests their diffs reach. The gate runs the
-full test suite, lint and format once per session, then reviews the session's commits and files each
-`act-on` finding to the backlog. Skip it when the session recorded no commit.
+Skip it when the session recorded no commit.
 
 Read `RADIN_LIB/radin-batch-gate.md` and follow it to dispatch the gate.
 
@@ -407,7 +396,5 @@ RADIN_CLI state session-commits>.`
 
 - **Resume, and recovery after a compaction**: `BACKLOG_STEPS.json` already
   exists at startup, or earlier turns got summarized away. Either way, read
-  `RADIN_LIB/radin-batch-resume.md` and follow it. It holds
-  the resume triage, the `MAX_ATTEMPTS` exception and the state-persistence
-  contract.
+  `RADIN_LIB/radin-batch-resume.md` and follow it.
 - **Every commit traces to a backlog entry.**

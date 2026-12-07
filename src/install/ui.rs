@@ -119,16 +119,10 @@ impl Ui {
     }
 
     pub fn banner(&self) {
-        println!(
-            "\n{}",
-            self.paint(
-                "1;35",
-                "  🐀 radin — stingy on tokens, generous on backlog throughput"
-            )
-        );
+        println!("\n{}", self.paint("1;35", "  🐀 radin install"));
         println!(
             "{}\n",
-            self.dim("  Installs backlog-workflow skills into ~/.claude, plus the whole curated\n  token-saving stack. Only execution behaviour and your package manager are asked about.")
+            self.dim("  Installs radin's skills and companion tools for the hosts you pick.\n  It asks for hosts, sub-agent models and a package manager before the first write.")
         );
     }
 }
