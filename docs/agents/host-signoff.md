@@ -39,7 +39,7 @@ The companion fetchers (`curl`, `brew`, `mise`, `npm`) were stubs, so no compani
 | --- | --- | --- | --- |
 | 1 | `./install.sh --yes --only opencode` exits 0 and the manifest lists `opencode`. | exit 0, manifest lists `opencode` | measured |
 | 2 | `radin doctor` finds the opencode CLI and prints no radin file as `MISSING`. | `opencode found`; the only `MISSING` lines are companion skills (see Deviations) | measured |
-| 3 | `make verify-hosts VERIFY_ONLY=opencode` prints `OK opencode`. | `opencode debug agents --standalone` lists all seven `radin-<kind>` agents; `opencode debug config --standalone` holds the `~/.radin/**` rule | measured |
+| 3 | `make verify-hosts VERIFY_ONLY=opencode` prints `OK opencode`. | `opencode debug agents --standalone` lists one `radin-<kind>` agent per entry of `KINDS` in `src/install/opencode.rs`; `opencode debug config --standalone` holds the `~/.radin/**` rule | measured |
 | 4 | Record two entries with `/radin-record`. `radin --host agents backlog show` lists both. | | unverified (needs a model) |
 | 5 | Plan one entry with `/radin-plan`. | | unverified (needs a model) |
 | 6 | Run `/radin-batch` on both entries. | | unverified (needs a model) |
