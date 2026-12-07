@@ -845,13 +845,8 @@ fn task_next_skips_an_owner_deferred_task_silently_until_retry() {
     let r = w.state(&["task-next"]);
     assert_eq!(r.out.lines().next(), Some("id\tt-two"), "{}", r.out);
     assert!(!r.out.contains("blocked\tt-one"), "{}", r.out);
-    let steps = w.read(".radin/state/BACKLOG_STEPS.json");
-    assert!(
-        steps.contains(
-            "\"id\":\"t-one\",\"order\":1,\"status\":\"blocked\",\"reason\":\"deferred\""
-        ),
-        "{steps}"
-    );
+    let waiting = w.state(&["steps-waiting"]).out;
+    assert!(waiting.starts_with("t-one\tdeferred\t"), "{waiting}");
     w.steps_init("t-one\t1\t\tpending\nt-two\t2\t\tpending\n");
     let n = |w: &W| {
         w.read(".radin/state/journal.jsonl")
