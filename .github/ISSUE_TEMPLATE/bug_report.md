@@ -8,12 +8,12 @@ labels: bug
 What went wrong.
 
 **To reproduce**
-Steps to reproduce. Include script (`install.sh`) or agent/skill involved.
+Steps to reproduce. Name the command (`radin install`, `radin doctor`) or the skill involved.
 
 **Expected behavior**
 What you expected instead.
 
 **Environment**
-- macOS version:
+- OS and version (macOS or Linux):
 - Architecture (ARM/Intel):
-- Output of `bash --version`:
+- Output of `radin --version`:

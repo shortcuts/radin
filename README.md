@@ -19,9 +19,6 @@
   <img src="docs/img/tui.svg" alt="The radin TUI: a backlog of two epics and nine tasks, with a detail pane" width="860">
 </p>
 
-Your subscription has a limit. A long agent session hits it by Tuesday.
-radin is for the person who would rather ship than upgrade the plan.
-
 It works with Claude Code, Codex CLI and opencode. It has two parts.
 
 1. **A backlog that outlives the conversation.** Tasks and epics are files in your repo.
@@ -77,7 +74,7 @@ Pick hosts with `--only`. Each row installs one host:
 | `--force` | Moves a conflicting file to `~/.radin/backups/` and installs radin's file |
 | `--yes` | Accepts every default |
 
-Without `--only`, a terminal runs a step-by-step wizard (hosts as a checkbox list, models, package manager) and Left or Backspace goes back one step. `claude` starts ticked.
+Without `--only`, a terminal runs a step-by-step wizard (hosts as a checkbox list, models, parallel lanes, package manager) and Left or Backspace goes back one step. `claude` starts ticked.
 Without a terminal, the installer installs `claude` only.
 
 Per-host details: [Codex](docs/hosts/codex.md), [opencode](docs/hosts/opencode.md).
@@ -95,12 +92,12 @@ Record, plan, execute, review. Each skill runs in your own conversation, so it c
 | `/radin-review` | Review a commit, PR or directory. Kept findings go to the backlog |
 | `/radin-prompt-audit` | Measure the context an agent loads in this repo and audit it for dated or redundant text |
 | `/radin-stats` | Show every companion tool's savings report |
-| `/radin-teardown` | Gracefully stop a running batch: finish the current task, gate and merge, start nothing new |
+| `/radin-teardown` | Stop a running batch: finish the current task, gate and merge, start nothing new |
 | `/radin-uninstall` | Remove what the installer put in every host's skills dir |
 | `radin` | Full-screen backlog browser in your terminal. Press `?` for keys |
-| `radin --host agents ...` | Same command for the agents host, which spells companion skill names for Codex and opencode. The backlog is the same `.radin` |
+| `radin --host agents ...` | Same command, run from Codex or opencode. The backlog is the same `.radin` |
 
-Every skill follows the [Agent Skills specification](https://agentskills.io/specification). The Codex and opencode installs carry only `name` and `description` in the frontmatter. The Claude install adds `argument-hint` and `disable-model-invocation`, which are Claude Code extensions.
+Every skill follows the [Agent Skills specification](https://agentskills.io/specification).
 
 The installer asks how many lanes `/radin-batch` runs at once: off, 2, 3 or 4 (default 2). `install.sh --lane-cap N` sets it without the question, and `radin update` keeps it without asking. Off runs one sub-agent at a time. `RADIN_LANE_CAP` overrides it for one run. Parallel lanes need the parallel switch on (the TUI `p` key).
 
