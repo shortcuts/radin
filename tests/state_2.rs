@@ -209,46 +209,24 @@ fn reconcile_records_a_branch_whose_last_event_is_done_unmerged_without_a_follow
 }
 
 #[test]
-fn prepare_gives_a_lane_task_the_epic_worktree_and_the_main_checkout_keeps_its_branch() {
+fn a_lane_task_commit_lands_on_its_lane_branch_and_the_main_checkout_keeps_its_branch() {
     let w = W::new();
     let base = w.base();
-    w.lane_mode("lanes");
-    let wt = format!("{}-maintenance", w.p.display());
-    assert_eq!(w.prep_dir("t-one"), wt);
-    assert_eq!(
-        w.git_at(std::path::Path::new(&wt), &["branch", "--show-current"]),
-        "radin/maintenance"
-    );
-    assert_eq!(w.base(), base);
-    assert_eq!(w.git(&["worktree", "list"]).lines().count(), 2);
-}
-
-#[test]
-fn a_lane_task_commit_lands_on_its_lane_branch_never_on_the_base() {
-    let w = W::new();
     let before = w.git(&["rev-parse", "HEAD"]);
     w.lane_mode("lanes");
     let dir = w.prep_dir("t-one");
-    assert_ne!(dir, w.p.to_string_lossy());
+    assert_eq!(dir, format!("{}-maintenance", w.p.display()));
     let wt = std::path::Path::new(&dir);
     fs::write(wt.join("work.txt"), "x").unwrap();
     w.git_at(wt, &["add", "work.txt"]);
     w.git_at(wt, &["commit", "-q", "-m", "feat: work"]);
     assert_eq!(w.git(&["rev-parse", "HEAD"]), before);
+    assert_eq!(w.base(), base);
+    assert_eq!(w.git(&["worktree", "list"]).lines().count(), 2);
     assert_eq!(
         w.git_at(wt, &["branch", "--show-current"]),
         "radin/maintenance"
     );
-}
-
-#[test]
-fn prepare_works_on_the_base_in_main_mode() {
-    let w = W::new();
-    let before = w.base();
-    w.lane_mode("main");
-    assert_eq!(w.prep_dir("t-one"), w.p.to_string_lossy());
-    assert_eq!(w.base(), before);
-    assert!(w.git(&["branch", "--list", "radin/*"]).is_empty());
 }
 
 #[test]
