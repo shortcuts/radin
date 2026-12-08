@@ -208,41 +208,24 @@ fn tracks_merge_into_their_epic_branch_and_the_epic_merges_into_main_once() {
 }
 
 #[test]
-fn lane_next_fills_slots_waits_for_merges_and_asks_for_clearance() {
+fn lane_next_fills_slots_and_waits_for_merges() {
     let w = W::new();
     epics(&w);
     w.state(&["lanes-init"]);
     let r = w.state(&["lane-next"]);
     assert_eq!((r.code, r.out.as_str()), (0, "start\tea\n"));
     let r = w.state(&["lane-next"]);
-    assert_eq!((r.code, r.out.as_str()), (2, "judge\teb\tea\n"));
-    let r = w.state(&["lane-next", "--cleared", "eb"]);
-    assert_eq!(r.code, 1, "{}", r.all());
-    assert!(
-        r.err.contains("eb has no yes verdict against ea"),
-        "{}",
-        r.err
-    );
-    w.state(&[
-        "lane-judge",
-        "eb",
-        "ea",
-        "STATUS: PARALLEL — no: both edit cli",
-    ]);
-    assert_eq!(w.state(&["lane-next", "--cleared", "eb"]).code, 1);
-    w.state(&["lane-judge", "eb", "ea", "STATUS: PARALLEL — yes: disjoint"]);
-    let r = w.state(&["lane-next", "--cleared", "eb"]);
     assert_eq!((r.code, r.out.as_str()), (0, "start\teb\n"));
     let r = w.state(&["lane-next"]);
     assert_eq!((r.code, r.out.as_str()), (1, ""));
     merged(&w, "ea");
     assert_eq!(w.state(&["lane-done", "ea"]).code, 0);
     assert_eq!(w.state(&["lane-next"]).code, 1);
-    assert_eq!(w.state(&["lane-next", "--bogus"]).code, 1);
+    assert_eq!(w.state(&["lane-next", "--cleared", "eb"]).code, 1);
 }
 
 #[test]
-fn lane_next_clears_epics_with_disjoint_named_files_and_judges_the_rest() {
+fn lane_next_holds_an_epic_whose_tasks_name_a_file_a_running_epic_names() {
     let w = W::new();
     for (e, t, loc) in [
         ("ea", "a one", "src/a.rs"),
@@ -264,17 +247,17 @@ fn lane_next_clears_epics_with_disjoint_named_files_and_judges_the_rest() {
     assert_eq!(w.state(&["lane-next"]).out, "start\tea\n");
     let r = w.state(&["lane-next"]);
     assert_eq!((r.code, r.out.as_str()), (0, "start\teb\n"));
-    let t = w.tele.borrow().join("\n");
-    assert!(
-        t.starts_with(
-            "judged epic=eb with=ea verdict=yes reason=no shared file or symbol evidence="
-        ),
-        "{t}"
-    );
+    let r = w.state(&["lane-next"]);
+    assert_eq!((r.code, r.out.as_str()), (0, "start\ted\n"));
     let r = w.state(&["lane-next"]);
     assert_eq!(
         (r.code, r.out.as_str()),
-        (2, "judge\tec\tea,eb\njudge\ted\tea,eb\n")
+        (1, "wait\tec\tshares src/a.rs with lane ea\n")
+    );
+    let t = w.tele.borrow().join("\n");
+    assert!(
+        t.contains("judged epic=ec with=ea verdict=no reason=shares src/a.rs"),
+        "{t}"
     );
 }
 
@@ -297,7 +280,7 @@ fn a_lane_of_only_deferred_tasks_is_never_started() {
     w.steps_init("a-one\t1\t\tpending\na-two\t2\ta-one\tpending\nb-one\t3\t\tpending\n");
     w.state(&["lanes-init"]);
     assert_eq!(w.state(&["lane-next"]).out, "start\tea\n");
-    assert_eq!(w.state(&["lane-next", "--cleared", "eb"]).code, 1);
+    assert_eq!(w.state(&["lane-next"]).code, 1);
 }
 
 #[test]
@@ -936,7 +919,7 @@ fn hotfix_merged(w: &W, id: &str) {
 }
 
 #[test]
-fn an_open_hotfix_pauses_the_queue_takes_a_slot_without_a_judge_and_closes_on_green() {
+fn an_open_hotfix_pauses_the_queue_takes_a_slot_and_closes_on_green() {
     let w = W::new();
     let id = red_ea(&w);
     assert_eq!(w.state(&["lane-merge"]).out, "waiting\tea\n");
@@ -1306,8 +1289,7 @@ fn task_next_lane_picks_per_epic_refuses_a_waiting_lane_and_honors_teardown() {
     assert_eq!(r.code, 1, "{}", r.all());
     assert!(r.err.contains("lane eb is not running"), "{}", r.err);
     w.state(&["lane-next"]);
-    w.state(&["lane-judge", "eb", "ea", "STATUS: PARALLEL — yes: disjoint"]);
-    w.state(&["lane-next", "--cleared", "eb"]);
+    w.state(&["lane-next"]);
     let r = w.state(&["task-next", "--lane", "eb"]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.out.starts_with("id\tb-one\n"), "{}", r.out);
@@ -1320,35 +1302,6 @@ fn task_next_lane_picks_per_epic_refuses_a_waiting_lane_and_honors_teardown() {
 }
 
 #[test]
-fn lane_judge_records_one_judged_line_per_decision() {
-    let w = W::new();
-    epics(&w);
-    let cases = [
-        ("STATUS: PARALLEL — yes: disjoint", "yes", "disjoint"),
-        (
-            "STATUS: PARALLEL — no: both edit cli",
-            "no",
-            "both edit cli",
-        ),
-        ("maybe", "no", "no PARALLEL line: maybe"),
-    ];
-    for (line, verdict, reason) in cases {
-        let r = w.state(&["lane-judge", "ea", "eb", line]);
-        assert_eq!(r.code, 0, "{}", r.all());
-        assert_eq!(r.out, format!("judged\tea\teb\t{verdict}\n"));
-        let last = w.tele.borrow().last().unwrap().clone();
-        assert!(
-            last.starts_with(&format!(
-                "judged epic=ea with=eb verdict={verdict} reason={reason} evidence="
-            )),
-            "{last}"
-        );
-    }
-    assert_eq!(w.tele.borrow().len(), 3);
-    assert_eq!(w.state(&["lane-judge", "ea", "eb"]).code, 1);
-}
-
-#[test]
 fn lanes_view_lists_running_lanes_with_task_sync_and_queue() {
     let w = W::new();
     epics(&w);
@@ -1358,8 +1311,7 @@ fn lanes_view_lists_running_lanes_with_task_sync_and_queue() {
     assert_eq!(w.state(&["lanes-view"]).out, "lane\tea\t-\tnone\t-\n");
     w.state(&["set-status", "a-one", "in_progress"]);
     assert_eq!(w.state(&["lanes-view"]).out, "lane\tea\ta-one\tnone\t-\n");
-    w.state(&["lane-judge", "eb", "ea", "STATUS: PARALLEL — yes: disjoint"]);
-    w.state(&["lane-next", "--cleared", "eb"]);
+    w.state(&["lane-next"]);
     w.write(".radin/state/merge-queue", "ea\tqueued\neb\tqueued\n");
     assert_eq!(
         w.state(&["lanes-view"]).out,

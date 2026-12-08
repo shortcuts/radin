@@ -35,11 +35,8 @@ You run in the user's own thread, so you can ask them.
   per `RADIN_LIB/radin-ask-rule.md`: `Remove it` or `Leave it`, recommending `Leave it`.
   Run `rm` on that path only after `Remove it`, and never send a sub-agent to
   delete it. **Why:** a leftover directory can hold unsaved work.
-- **The execution order is not confirmed.** `backlog order` computes it and
-  Phase 2 prints it. Nothing is written to `BACKLOG_STEPS.json` and no
-  sub-agent is dispatched before Phase 3's `steps-init`.
-- **Read-only dispatches get no worktree.** Fact-finding, judge and
-  debugging sub-agents write no repo code and no shared file, so they never
+- **Read-only dispatches get no worktree.** Fact-finding and debugging
+  sub-agents write no repo code and no shared file, so they never
   call `RADIN_CLI state prepare`. Several fact-finding or debugging dispatches
   due at once go out in messages of at most the lane cap.
 - **The lane cap limits sub-agents running at once.** Run `RADIN_CLI state lane-cap`
@@ -175,9 +172,7 @@ RADIN_CLI backlog order --steps <Phase 0's flags> <Phase 2's selection flag> |
   RADIN_CLI state steps-init
 ```
 
-Omit the selection flag when Phase 2 chose none. Resolving free text
-to ids is yours; the excluded set, renumbering and the `depends_on` precedence are not. Every listed
-task keeps the `order` number the report printed.
+Omit the selection flag when Phase 2 chose none.
 
 Then run `RADIN_CLI state stop-check`. Exit 0 means no task can run: print its
 `id<TAB>reason<TAB>note` lines as the stop message and end the run, dispatching
@@ -205,20 +200,9 @@ defers stays open: append it again as `**Open decision:** <question>, <options>,
 A lane is one track of an epic: `<epic>` or `<epic>.<n>`. Its tasks run one at a time, each with its own `task-next`,
 its own dispatch and its own `task-report`. Repeat the four steps below as rounds.
 
-**Fill slots.** Run `RADIN_CLI state lane-next` until it exits 1 or 2.
-Exit 0 prints `start<TAB>epic`: that lane runs now, with no judge when
-`lane-next` cleared it itself on disjoint named files. Exit 2 prints one
-`judge<TAB>epic<TAB>running csv` line per candidate in start order. Take the
-first candidate and run `RADIN_CLI prompt judge "<candidate>" "<running>"`
-for each running epic. Any non-zero exit: print its stderr and take the next
-candidate. A graph gap does not fail it: the prompt carries the `gap` line and the
-judge decides. Dispatch the printed prompt as one sub-agent (name from the printed `name`
-line, the printed `model` and `effort`, when printed), all judges of one
-candidate in one message. Run `RADIN_CLI state lane-judge "<candidate>"
-"<running>" "<its last line>"` for each. Every `yes`: run
-`RADIN_CLI state lane-next --cleared "<candidate>"`, which starts it. Any
-`no`: take the next candidate. No candidate cleared: start nothing, and the
-next free slot judges again.
+**Fill slots.** Run `RADIN_CLI state lane-next` until it exits 1. Each exit 0
+prints `start<TAB>epic`: that lane runs now. A `wait` line names an epic the
+CLI holds back, with its reason.
 
 **Pick tasks.** For each `running` lane of `RADIN_CLI state lanes-show`, run
 `RADIN_CLI state task-next --lane "<epic>"`. Exit 1 sends that lane to
@@ -246,11 +230,11 @@ then each exclusive one alone.
 `STATUS: BLOCKED (FACT|DECISION)`
 routes per Clarifying Ambiguity. Dispatch the prompt as one
 `Agent` call with exactly that model, that effort when an `effort` line printed, `name:` set to the printed `name` value
-(it fits the 64-character limit; `kind` is `execution`, `debug`, `factfind` or `judge`), and this text,
+(it fits the 64-character limit; `kind` is `execution`, `debug` or `factfind`), and this text,
 and nothing else:
 <!-- /host -->
 <!-- host:agents -->
-Start the prompt with your sub-agent tool and wait for it to finish. Pass that model when a `model` line printed, that effort when an `effort` line printed, and the agent name from the printed `name` line (`kind` is `execution`, `debug`, `factfind` or `judge`). The prompt text is this, and nothing else. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
+Start the prompt with your sub-agent tool and wait for it to finish. Pass that model when a `model` line printed, that effort when an `effort` line printed, and the agent name from the printed `name` line (`kind` is `execution`, `debug` or `factfind`). The prompt text is this, and nothing else. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
 <!-- /host -->
 
 ```
@@ -333,7 +317,7 @@ queue and Gate of `RADIN_LIB/radin-batch-lanes.md`, one lane at a time. A
 `lane-queue` that exits 1 prints its stderr and the loop moves on.
 
 The loop ends when a round picked no task, no lane went through Merge and
-`lane-next` exited 1. Run `RADIN_CLI state lanes-show` and print it. A lane
+`lane-next` started nothing. Run `RADIN_CLI state lanes-show` and print it. A lane
 still `running` stays on its branch, and the next Phase 0 `lanes-recover` takes it.
 
 Never verify a `SUCCESS` yourself: no per-task verification sub-agent, and no

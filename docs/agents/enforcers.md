@@ -17,7 +17,6 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | Install changes only paths radin owns | `tests/install_*.rs` (the unowned, edited and `--force` tests) | A foreign file inside a radin skill directory is overlaid, not checked. |
 | A forbid hit stops one host | `tests/install_*.rs` (the claude and agents render-failure tests) | None. |
 | Companion install is advisory | `tests/install_*.rs` ("a failing companion tool...") | None. |
-| The overlap judge runs on the execution model | `tests/prompt.rs` (`prompt_judge_renders_evidence_and_the_execution_model`) | The host's model for that token; review only. |
 | One owner per delegation | `tests/lints.rs` (every name resolves) | Nothing for "one file per delegation" and graph tool names; review only. |
 | One owner per prose rule | `LEAF_CONTRACT`, `EXPLORE_RULE`, `OPEN_DECISIONS_RULE` and `PLANNING_RULE` tokens, `tests/lints.rs` (new verbatim sentence copy) | A paraphrase or contradiction; review only. |
 | Name each companion directly, no guard or escape clause | `tests/lints.rs` guard phrases | A paraphrase escapes the phrase list. |
@@ -37,7 +36,7 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | A selected host with no CLI still installs | `tests/install_*.rs` ("every selected host installs its files when no host CLI exists") | None. |
 | `radin update` keeps a failed host in the manifest | `tests/install_*.rs` ("--update leaves a host whose render fails untouched...") | None. |
 | An overlap graph gap exits 2, skips the symbol tier and records a `setup-issue` telemetry line | `tests/overlap.rs` (`every_graph_gap_exits_2_and_records_telemetry`) | The real graph CLI runs against a stub; its JSON shape is measured on 0.12.1 only. |
-| `lane-next` clears an epic with no judge only on disjoint named files, and records a `yes` `judged` line | `tests/state_lanes.rs` (`lane_next_clears_epics_with_disjoint_named_files_and_judges_the_rest`) | A shared non-graph function still starts without a judge; the merge leaf resolves it. |
+| `lane-next` holds an epic beside a running lane only on a file both epics name, and records each decision as a `judged` line | `tests/state_lanes.rs` (`lane_next_holds_an_epic_whose_tasks_name_a_file_a_running_epic_names`) | A shared file no task names, or a shared function in separate files, still starts; the merge leaf resolves it. |
 | Lane mode is derived once per run; `main` mode makes no worktree and no branch | `tests/state_lanes.rs` | The router's overlap clearance is the run-loop task. |
 | A lane merges only through the queue, with `--no-ff`, one at a time | `tests/state_lanes.rs` queue and merge tests, `tests/prompt.rs` (`prompt_sync_lane_renders_the_epic_dir_and_answer`) | The router's loop over `lane-merge` is a separate task. |
 | A merged lane passes the gate before `lane-done`; a red main files a fix entry and never reverts | `tests/state_lanes.rs` (`lane_gate_*`, `two_failed_gates_*`, `an_open_hotfix_*`, `a_hotfix_lane_that_fails_twice_*`), `tests/prompt.rs` (`prompt_gate_lane_renders_*`) | The router's loop over `lane-gate` is prose; review only. |
@@ -45,7 +44,7 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | Legacy task state is gone: `reconcile` lands a legacy branch without markers and `steps-init` clears them | `tests/state_1.rs`, `tests/state_2.rs` | A crash between the squash and the record is untested. |
 | A parked lane task keeps its work on `radin/wip/<id>` | `tests/state_lanes.rs` park tests | A crash between the branch and the reset, and the `claim` MAX_ATTEMPTS path, are untested. |
 | A task commit cannot quietly edit the files that judge it | `tests/state_1.rs` (`task_report_journals_a_verification_file_edit_*`, `a_verification_file_the_plan_lists_*`), `src/state/plan_cover.rs` unit test | The path list is fixed, not per repo; a repo-specific check file is unlisted. |
-| A high-risk lane gets a fresh-context review | `tests/state_lanes.rs` (`a_lane_map_prints_risk_high_*`), `tests/prompt.rs` (`prompt_gate_lane_reviews_only_a_high_risk_lane`) | The leaf's own `Risk:` value feeds the trailer; a wrong rating is review only. |
+| A high-risk lane gets a fresh-context review | `tests/state_lanes.rs` (`a_lane_map_prints_risk_high_*`), `tests/prompt.rs` (`prompt_gate_lane_reviews_only_a_high_risk_lane`) | The leaf's own `risk=` rating by `lib/radin-risk-rule.md` feeds the trailer; a wrong rating is review only. |
 | A repeated finding pattern becomes a `REVIEW.md` rule | `tests/state_1.rs` (`pattern_seen_counts_per_slug_*`) | The gate leaf's append and commit is prose; review only. |
 | Context a host loads stays under a ceiling | `radin context --check` in `make check` (`ALWAYS_CEILING` and `ROUTE_CEILING` in `src/context.rs`), `tests/context.rs` | The 4-bytes-a-token estimate is rough; `radin stats` shows the measured load. A new `RADIN_LIB/` reference in a lib file raises a route, so a ceiling bump needs a reason in the commit. |
 | Same checks locally and in CI | `make check` and `make test` in `.github/workflows/ci.yml` | Linux run unverified. |

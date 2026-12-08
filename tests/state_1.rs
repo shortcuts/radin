@@ -396,7 +396,7 @@ fn a_verification_file_the_plan_lists_is_no_edit_and_a_high_risk_trailer_is_jour
     commit_with_trailer(
         &w,
         &["Makefile"],
-        "Verified: test=pass, lint=pass, review=pass, risk=high",
+        "Verified: test=pass, lint=pass, risk=high",
     );
     assert_eq!(w.report_success().code, 0);
     let j = w.read(JOURNAL);

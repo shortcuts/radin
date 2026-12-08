@@ -164,7 +164,7 @@ fn ignored_gap(s: &S, paths: &[String]) -> Option<String> {
     None
 }
 
-const EXEC_CHECKS: [(&str, bool); 3] = [("test", true), ("lint", true), ("review", false)];
+const EXEC_CHECKS: [(&str, bool); 2] = [("test", true), ("lint", true)];
 const PLAN_CHECKS: [(&str, bool); 1] = [("plan-review", false)];
 
 fn parsed_checks(line: &str) -> Vec<(&str, &str)> {
@@ -676,14 +676,11 @@ mod tests {
 
     #[test]
     fn missing_checks_applies_the_value_matrix() {
-        let ok = "x; checks: test=pass, lint=na, review=pass";
+        let ok = "x; checks: test=pass, lint=na";
         assert!(missing_checks(ok, &EXEC_CHECKS).is_empty());
-        assert_eq!(
-            missing_checks("x", &EXEC_CHECKS),
-            ["test", "lint", "review"]
-        );
-        let na = "x; checks: test=na, lint=na, review=na";
-        assert_eq!(missing_checks(na, &EXEC_CHECKS), ["review"]);
+        assert_eq!(missing_checks("x", &EXEC_CHECKS), ["test", "lint"]);
+        let na = "x; checks: test=na, lint=na";
+        assert!(missing_checks(na, &EXEC_CHECKS).is_empty());
         let fail = "x; checks: test=fail, lint=pass, review=pass";
         assert_eq!(missing_checks(fail, &EXEC_CHECKS), ["test"]);
         let extra = "x; checks: test=pass, lint=pass, review=pass, other=skipped";

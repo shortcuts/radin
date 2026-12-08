@@ -198,22 +198,6 @@ fn golden(host: Host) {
         let out = e.go(args);
         let got = e.norm(&e.prompt_of(&out));
         let want = fs::read_to_string(fixtures().join(format!("{h}-{kind}.txt"))).unwrap();
-        if kind == "execution" {
-            let review = e.ns.join("state/prompts/t-one-review.md");
-            let brief = fs::read_to_string(&review).unwrap_or_default();
-            assert!(
-                got.contains("@NS@/state/prompts/t-one-review.md"),
-                "{h}: step 9 names no review file"
-            );
-            assert!(
-                brief.contains("## Prove each finding"),
-                "{h}: review file lacks the review core"
-            );
-            assert!(
-                !brief.contains("if:!LEVEL_diff"),
-                "{h}: review file keeps non-diff blocks"
-            );
-        }
         if got != want && std::env::var_os("GOLDEN_UPDATE").is_some() {
             fs::write(fixtures().join(format!("{h}-{kind}.txt")), &got).unwrap();
         } else if got != want {
@@ -512,25 +496,6 @@ fn an_unresolved_dependency_stops_the_execution_prompt() {
 }
 
 #[test]
-fn prompt_judge_renders_evidence_and_the_execution_model() {
-    let e = env(Host::Claude);
-    let out = e.go(&["judge", "ea", "eb"]);
-    assert_eq!(
-        out.1.lines().find_map(|l| l.strip_prefix("name\t")),
-        Some("radin-judge")
-    );
-    assert!(out.1.starts_with("model\tRADIN_MODEL_EXECUTION\n"));
-    let text = e.prompt_of(&out);
-    assert!(text.contains("Decide whether epic ea"), "{text}");
-    assert!(text.contains("file\tsrc/x.rs"), "{text}");
-    assert!(text.contains("STATUS: PARALLEL — yes:"), "{text}");
-    for token in ["JUDGE_", "LEAF_CONTRACT", "EXPLORE_RULE"] {
-        assert!(!text.contains(token), "{token} left in {text}");
-    }
-    assert_eq!(e.go(&["judge", "ea"]).0, 1);
-}
-
-#[test]
 fn a_plan_first_prompt_names_the_unmerged_branch_of_a_done_dependency() {
     let e = env(Host::Claude);
     fs::write(e.ns.join("state/BACKLOG_STEPS.json"), "").unwrap();
@@ -582,15 +547,6 @@ fn a_flagged_task_with_no_plan_plans_inside_its_execution_prompt() {
     let plain = render(false);
     assert!(plain.contains("This task has no plan"), "{plain}");
     assert!(!plain.contains("/radin-plan` scoped"), "{plain}");
-}
-
-#[test]
-fn prompt_judge_renders_the_evidence_with_an_overlap_gap() {
-    let e = env(Host::Claude);
-    let out = e.go(&["judge", "ea", "gap"]);
-    assert_eq!(out.0, 0, "{}", out.2);
-    let text = e.prompt_of(&out);
-    assert!(text.contains("gap\tgraph missing"), "{text}");
 }
 
 #[test]

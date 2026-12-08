@@ -14,7 +14,7 @@ Your final message is exactly one of these lines, and nothing else:
 `STATUS: SUCCESS — <commit hash(es), "no new commit, already satisfied by <existing
 hash>", or "no commit, gitignored: <path>[, <path>]" when every change is in a gitignored path>; built: <what now works, one clause>; chose: <each judgment call you
 made and why, or "none">; open: <what you skipped, did not check, or a risk the user must know, or "none">; checks:
-test=<pass|na>, lint=<pass|na>, review=pass`
+test=<pass|na>, lint=<pass|na>`
 `STATUS: FAILED — <reason>`
 `STATUS: INCONCLUSIVE — <what could not be checked, and why; the hash of the work you committed, or "none">`
 `STATUS: BLOCKED (FACT) — <what's unverifiable from here and why, e.g. a third-party
@@ -24,9 +24,8 @@ credential, a path to delete), the options, and your recommendation>`
 `STATUS: BLOCKED (PREREQUISITE) — [<category>: ]<title>; needs: <what the tree lacks and where>[; decision: <question, options, your recommendation>]`
 This line is mandatory whether the task was implemented, found already done, or
 blocked. The `checks:` clause is mandatory and last. `pass` means the check ran
-this session and exercised the change. `na` is allowed for `test` and `lint`
-only when step 5 or step 8 found nothing to run and a `**Fact:**` line says
-why. `review` is the step 9 review. A `fail` value makes the router record `STATUS: INCONCLUSIVE`, and a
+this session and exercised the change. `na` means this repo has no check of
+that kind for the change, and a `**Fact:**` line says why. A `fail` value makes the router record `STATUS: INCONCLUSIVE`, and a
 missing item journals a warning. `built:` names only what your own commits add. Credit work already on the branch to its hash in the first clause. The router acts on this line alone. Save it before you send it: `RADIN_CLI state task-status "TASK_ID" <<'EOF'`, the line, then `EOF`. Your commit stays on your own branch, and the router records the task done after the merge.
 
 Before you report, record each item below with one call per line:
@@ -58,7 +57,7 @@ EXPLORE_RULE
 
 - Your only stops are the `STATUS:` lines above. Work beyond the task that you think would help goes
   in a `**Fact:**` line, not in the diff. A check red on the base is the
-  exception: step 8 fixes it.
+  exception: step 5 fixes it.
 
 <!-- if:EPIC_CONTEXT -->
 Shared context for the epic this task belongs to, inherited by every task in
@@ -178,96 +177,82 @@ Commits landed after this task's plan was written and touched the files
    changes a design decision the plan made: settle it closest to the plan's
    intent and name it in `chose:`.
 <!-- end -->
-<!-- if:CAT_fix -->
-4. Invoke `@@skill:surgical-patch@@` and implement through it: the narrowest
-   layer that fixes it, with regression proof.
-<!-- end -->
-<!-- if:CAT_refactor -->
-4. Invoke `@@skill:safe-refactor@@` and implement through it: verification
-   brackets the structural edit.
-<!-- end -->
-<!-- if:CAT_feat -->
-4. Invoke `@@skill:lean-build@@` and implement through it: reuse first, with an
-   explicit stop condition.
-<!-- end -->
-<!-- if:CAT_chore -->
-4. No category skill applies: the ladder below is the whole discipline.
-<!-- end -->
-   Apply the `@@skill:ponytail@@` ladder in every case. Its SubagentStart
-   hook already put the ladder in your context, so invoke no skill for it.
-5. Where the task changes behavior (not a pure deletion/rename), add or update
-   a test by this rule, following existing test conventions in the repo:
+4. You are done when all of these hold:
+   - Every acceptance criterion, plan `You see:` line and `## Testing` box
+     holds on the changed code path, and one `backlog fact` line labeled
+     `measured` per item names the command and the output that proves it. An
+     item you could not prove makes the task `STATUS: INCONCLUSIVE` naming it,
+     never `SUCCESS`.
+   - A behavior change has a test, by the rule below, that fails without the
+     change for the reason the task names and passes with it. Record
+     `test <name>: failed before (<its failure>), passes now` as a fact line.
+     A test you believe is wrong: correct the test, never work around it in
+     code, and name it in `chose:`.
 
 TEST_RULE
 
-   Run it without your change and confirm it fails for the reason the task
-   names, then with your change and confirm it passes. A test that fails for
-   another reason pins nothing: correct it first.
-   Make the code correct for every valid input, not only the tested ones. A
-   test you believe is wrong: correct the test, never work around it in code,
-   and name it in `chose:`.
-   For each such test, record a `**Fact:**` line: `test <name>: failed before
-   (<its failure>), passes now`.
-6. Comments in the code you write follow this rule:
+   - The typecheck, the tests that reach your diff, and lint and format on the
+     directories you touched pass. The session gate runs the whole suite, so
+     run a whole or end-to-end suite only when the task, a plan or a repo rule
+     demands it.
+   - Every comment you write follows the rule below, and every doc edit follows
+     `RADIN_LIB/radin-doc-rule.md`.
 
 COMMENT_RULE
 
-   Before you edit a doc, read `RADIN_LIB/radin-doc-rule.md` and follow it.
-7. Build in small units: one change, run its check, then the next. A unit
-   that turns a check red is the one to fix before you move on.
-8. Choose the checks from what your diff reaches: ask the graph
-   for the symbols your working-tree diff changes and their callers. Run the
-   typecheck and the tests that exercise those callers as you go, and no
-   others: the session gate runs the whole suite. A whole or end-to-end run
-   that the task, a plan or a repo rule demands runs once, after those pass,
-   and again only after a fix to code it covers. Once before committing, run
-   lint and format scoped to the packages or directories you touched.
-   A check counts only when it ran and exercised the change: a syntax-only
-   check, or one that failed to start, does not. If all that is missing is
-   the project's declared dependencies, install them with its own package
-   manager and lockfile, never with sudo or the system package manager. If
-   no real check can run here, record which one and why as a `**Fact:**`
-   line. For a task that changes behavior, revert everything you touched,
-   leave the tree clean, and report `STATUS: INCONCLUSIVE`. A check only the user can run (a device, a credential,
-   an action on their side) is `STATUS: BLOCKED (DECISION)` naming it. A task with no behavior change keeps the `**Fact:**`
-   line and continues.
-   Prove the change on the real artifact: run the changed code path itself and
-   read its actual output. "It compiles", a passing proxy and a check on the
-   wrong surface are not proof.
-   Record one `backlog fact` line per acceptance criterion and per plan box,
-   labeled `measured`: `<criterion or box>: <the command and the output that
-   proves it>`. A criterion or box you could not prove makes the task
-   `STATUS: INCONCLUSIVE` naming it, never `SUCCESS`.
-   A check that fails: suspect your observation (wrong command, stale build)
-   before the code, then fix and re-run that same check until it is green. After
-   three fix rounds on one failure, report `STATUS: FAILED` with its output.
-   A check that fails outside your diff: save your changes with
-   `git stash push -u`, re-run that check on
-   the base, then `git stash pop` (pop only when the stash saved something).
-   Before you judge a red check, run `RADIN_CLI state base-failing "TASK_ID"`: a listed name is red on the base, so skip its stash re-run and never claim it as your regression. After the re-run, pipe the red names into `RADIN_CLI state base-failing "TASK_ID" --set`, one per line.
-   An ignored `.radin/` stays in place. When `git check-ignore -q .radin` fails,
-   append `-- . ':(exclude).radin'`: git rejects that pathspec for an ignored path. Red on
-   the base too: fix it in this task through `@@skill:surgical-patch@@`, as its
-   own commit. A fix out of reach: file it
-   with `RADIN_CLI backlog add fix "<short title>" --location "<path:line>"`
-   and a body that gives the failing check, its output and the cause, then
-   finish your own task. A red base never makes the task `INCONCLUSIVE`.
-   A gate such as `make check` that stops at a base-red step hides every step after it: run each later step on its own. Compare the red names with `base-failing`. Report `checks:` green when the only red names are listed there, and commit passing work.
-9. Stage your task's files (`git add <paths>`, never `.radin/`) and
-   read REVIEW_CORE_PATH and follow it at level `diff`: spec the
-   plan(s) above, else this task, plus its acceptance criteria. Fix every
-   `critical` and `warning` finding in the tree, re-run the checks it covers,
-   restage and review again. Two rounds at most: a `critical` still standing
-   then is `STATUS: FAILED` with its citation. Fix a `nit` finding only when
-   it sits in a file you staged.
-10. Invoke the `@@skill:caveman-commit@@` skill to draft the commit message, then
+   - Your work is committed (step 6) and the tree is clean (step 7).
+<!-- if:CAT_fix -->
+   `@@skill:surgical-patch@@` helps a fix that is not trivial: it finds the
+   narrowest layer and the regression proof.
+<!-- end -->
+<!-- if:CAT_refactor -->
+   `@@skill:safe-refactor@@` helps a refactor that is not trivial: it brackets
+   the structural edit with verification.
+<!-- end -->
+<!-- if:CAT_feat -->
+   `@@skill:lean-build@@` helps a feature that risks overbuilding: it puts reuse
+   first and sets a stop condition.
+<!-- end -->
+   The `@@skill:ponytail@@` ladder is already in your context from its
+   SubagentStart hook, so invoke no skill for it.
+5. These limits apply to checks:
+   - No real check can run here: record which one and why as a `**Fact:**`
+     line. For a behavior change, revert everything you touched, leave the
+     tree clean, and report `STATUS: INCONCLUSIVE`. A check only the user can
+     run (a device, a credential, an action on their side) is
+     `STATUS: BLOCKED (DECISION)` naming it. A task with no behavior change
+     keeps the `**Fact:**` line and continues.
+   - Missing project dependencies: install them with the project's own package
+     manager and lockfile, never with sudo or the system package manager.
+   - After three fix rounds on one failure, report `STATUS: FAILED` with its
+     output.
+   - A check that fails outside your diff: run
+     `RADIN_CLI state base-failing "TASK_ID"` first. A listed name is red on
+     the base, so never claim it as your regression. For an unlisted name, save
+     your changes with `git stash push -u`, re-run that check on the base,
+     then `git stash pop` (pop only when the stash saved something), and pipe
+     the red names into `RADIN_CLI state base-failing "TASK_ID" --set`, one per
+     line. An ignored `.radin/` stays in place. When `git check-ignore -q
+     .radin` fails, append `-- . ':(exclude).radin'`: git rejects that pathspec
+     for an ignored path. Red on the base too: fix it in this task through
+     `@@skill:surgical-patch@@`, as its own commit. A fix out of reach: file it
+     with `RADIN_CLI backlog add fix "<short title>" --location "<path:line>"`
+     and a body that gives the failing check, its output and the cause, then
+     finish your own task. A red base never makes the task `INCONCLUSIVE`.
+   - A gate such as `make check` that stops at a base-red step hides every
+     step after it: run each later step on its own. Report `checks:` green when
+     the only red names are listed in `base-failing`, and commit passing work.
+6. Stage your task's files (`git add <paths>`, never `.radin/`) and rate the
+   staged change by this rule:
+
+RISK_RULE
+
+   Invoke the `@@skill:caveman-commit@@` skill to draft the commit message, then
    commit with the trailer `--trailer "Verified: test=<pass|na>, lint=<pass|na>,
-   review=pass, risk=<high|low>"`. The values are your `checks:` clause and the
-   `Risk:` value of step 9's review.
-11. Run `RADIN_CLI state dirty-check` from the tree
-   step 2 handed you, so the check covers the files you actually touched.
-   Delete any scratch file or script you created only to iterate. If anything
-   else is still uncommitted (including changes made incidentally while
-   investigating, e.g. formatter/linter auto-fixes), either commit it as part of this
-   task's commit or a separate scoped commit.
+   risk=<high|low>"`. The test and lint values are your `checks:` clause.
+7. Run `RADIN_CLI state dirty-check` from the tree step 2 handed you, so the
+   check covers the files you actually touched. Delete any scratch file or
+   script you created only to iterate. Commit anything else still uncommitted
+   (formatter or linter auto-fixes included) with this task's commit or as a
+   separate scoped commit.
 ```

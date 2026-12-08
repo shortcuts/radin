@@ -7,18 +7,14 @@ flowchart TD
   s2p -- review clean --> s2
   s2p -. timing criterion .-> planned([STATUS: PLANNED exclusive])
   s2 --> s3
-  s2b --> s3[4. Category skill<br/>fix, refactor, feat, chore]
-  s3 --> s4[5. Write test<br/>fails before, passes after]
-  s4 --> s5[8. Run checks the diff reaches, then a demanded whole run once<br/>red outside the diff: base-failing]
-  s5 --> green{Green?}
-  green -- no, under 3 rounds --> s5
+  s2b --> s3[4. Work to the completion criteria<br/>criteria proven, test fails before and passes after,<br/>checks the diff reaches green; category skill when it helps]
+  s3 --> green{Green?}
+  green -- no, under 3 rounds --> s3
   green -- no, 3 rounds --> failed([STATUS: FAILED])
-  green -- yes --> s5a[9. Stage and self-review<br/>max 2 rounds]
-  s5a --> crit{Critical left?}
-  crit -- yes --> failed
-  crit -- no --> s6[10. caveman-commit, commit]
-  s6 --> s7[11. dirty-check]
+  s3 -. red outside the diff, step 5 base-failing .-> s3
+  green -- yes --> s6[6. Stage, rate risk,<br/>caveman-commit, commit]
+  s6 --> s7[7. dirty-check]
   s7 --> ok([STATUS: SUCCESS])
   s2 -. plan contradicts code .-> blocked([STATUS: BLOCKED])
-  s5 -. check cannot run .-> inc([STATUS: INCONCLUSIVE])
+  s3 -. check cannot run .-> inc([STATUS: INCONCLUSIVE])
   s2 -. tree lacks a prerequisite .-> prereq([STATUS: BLOCKED PREREQUISITE])

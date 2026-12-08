@@ -150,7 +150,9 @@ fn task_report_success_journals_the_summary_and_each_unproven_criterion() {
         .state(&["task-report", "t-two"])
         .err
         .contains("t-two saved no STATUS line"));
-    let line = format!("STATUS: SUCCESS — {h}; built: p; chose: none; open: q; checks: test=pass, lint=pass, review=pass");
+    let line = format!(
+        "STATUS: SUCCESS — {h}; built: p; chose: none; open: q; checks: test=pass, lint=pass"
+    );
     assert_eq!(w.state_in(&["task-status", "t-two"], &line).code, 0);
     w.state(&["task-next", "t-two"]);
     assert!(
@@ -371,7 +373,7 @@ fn task_report_blocked_and_inconclusive_and_unknown_lines() {
     let r = w.state(&[
         "task-report",
         "t-one",
-        "SUCCESS but no hash; checks: test=pass, lint=pass, review=pass",
+        "SUCCESS but no hash; checks: test=pass, lint=pass",
     ]);
     assert_eq!(
         r.out,
@@ -380,7 +382,7 @@ fn task_report_blocked_and_inconclusive_and_unknown_lines() {
     let r = w.state(&[
         "task-report",
         "t-one",
-        "STATUS: SUCCESS — built: a leaf now reports BLOCKED (DECISION) here; checks: test=pass, lint=pass, review=pass",
+        "STATUS: SUCCESS — built: a leaf now reports BLOCKED (DECISION) here; checks: test=pass, lint=pass",
     ]);
     assert!(!r.out.contains("clarify"), "{}", r.out);
 }
@@ -603,7 +605,7 @@ fn task_report_absent_check_words_warn_but_a_failed_check_is_inconclusive() {
             &format!("STATUS: SUCCESS — {h}; built: p{tail}"),
         ])
     };
-    let r = report("; checks: test=fail, lint=pass, review=pass");
+    let r = report("; checks: test=fail, lint=pass");
     assert!(
         r.out
             .contains("inconclusive: reported SUCCESS with a failing check: test"),
@@ -615,7 +617,7 @@ fn task_report_absent_check_words_warn_but_a_failed_check_is_inconclusive() {
     assert!(!r.out.contains("inconclusive"), "{}", r.out);
     assert!(
         r.err
-            .contains("reported SUCCESS without a passing check: test, lint, review"),
+            .contains("reported SUCCESS without a passing check: test, lint"),
         "{}",
         r.err
     );
@@ -798,7 +800,7 @@ fn task_report_success_on_gitignored_paths_records_done_with_no_commit() {
     w.steps_init("t-one\t1\t\tpending\n");
     w.write("local/tool.py", "x\n");
     let line = |paths: &str| {
-        format!("STATUS: SUCCESS — no commit, gitignored: {paths}; built: b; chose: none; open: none; checks: test=pass, lint=pass, review=pass")
+        format!("STATUS: SUCCESS — no commit, gitignored: {paths}; built: b; chose: none; open: none; checks: test=pass, lint=pass")
     };
     for bad in [
         "lib/tracked.sh",

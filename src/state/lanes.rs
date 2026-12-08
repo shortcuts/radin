@@ -313,24 +313,19 @@ fn candidates(
 enum Next {
     Nothing,
     Start(String),
-    Judge(Vec<String>),
+    Check(Vec<String>),
 }
 
-fn next(
-    mode: &str,
-    limit: usize,
-    running: &[String],
-    cands: &[String],
-    cleared: &[String],
-) -> Next {
+fn next(mode: &str, limit: usize, running: &[String], cands: &[String]) -> Next {
     if running.len() >= limit || cands.is_empty() {
         return Next::Nothing;
     }
-    match cands.iter().find(|c| {
-        mode == "main" || running.is_empty() || cleared.contains(c) || c.starts_with("hotfix-")
-    }) {
+    match cands
+        .iter()
+        .find(|c| mode == "main" || running.is_empty() || c.starts_with("hotfix-"))
+    {
         Some(c) => Next::Start(c.clone()),
-        None => Next::Judge(cands.to_vec()),
+        None => Next::Check(cands.to_vec()),
     }
 }
 
@@ -551,9 +546,6 @@ pub fn lanes_init(s: &S, io: &mut Io) -> R {
     for (_, p) in s.files_in("lanes") {
         let _ = std::fs::remove_file(p);
     }
-    for (_, p) in s.files_in("judged") {
-        let _ = std::fs::remove_file(p);
-    }
     for (_, p) in s.files_in("lane-base") {
         let _ = std::fs::remove_file(p);
     }
@@ -572,92 +564,63 @@ pub fn lanes_init(s: &S, io: &mut Io) -> R {
 }
 
 pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
-    let usage = || die("usage: lane-next [--cleared <csv>]");
-    let cleared: Vec<String> = match (arg(a, 0), a.len()) {
-        ("", 0) => Vec::new(),
-        ("--cleared", 2) => a[1].split(',').map(String::from).collect(),
-        _ => return Err(usage()),
-    };
+    if !a.is_empty() {
+        return Err(die("usage: lane-next"));
+    }
     let r = Run::load(s)?;
     let running = r.running();
-    for c in &cleared {
-        if let Some(e) = running.iter().find(|e| !judged_yes(s, c, e)) {
-            return Err(die(format!(
-                "lane-next: {c} has no yes verdict against {e}: run lane-judge first"
-            )));
-        }
-    }
-    start_next(s, &r, &running, cleared, io)
-}
-
-fn start_next(s: &S, r: &Run, running: &[String], cleared: Vec<String>, io: &mut Io) -> R {
     let m = s.lane_mode();
     let cands = candidates(&r.tasks, &r.deps, &|e| r.lane_state(e), &r.done());
-    match next(&m, r.limit(&m)?, running, &cands, &cleared) {
+    let start = |e: &str, io: &mut Io| {
+        mkdir(s, "lanes");
+        write(s, &format!("lanes/{e}"), "running\n");
+        s.journal("lane-start", "", e);
+        let _ = writeln!(io.out, "start\t{e}");
+        Ok(0)
+    };
+    match next(&m, r.limit(&m)?, &running, &cands) {
         Next::Nothing => {
             if cands.is_empty() {
                 r.write_waiting(io);
             }
             Ok(1)
         }
-        Next::Start(e) => {
-            mkdir(s, "lanes");
-            write(s, &format!("lanes/{e}"), "running\n");
-            s.journal("lane-start", "", &e);
-            let _ = writeln!(io.out, "start\t{e}");
-            Ok(0)
-        }
-        Next::Judge(c) => {
-            let auto: Vec<String> = c
-                .iter()
-                .filter(|e| auto_clear(s, e, running))
-                .cloned()
-                .collect();
-            if !auto.is_empty() {
-                let all: Vec<String> = cleared.iter().chain(&auto).cloned().collect();
-                return start_next(s, r, running, all, io);
-            }
+        Next::Start(e) => start(&e, io),
+        Next::Check(c) => {
+            let mut held = Vec::new();
             for e in c {
-                let others = other_epics(&e, running);
-                let _ = writeln!(io.out, "judge\t{e}\t{}", others.join(","));
+                match shared_file(s, &e, &running) {
+                    None => return start(&e, io),
+                    Some(why) => held.push((e, why)),
+                }
             }
-            Ok(2)
+            for (e, why) in held {
+                let _ = writeln!(io.out, "wait\t{e}\t{why}");
+            }
+            Ok(1)
         }
     }
 }
 
-/// Clears a candidate against every running epic when `overlap` shows both sides name files and share none.
-fn auto_clear(s: &S, candidate: &str, running: &[String]) -> bool {
-    let known = |out: &str| {
-        out.lines()
-            .find_map(|l| l.strip_prefix("known\ta="))
-            .and_then(|l| l.split_once("\tb="))
-            .is_some_and(|(a, b)| a != "0" && b != "0")
-    };
-    // Tracks of one epic share no dependency, and git merges what they both touch.
-    let seen: Vec<(String, i32, String, String)> = other_epics(candidate, running)
-        .iter()
-        .map(|r| {
-            let (code, out, err) = s.bl(&["overlap", lane_epic(candidate), lane_epic(r)], "");
-            (r.clone(), code, out, err)
-        })
-        .collect();
-    let clear = seen.iter().all(|(_, code, out, _)| {
-        *code == 0 && out.contains("tiers\tfile=0\tsymbol=0\t") && known(out)
-    });
-    if clear {
-        for (r, _, out, err) in &seen {
-            record_judged(
-                s,
-                candidate,
-                r,
-                "yes",
-                "no shared file or symbol",
-                &flatten(out, err),
-            );
+/// Why `candidate` waits: a file that a task of it and a task of a running epic both name.
+fn shared_file(s: &S, candidate: &str, running: &[String]) -> Option<String> {
+    // A wrong start costs a merge conflict the merge leaf resolves; an LLM judge cost more per call.
+    for r in other_epics(candidate, running) {
+        let (_, out, err) = s.bl(&["overlap", lane_epic(candidate), lane_epic(&r)], "");
+        let file = out
+            .lines()
+            .find_map(|l| l.strip_prefix("file\t"))
+            .and_then(|l| l.split('\t').next());
+        let (verdict, reason) = match file {
+            Some(f) => ("no", format!("shares {f} with lane {r}")),
+            None => ("yes", "no shared file".to_string()),
+        };
+        record_judged(s, candidate, &r, verdict, &reason, &flatten(&out, &err));
+        if verdict == "no" {
+            return Some(reason);
         }
     }
-    clear
+    None
 }
 
 fn other_epics(candidate: &str, running: &[String]) -> Vec<String> {
@@ -695,40 +658,6 @@ fn record_judged(s: &S, c: &str, r: &str, verdict: &str, reason: &str, evidence:
         "",
         &format!("{c} vs {r}: {verdict}: {reason}"),
     );
-}
-
-/// True when the last `lane-judge` of `candidate` against `running` said yes.
-fn judged_yes(s: &S, candidate: &str, running: &str) -> bool {
-    s.read(&format!("judged/{candidate}"))
-        .lines()
-        .filter_map(|l| l.split_once('\t'))
-        .rfind(|(r, _)| *r == running)
-        .is_some_and(|(_, v)| v == "yes")
-}
-
-/// Records the overlap judge's decision for one candidate and running lane.
-pub fn lane_judge(s: &S, a: &[String], io: &mut Io) -> R {
-    let usage =
-        || die("usage: lane-judge <candidate-epic> <running-epic> \"<STATUS: PARALLEL line>\"");
-    let (c, r) = (arg(a, 0), arg(a, 1));
-    if c.is_empty() || r.is_empty() || a.len() != 3 {
-        return Err(usage());
-    }
-    let line = arg(a, 2);
-    let (verdict, reason) = if let Some(why) = line.strip_prefix("STATUS: PARALLEL — yes: ") {
-        ("yes", why.to_string())
-    } else if let Some(why) = line.strip_prefix("STATUS: PARALLEL — no: ") {
-        ("no", why.to_string())
-    } else {
-        ("no", format!("no PARALLEL line: {line}"))
-    };
-    let (_, out, err) = s.bl(&["overlap", lane_epic(c), lane_epic(r)], "");
-    record_judged(s, c, r, verdict, &reason, &flatten(&out, &err));
-    mkdir(s, "judged");
-    let path = format!("judged/{c}");
-    write(s, &path, &format!("{}{r}\t{verdict}\n", s.read(&path)));
-    let _ = writeln!(io.out, "judged\t{c}\t{r}\t{verdict}");
-    Ok(0)
 }
 
 /// Why a running lane cannot enter the merge queue yet, or `None`.
@@ -1038,26 +967,15 @@ mod tests {
     }
 
     #[test]
-    fn next_starts_the_first_epic_and_asks_for_clearance_beside_a_running_lane() {
+    fn next_starts_the_first_epic_and_checks_files_beside_a_running_lane() {
         let c = names(&["b", "c"]);
-        assert_eq!(next("lanes", 2, &[], &c, &[]), Next::Start("b".into()));
+        assert_eq!(next("lanes", 2, &[], &c), Next::Start("b".into()));
         let run = names(&["a"]);
-        assert_eq!(next("lanes", 2, &run, &c, &[]), Next::Judge(c.clone()));
-        assert_eq!(
-            next("lanes", 2, &run, &c, &names(&["c"])),
-            Next::Start("c".into())
-        );
-        assert_eq!(
-            next("lanes", 2, &run, &c, &names(&["zz"])),
-            Next::Judge(c.clone())
-        );
-        assert_eq!(next("lanes", 1, &run, &c, &names(&["c"])), Next::Nothing);
+        assert_eq!(next("lanes", 2, &run, &c), Next::Check(c.clone()));
+        assert_eq!(next("lanes", 1, &run, &c), Next::Nothing);
         let hot = names(&["hotfix-x", "b"]);
-        assert_eq!(
-            next("lanes", 2, &run, &hot, &[]),
-            Next::Start("hotfix-x".into())
-        );
-        assert_eq!(next("lanes", 2, &[], &[], &[]), Next::Nothing);
-        assert_eq!(next("main", 1, &[], &c, &[]), Next::Start("b".into()));
+        assert_eq!(next("lanes", 2, &run, &hot), Next::Start("hotfix-x".into()));
+        assert_eq!(next("lanes", 2, &[], &[]), Next::Nothing);
+        assert_eq!(next("main", 1, &[], &c), Next::Start("b".into()));
     }
 }

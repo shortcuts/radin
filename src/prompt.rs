@@ -146,19 +146,9 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     let a = |i: usize| args.get(i).map_or("", String::as_str);
     let (kind, id, extra) = (a(0), a(1), a(2));
     if kind.is_empty() || (id.is_empty() && kind != "gate" && kind != "merge") {
-        return die("usage: radin prompt <execution|debug|factfind> <id> [<failure|question>] | gate [--lane <epic>] | merge [<branch>...] | sync <id> | sync --lane <epic> <dir> [<answer>] | judge <candidate-epic> <running-epic>");
+        return die("usage: radin prompt <execution|debug|factfind> <id> [<failure|question>] | gate [--lane <epic>] | merge [<branch>...] | sync <id> | sync --lane <epic> <dir> [<answer>]");
     }
-    if ![
-        "execution",
-        "debug",
-        "factfind",
-        "gate",
-        "merge",
-        "sync",
-        "judge",
-    ]
-    .contains(&kind)
-    {
+    if !["execution", "debug", "factfind", "gate", "merge", "sync"].contains(&kind) {
         return die(format!("unknown prompt kind: {kind}"));
     }
     let dir = md_dir(c);
@@ -193,6 +183,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     let open = read_fenced(&dir, "radin-open-decisions.md", "rule")?;
     let complexity = read_fenced(&dir, "radin-complexity-rule.md", "rule")?;
     let planning = read_fenced(&dir, "radin-planning-rule.md", "rule")?;
+    let risk = read_fenced(&dir, "radin-risk-rule.md", "rule")?;
     let n = Namespace::locate(&c.cwd);
     let (root, ns) = (n.repo_root, n.namespace_dir);
     let sub = |body: &mut String, token: &str, value: &str| *body = body.replace(token, value);
@@ -249,25 +240,6 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         };
         let out = write_prompt(&ns, &file, &body)?;
         return Ok(d.print("radin-gate", &out));
-    }
-    if kind == "judge" {
-        if extra.is_empty() {
-            return die("usage: judge <candidate-epic> <running-epic>");
-        }
-        let (ea, eb) = (crate::state::lane_epic(id), crate::state::lane_epic(extra));
-        let (code, evidence, err) = c.nested(&root, &["backlog", "overlap", ea, eb]);
-        match code {
-            0 => {}
-            2 => {} // a graph gap is unknown evidence: the judge still decides
-            _ => return die(format!("backlog overlap failed: {}", err.trim())),
-        }
-        sub(&mut body, "LEAF_CONTRACT", &leaf);
-        sub(&mut body, "EXPLORE_RULE", &explore);
-        sub(&mut body, "JUDGE_CANDIDATE", id);
-        sub(&mut body, "JUDGE_RUNNING", extra);
-        sub(&mut body, "JUDGE_EVIDENCE", chomp(&evidence));
-        let out = write_prompt(&ns, &format!("session-judge-{id}-{extra}.md"), &body)?;
-        return Ok(d.print("radin-judge", &out));
     }
     if kind == "sync" {
         let by_epic = id == "--lane";
@@ -518,16 +490,6 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     }
     body = strip_guards(&body, &active);
 
-    let review_core = if kind == "execution" {
-        let p = dir.join("radin-review-core.md");
-        match fs::read_to_string(&p) {
-            Ok(t) => strip_guards(&t, " LEVEL_diff "),
-            Err(_) => return die(format!("no review core: {}", p.display())),
-        }
-    } else {
-        String::new()
-    };
-
     let or_none = |s: &str| {
         if s.is_empty() {
             "none".to_string()
@@ -544,6 +506,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         ("OPEN_DECISIONS_RULE", &open),
         ("COMPLEXITY_RULE", &complexity),
         ("PLANNING_RULE", &planning),
+        ("RISK_RULE", &risk),
         ("NAMESPACE_DIR", &ns_str),
         ("TASK_FILE", &task_file),
         ("TASK_DIR", &task_dir),
@@ -565,10 +528,6 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         "debug" => sub(&mut body, "FAILURE", extra),
         "factfind" => sub(&mut body, "QUESTION", extra),
         _ => {}
-    }
-    if kind == "execution" {
-        let review = write_prompt(&ns, &format!("{task_id}-review.md"), &review_core)?;
-        sub(&mut body, "REVIEW_CORE_PATH", &review.to_string_lossy());
     }
     sub(&mut body, "EPIC_CONTEXT", &epic);
     sub(&mut body, "TASK_BODY", &task_body);
