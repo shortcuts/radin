@@ -43,11 +43,12 @@ pub struct S<'a> {
 
 const HELP: &str = include_str!("help.txt");
 
-const VERBS: &str = "teardown|steps-init|steps-list|steps-open|steps-waiting|answered|dep-owed|retry|task-next|task-report|task-fact|task-diagnosis|task-done|base-failing|set-status|stuck|stop-check|preflight|resume|recover|recover-reject|report|session-set|session-get|prepare|dirty-check|trace|completed-show|completed-list|unlanded|session-commits|gate-map|leftovers|stash-triage|stash-claim|reconcile|gate-fix|gate-filed|gate-done|deps-check|task-dir|task-lane|journal-tail|plan-covers|review-findings|finding-classes|pattern-seen|lane-cap|lanes-init|lane-next|lane-done|lane-judge|lanes-show|lanes-view|lane-sync|lane-queue|lane-merge|lane-gate|lanes-recover";
+const VERBS: &str = "teardown|steps-init|steps-list|steps-open|steps-waiting|answered|dep-owed|retry|task-next|task-report|task-status|task-fact|task-diagnosis|task-done|base-failing|set-status|stuck|stop-check|preflight|resume|recover|recover-reject|report|session-set|session-get|prepare|dirty-check|trace|completed-show|completed-list|unlanded|session-commits|gate-map|leftovers|stash-triage|stash-claim|reconcile|gate-fix|gate-filed|gate-done|deps-check|task-dir|task-lane|journal-tail|plan-covers|review-findings|finding-classes|pattern-seen|lane-cap|lanes-init|lane-next|lane-done|lane-judge|lanes-show|lanes-view|lane-sync|lane-queue|lane-merge|lane-gate|lanes-recover";
 
 const ID_VERBS: &[&str] = &[
     "task-next",
     "task-report",
+    "task-status",
     "task-fact",
     "task-diagnosis",
     "task-done",
@@ -376,6 +377,7 @@ fn dispatch(c: &Ctx, args: &[String], io: &mut Io) -> R {
         },
         "task-next" => done::task_next(&s, arg(a, 0), None, io),
         "task-report" => task_report::task_report(&s, a, io),
+        "task-status" => task_report::task_status(&s, a),
         "task-fact" => done::task_fact(&s, a, io),
         "task-diagnosis" => done::task_diagnosis(&s, a, io),
         "task-done" => done::task_done(&s, arg(a, 0), arg(a, 1), io),

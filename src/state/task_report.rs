@@ -247,13 +247,39 @@ fn next_continue(io: &mut Io) -> R {
     Ok(0)
 }
 
+/// Saves a leaf's `STATUS:` line from stdin, so the router's `task-report <id>` never retypes it.
+pub fn task_status(s: &S, a: &[String]) -> R {
+    let id = arg(a, 0);
+    let line = s.c.stdin.trim();
+    if id.is_empty() || id.contains('/') || !line.contains("STATUS:") {
+        return Err(die("usage: task-status <id> (stdin: the STATUS: line)"));
+    }
+    s.need_entry(id)?;
+    super::mkdir(s, "status");
+    super::write(s, &format!("status/{id}.txt"), line);
+    Ok(0)
+}
+
 fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
-    let (id, third) = (arg(a, 0), arg(a, 1));
-    if id.is_empty() || third.is_empty() {
+    let id = arg(a, 0);
+    if id.is_empty() {
         return Err(die(
-            "usage: task-report <id> <STATUS line>  |  task-report <id> --no-status <last line>",
+            "usage: task-report <id> [<STATUS line>]  |  task-report <id> --no-status <last line>",
         ));
     }
+    let saved;
+    let third = match arg(a, 1) {
+        "" => {
+            saved = s.read(&format!("status/{id}.txt"));
+            if saved.is_empty() {
+                return Err(die(format!(
+                    "{id} saved no STATUS line: pass the sub-agent's last line, or --no-status"
+                )));
+            }
+            saved.as_str()
+        }
+        t => t,
+    };
     let entry = s.need_entry(id)?;
     for u in usages {
         if usage_ok(u) {
@@ -482,6 +508,7 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
             }
         };
         if let Some(hash) = hash {
+            let (order, title) = order_title(s, id);
             let unproven = unproven_criteria(s, id);
             let plan = s.plan_files(id);
             let edits = verify_edits(&s.task_dir(id), &hash, &plan);
@@ -525,6 +552,7 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
                         s.journal("summary", id, sum);
                     }
                 }
+                let _ = writeln!(io.out, "{}", done_line(order, &title, &hash, body));
                 for c in &unproven {
                     s.journal("unproven", id, c);
                 }
@@ -551,6 +579,32 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
             Ok(0)
         }
     }
+}
+
+/// The user's whole message about a SUCCESS, so the router writes none of its own.
+fn done_line(order: u64, title: &str, hash: &str, body: &str) -> String {
+    let clause = |key: &str| {
+        let rest = body.split_once(key)?.1;
+        let end = ["; chose:", "; open:"]
+            .iter()
+            .filter_map(|k| rest.find(k))
+            .min()
+            .unwrap_or(rest.len());
+        Some(rest[..end].trim().to_string()).filter(|c| !c.is_empty() && c != "none")
+    };
+    let at = if hash.is_empty() {
+        String::new()
+    } else {
+        format!(" ({hash})")
+    };
+    let mut line = format!("✅ Task {order} '{title}' done{at}");
+    if let Some(b) = clause("built:") {
+        line += &format!(": {b}");
+    }
+    if let Some(o) = clause("open:") {
+        line += &format!("\n  Open: {o}");
+    }
+    line
 }
 
 /// The `Verified:` trailer of commit `hash`, or None when the commit has none.

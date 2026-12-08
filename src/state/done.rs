@@ -100,6 +100,7 @@ pub fn task_next(s: &S, want: &str, lane: Option<&str>, io: &mut Io) -> R {
             s.write_entry(&pid, "pending", 0, "", None)?;
         }
         let claimed = s.claim(&pid, "in_progress", "")?;
+        s.rm(&format!("status/{pid}.txt"));
         if !claimed {
             skip(io, &format!("dispatched {MAX_ATTEMPTS} times without a terminal status (MAX_ATTEMPTS), marked blocked"));
             if want.is_empty() {
@@ -330,6 +331,7 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
         }
     }
     s.rm(&format!("base-failing/{id}.txt"));
+    s.rm(&format!("status/{id}.txt"));
     s.rm(&format!("lane-base/{id}"));
     s.rm(&format!("owed/{id}"));
     if s.steps.is_file() {

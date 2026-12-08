@@ -146,15 +146,37 @@ fn task_report_success_journals_the_summary_and_each_unproven_criterion() {
     );
     w.commit_files(&["lib/p.sh"]);
     let h = w.hash.borrow().clone();
-    let r = w.state(&[
-        "task-report",
-        "t-two",
-        &format!("STATUS: SUCCESS — {h}; built: p; chose: none; checks: test=pass, lint=pass, review=pass"),
-    ]);
-    assert!(r.out.ends_with("next\tcontinue\n"), "{}", r.out);
+    assert!(w
+        .state(&["task-report", "t-two"])
+        .err
+        .contains("t-two saved no STATUS line"));
+    let line = format!("STATUS: SUCCESS — {h}; built: p; chose: none; open: q; checks: test=pass, lint=pass, review=pass");
+    assert_eq!(w.state_in(&["task-status", "t-two"], &line).code, 0);
+    w.state(&["task-next", "t-two"]);
+    assert!(
+        w.state(&["task-report", "t-two"])
+            .err
+            .contains("saved no STATUS line"),
+        "a claim keeps a stale line"
+    );
+    assert_eq!(
+        w.state_in(&["task-status", "t-two"], &format!("{line}\n"))
+            .code,
+        0
+    );
+    let r = w.state(&["task-report", "t-two"]);
+    assert!(
+        r.out.ends_with(&format!(
+            "✅ Task 1 't two' done ({h}): p\n  Open: q\nnext\tcontinue\n"
+        )),
+        "{}",
+        r.out
+    );
     let j = w.read(".radin/state/journal.jsonl");
     assert!(
-        j.contains("\"event\":\"summary\",\"id\":\"t-two\",\"detail\":\"built: p; chose: none\""),
+        j.contains(
+            "\"event\":\"summary\",\"id\":\"t-two\",\"detail\":\"built: p; chose: none; open: q\""
+        ),
         "{j}"
     );
     assert!(
@@ -171,7 +193,7 @@ fn task_report_success_journals_the_summary_and_each_unproven_criterion() {
     assert!(!rep.contains("Landed, follow-up filed:"), "{rep}");
     assert!(
         rep.contains(&format!(
-            "\nSucceeded:\n- t two — {h}\n  built: p; chose: none\n"
+            "\nSucceeded:\n- t two — {h}\n  built: p; chose: none; open: q\n"
         )),
         "{rep}"
     );

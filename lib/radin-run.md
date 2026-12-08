@@ -259,13 +259,14 @@ Read <the prompt path> and follow it.
 
 **Report.** Dispatch every claimed task of the round in one message, at most the lane cap, and wait for every `STATUS:` line.
 
-When the sub-agent reports, hand its last line to one call. It verifies the
-tree first (a dirty tree fails the task, whatever the `STATUS:` claimed), then
-records the terminal state and prints the report line. A `STATUS: PLANNED` line goes in too:
+When the sub-agent reports, run one call. It verifies the
+tree first (a dirty tree fails the task, whatever the `STATUS:` claimed), then records the terminal state and prints the report line. A `STATUS: PLANNED` line goes in too:
 
 ```bash
-RADIN_CLI state task-report "<task id>" "<the sub-agent's STATUS: line>"
+RADIN_CLI state task-report "<task id>"
 ```
+
+Exit 1 with `saved no STATUS line`: pass the leaf's `STATUS:` line as the second argument.
 
 <!-- host:claude -->
 Two dispatches hand back no such line. A last line that is not a `STATUS:`
@@ -284,13 +285,11 @@ A dispatch can end with no `STATUS:` line: the agent asked something, hit an int
 <!-- /host -->
 
 <!-- host:claude -->
-**Heartbeat.** Right after each `Agent` dispatch, call `CronCreate` once for
-that task with `cron: "7,27,47 * * * *"`, `recurring: true` and the prompt
-"Heartbeat for `<agent name>`: run `ListAgents`." Cron fires only while your
-turn is idle, so it is your wake-up when that leaf stalls. On it, if that
-agent is idle with no `STATUS:` line, follow the rule above. Any other agent
-is not this job's concern. Call `CronDelete` on the job the moment
-`task-report` records that task, and on any job still open at Phase 5.
+**Heartbeat.** At the session's first `Agent` dispatch, call `CronCreate` once
+with `cron: "7,27,47 * * * *"`, `recurring: true` and the prompt
+"Heartbeat: run `ListAgents`." Cron fires only while your turn is idle, so it
+is your wake-up when a leaf stalls. On it, follow the rule above for each
+dispatched agent with no `task-report` yet. Call `CronDelete` on it at Phase 5.
 <!-- /host -->
 
 <!-- host:claude -->
@@ -306,17 +305,17 @@ final request, so it never supplies the number.
 Pass no `--usage` flag.
 <!-- /host -->
 
-Your whole message to the user about this task is the call's report: every line above its `next` line, copied verbatim. Then route on that `next` line. A re-run names the task: `task-next "<task id>"`
+Your whole message to the user about this task is the call's report: every line above its `next` line, copied verbatim. A heartbeat, a wait or a slot change gets no message. Then route on that `next` line. A re-run names the task: `task-next "<task id>"`
 claims it again and bumps `attempts`, so the cap still ends it.
 
 | `next` | Do |
 | --- | --- |
 | `continue` | Recorded on disk. The lane's next `task-next --lane` runs next round. |
 <!-- host:claude -->
-| `debug` | This task still has its one debug pass. `RADIN_CLI prompt debug "<task id>" "<the reason from the STATUS: line>"` prints a `model` and a `prompt` path: dispatch it the same way. `STATUS: DIAGNOSED`: record it as below, then re-run the task. `STATUS: NOT DIAGNOSED`: re-run `task-report` with the same line, which records the failure on the entry and returns `continue`. |
+| `debug` | This task still has its one debug pass. `RADIN_CLI prompt debug "<task id>" "<the reason from the STATUS: line>"` prints a `model` and a `prompt` path: dispatch it the same way. `STATUS: DIAGNOSED`: record it as below, then re-run the task. `STATUS: NOT DIAGNOSED`: re-run `task-report "<task id>"`, which records the failure on the entry and returns `continue`. |
 <!-- /host -->
 <!-- host:agents -->
-| `debug` | This task still has its one debug pass. `RADIN_CLI prompt debug "<task id>" "<the reason from the STATUS: line>"` prints a `prompt` path, and a `model` line when the host sets one: dispatch it the same way. `STATUS: DIAGNOSED`: record it as below, then re-run the task. `STATUS: NOT DIAGNOSED`: re-run `task-report` with the same line, which records the failure on the entry and returns `continue`. |
+| `debug` | This task still has its one debug pass. `RADIN_CLI prompt debug "<task id>" "<the reason from the STATUS: line>"` prints a `prompt` path, and a `model` line when the host sets one: dispatch it the same way. `STATUS: DIAGNOSED`: record it as below, then re-run the task. `STATUS: NOT DIAGNOSED`: re-run `task-report "<task id>"`, which records the failure on the entry and returns `continue`. |
 <!-- /host -->
 | `clarify FACT` | Route per Clarifying Ambiguity. Once found, re-run the task. |
 | `clarify DECISION` | Park it per Clarifying Ambiguity and go on. A question asked now, once settled: `RADIN_CLI state answered "<task id>"`, then re-run the task. |
