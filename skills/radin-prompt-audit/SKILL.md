@@ -41,7 +41,16 @@ Done when every row has passed through each test that applies.
 
 ## Step 3: Audit
 
-Name the model the files target: the model the user names, else the model running this audit. Open each candidate in full and apply `RADIN_LIB/radin-audit-patterns.md`.
+Name the model the files target: the model the user names, else the model running this audit. Open each candidate in full.
+
+<!-- host:claude -->
+- **A prompt, skill, rule file or rendered `radin prompt`:** invoke `/claude-api prompt-audit` on it. Tell the user that `/doctor prompt-audit` audits their own `CLAUDE.md` files, skills and agents, because only they can run a built-in command.
+- **Code that builds prompts or dispatches agents** (in the radin repo, `src/prompt.rs` and `src/state/`): invoke `/claude-api harness-audit` on it.
+- Map each finding to a pattern id of `RADIN_LIB/radin-audit-patterns.md`, so Step 8 reports one format.
+<!-- /host -->
+<!-- host:agents -->
+Apply `RADIN_LIB/radin-audit-patterns.md`.
+<!-- /host -->
 
 - **A `--refs` row** is a candidate. Read its sentence. A path the text says is installed elsewhere, renamed or removed is not a miss. Keep the rest as High.
 - **A `--signals` row** is a lead. Read the line and run `git show -s <commit>` for the commit in its row to learn which failure the line prevented, and whether that failure still occurs. A hit with a live reason stays.

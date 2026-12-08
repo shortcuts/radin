@@ -8,6 +8,8 @@ const PLUGINS: [&str; 3] = ["caveman", "ponytail", "mattpocock-skills"];
 const COMPANIONS: [&str; 1] = ["thermo-nuclear"];
 const EXAMPLES: [&str; 3] = ["deep-research", "frontend-design", "other-skill"];
 const NOT_SKILLS: [&str; 3] = ["bin", "dev", "host"];
+// Skills and built-in commands the claude host ships itself.
+const HOST_SKILLS: [&str; 2] = ["claude-api", "doctor"];
 const ALLOWED: [&str; 2] = [
     "you are a leaf no user no askuserquestion no workflow no sub agent of your own",
     "read radin lib radin run md in full now and follow it as this skill s body",
@@ -538,7 +540,7 @@ fn every_slash_skill_name_resolves_to_a_shipped_skill() {
             Some((prefix, _)) => !PLUGINS.contains(&prefix),
             None => {
                 !repo().join("skills").join(t).join("SKILL.md").is_file()
-                    && ![COMPANIONS.as_slice(), &EXAMPLES, &NOT_SKILLS]
+                    && ![COMPANIONS.as_slice(), &EXAMPLES, &NOT_SKILLS, &HOST_SKILLS]
                         .concat()
                         .contains(&t.as_str())
             }

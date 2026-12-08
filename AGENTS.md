@@ -88,6 +88,7 @@ When a shipped tool does a job, name that tool. Never write a radin version. Nam
 | File and literal search | `fff`'s MCP tools |
 | Output compression | `rtk` |
 | Agent-doc writing rules | `/mattpocock-skills:writing-for-agents` |
+| Prompt and harness audit for current models | `/claude-api prompt-audit` · `harness-audit` (claude host) |
 
 The graph tool name lives in one file and must exist in the upstream table ([which files, and the pointer rule](docs/agents/DECISIONS.md#limits-of-the-codebase-memory-mcp-bracket)).
 
