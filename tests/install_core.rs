@@ -911,6 +911,8 @@ fn three_host_lifecycle_keeps_foreign_content_and_leaves_no_radin_file() {
     assert!(!s
         .read(".claude/skills/radin-do/SKILL.md")
         .contains("radin --host claude"));
+    let hook = format!("{}/.radin/bin/radin hook comments", s.home.display());
+    assert_eq!(s.read(".claude/settings.json").matches(&hook).count(), 1);
     let d = s.run_env(&["doctor"], "", &[]);
     assert_eq!(d.code, 0, "{}", d.all());
 
@@ -939,6 +941,7 @@ fn three_host_lifecycle_keeps_foreign_content_and_leaves_no_radin_file() {
     ] {
         assert_eq!(s.read(f), "mine\n", "{f}");
     }
+    assert!(!s.read(".claude/settings.json").contains(&hook));
     let oc = s.read(".config/opencode/opencode.json");
     assert!(oc.contains("/keep/**") && !oc.contains(".radin/**"));
     assert!(

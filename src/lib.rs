@@ -2,6 +2,7 @@ pub mod backlog;
 pub mod cbm;
 pub mod context;
 pub mod doctor;
+pub mod hook;
 pub mod host;
 pub mod install;
 pub mod jsonedit;
@@ -24,7 +25,7 @@ pub mod uninstall;
 pub use host::Host;
 use std::path::{Path, PathBuf};
 
-pub const SUBCOMMANDS: [&str; 14] = [
+pub const SUBCOMMANDS: [&str; 15] = [
     "backlog",
     "state",
     "scope",
@@ -37,11 +38,12 @@ pub const SUBCOMMANDS: [&str; 14] = [
     "doctor",
     "uninstall",
     "hooks",
+    "hook",
     "wire",
     "repair",
 ];
 
-pub const USAGE: &str = "usage: radin [--host claude|agents] <backlog|state|scope|prompt|stats|context|telemetry|hooks|wire|repair|install|update|doctor|uninstall> [args]\n\
+pub const USAGE: &str = "usage: radin [--host claude|agents] <backlog|state|scope|prompt|stats|context|telemetry|hooks|hook|wire|repair|install|update|doctor|uninstall> [args]\n\
 With no subcommand on a terminal, radin opens the TUI; \"radin help\" prints this text.\n\
 Each subcommand prints its own usage when run with no arguments.\n";
 
@@ -169,6 +171,7 @@ pub fn run_in(
         Some("doctor") => doctor::run(&ctx(), &rest[1..]),
         Some("uninstall") => uninstall::run(&ctx(), &rest[1..]),
         Some("hooks") => cbm::run_hooks(&ctx(), &rest[1..]),
+        Some("hook") => hook::run(&ctx(), &rest[1..]),
         Some("wire") => cbm::run_wire(&ctx()),
         Some("repair") => cbm::run_repair(&ctx()),
         Some(_) => fail(1, USAGE.to_string()),

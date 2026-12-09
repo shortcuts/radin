@@ -1,5 +1,5 @@
 use super::Session;
-use crate::{cbm, jsonedit};
+use crate::{cbm, hook, jsonedit};
 use std::fs;
 use std::process::{Command, Stdio};
 
@@ -32,6 +32,15 @@ impl Session<'_> {
                     "could not remove the old Read rule for ~/.claude/.radin from settings.json.",
                 );
             }
+        }
+    }
+
+    pub(super) fn wire_comment_hook(&self) {
+        if self.is_selected("claude") && hook::wire(self.c, true).0 != 0 {
+            self.ui
+                .warn("could not add radin's comment hook to settings.json --");
+            self.ui
+                .warn("Claude Code will not check new code comments at write time.");
         }
     }
 

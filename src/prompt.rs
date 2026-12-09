@@ -38,7 +38,7 @@ fn chomp(s: &str) -> &str {
     s.trim_end_matches('\n')
 }
 
-fn fence(text: &str) -> String {
+pub(crate) fn fence(text: &str) -> String {
     let mut on = false;
     let mut out = String::new();
     for l in text.lines() {
@@ -126,7 +126,7 @@ fn write_prompt(ns: &Path, file: &str, body: &str) -> R<PathBuf> {
     Ok(out)
 }
 
-fn md_dir(c: &Ctx) -> PathBuf {
+pub(crate) fn md_dir(c: &Ctx) -> PathBuf {
     let flat = c.home.join(".radin/lib");
     let dir = c.home.join(format!(".radin/hosts/{}/lib", c.host.as_str()));
     if dir.is_dir() {

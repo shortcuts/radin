@@ -754,6 +754,61 @@ pub fn edit_allow_once(arg: &str, add: bool, rules: &[&str], ours: &dyn Fn(&str)
     })
 }
 
+/// Keeps exactly one `entry` in `hooks.<event>` on add, at the place of the first entry `ours` flags; removes every such entry otherwise.
+pub fn edit_hook(
+    arg: &str,
+    event: &str,
+    entry: &Value,
+    ours: &dyn Fn(&Value) -> bool,
+    add: bool,
+) -> Out {
+    run(|out| {
+        let path = &resolve(arg);
+        let mut root = match root_of("radin", path)? {
+            Some(r) => r,
+            None if add => Obj::new(),
+            None => return Ok(0),
+        };
+        let shape_ok = root.get("hooks").is_none_or(|h| {
+            h.as_object()
+                .is_some_and(|h| h.get(event).is_none_or(Value::is_array))
+        });
+        if !shape_ok {
+            return invalid("radin", path);
+        }
+        if !add && root.get("hooks").and_then(|h| h.get(event)).is_none() {
+            return Ok(0);
+        }
+        let hooks = root
+            .entry("hooks")
+            .or_insert_with(|| Value::Object(Obj::new()))
+            .as_object_mut()
+            .unwrap();
+        let list = hooks
+            .entry(event)
+            .or_insert_with(|| Value::Array(vec![]))
+            .as_array_mut()
+            .unwrap();
+        let mine: Vec<usize> = (0..list.len()).filter(|&i| ours(&list[i])).collect();
+        if add && mine.len() == 1 && list[mine[0]] == *entry || !add && mine.is_empty() {
+            return Ok(0);
+        }
+        let at = mine.first().copied().unwrap_or(list.len());
+        list.retain(|e| !ours(e));
+        if add {
+            list.insert(at, entry.clone());
+            let _ = writeln!(out, "ADDED    {path} (hooks.{event} radin entry)");
+        } else {
+            let _ = writeln!(out, "REMOVED  {path} (hooks.{event} radin entry)");
+            if list.is_empty() {
+                hooks.remove(event);
+            }
+        }
+        write(path, &root)?;
+        Ok(0)
+    })
+}
+
 pub fn edit_ext_dir(arg: &str, add: bool, globs: &[&str]) -> Out {
     run(|out| {
         let path = &resolve(arg);

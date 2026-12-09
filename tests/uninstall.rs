@@ -252,15 +252,20 @@ fn the_permissions_step_removes_radins_read_rules_only() {
     let w = w();
     w.manifest_install();
     let rule = format!("Read(/{}/.radin/**)", w.home.display());
+    let hook = format!("{}/.radin/bin/radin hook comments", w.home.display());
     put(
         &w.p(".claude/settings.json"),
-        &format!("{{\"permissions\":{{\"allow\":[\"{rule}\",\"Read(/mine/**)\"]}}}}\n"),
+        &format!("{{\"permissions\":{{\"allow\":[\"{rule}\",\"Read(/mine/**)\"]}},\"hooks\":{{\"PostToolUse\":[{{\"matcher\":\"Edit\",\"hooks\":[{{\"type\":\"command\",\"command\":\"{hook}\"}}]}},{{\"matcher\":\"Write\",\"hooks\":[{{\"type\":\"command\",\"command\":\"mine-fmt\"}}]}}]}}}}\n"),
     );
     let r = w.uninstall(&[]);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     let s = fs::read_to_string(w.p(".claude/settings.json")).unwrap();
     assert!(
         s.contains("Read(/mine/**)") && !s.contains(".radin/**"),
+        "{s}"
+    );
+    assert!(
+        s.contains("mine-fmt") && !s.contains("hook comments"),
         "{s}"
     );
     put(&w.p(".claude/settings.json"), "{ not json\n");

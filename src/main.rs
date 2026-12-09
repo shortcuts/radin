@@ -8,7 +8,7 @@ fn main() {
         .filter(|a| !a.starts_with('-') && !["claude", "agents"].contains(&a.as_str()));
     let first = words.next().map(String::as_str);
     let reads_stdin = match first {
-        Some("scope" | "install" | "update") => true,
+        Some("scope" | "install" | "update" | "hook") => true,
         Some("state") => match words.next().map(String::as_str) {
             Some("steps-init" | "review-findings") => true,
             Some("base-failing") => args.iter().any(|a| a == "--set"),

@@ -55,7 +55,7 @@ A new rule goes here as one bullet: the rule, then `**Why:**`. It follows `lib/r
 
 ### Writes outside radin
 
-`radin install` writes only radin's own named files, with eleven exceptions:
+`radin install` writes only radin's own named files, with twelve exceptions:
 
 1. The `<!-- radin:begin -->`…`<!-- radin:end -->` block in `~/.claude/CLAUDE.md`.
 2. The `radin wire` snapshot (kept in `~/.radin/backups`) and restore of `settings.json` and `~/.claude.json`.
@@ -68,6 +68,7 @@ A new rule goes here as one bullet: the rule, then `**Why:**`. It follows `lib/r
 9. `--force` moves an unowned or edited radin-named path to `~/.radin/backups` with `mv`, then installs radin's file. It runs no `rm` there. Without `--force` that path stops its host or stays as the user left it.
 10. The `fff` MCP server entry. `radin install` adds it through `claude mcp add -s user` and `codex mcp add`, and writes `mcp.fff` into the opencode config, only when the host has no `fff` entry. `manifest.json` records each one it added as `fff:<host>` in `companion_tools`, and `radin uninstall` removes only those.
 11. `~/.radin/registry.json`. `radin install` removes it, because no code reads it. It is a leftover of the shell version.
+12. One `hooks.PostToolUse` entry in `settings.json`, with matcher `Edit|Write|MultiEdit` and command `<home>/.radin/bin/radin hook comments`. `radin install` keeps one copy and replaces another home's copy. `radin uninstall` removes only that entry. **Why:** the main thread writes comments with no checkpoint, and the comment rule reached only leaf prompts and review. The hook shows `lib/radin-comment-rule.md` with the comment lines an edit adds.
 
 The **Why:** of each exception is its bullet above.
 

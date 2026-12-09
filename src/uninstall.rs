@@ -1,7 +1,7 @@
 use crate::doctor::which;
 use crate::manifest::Manifest;
 use crate::shipped::shipped;
-use crate::{cbm, jsonedit, Ctx, Out};
+use crate::{cbm, hook, jsonedit, Ctx, Out};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs;
@@ -377,6 +377,16 @@ impl U<'_, '_> {
                 self.err.push_str(&err);
                 if code != 0 {
                     self.line("  SKIPPED  settings.json is not valid JSON -- remove the Read(.../.radin/**) rules by hand");
+                }
+            }
+            if self.dry {
+                self.line("  WOULD REMOVE the hooks.PostToolUse radin hook comments entry");
+            } else {
+                let (code, out, err) = hook::wire(self.c, false);
+                self.out.push_str(&out);
+                self.err.push_str(&err);
+                if code != 0 {
+                    self.line("  SKIPPED  settings.json is not valid JSON -- remove the radin hook comments entry by hand");
                 }
             }
         }

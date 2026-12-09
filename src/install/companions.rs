@@ -672,6 +672,7 @@ impl Session<'_> {
             }
         }
         self.wire_cbm();
+        self.wire_comment_hook();
         Ok(())
     }
 }
