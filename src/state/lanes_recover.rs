@@ -126,15 +126,24 @@ pub fn lanes_recover(s: &S, io: &mut Io) -> R {
                 "--merges",
                 "-1",
                 "--format=%H",
+                "-E",
                 "--grep",
-                &format!("^merge lane {epic}$"),
+                &format!("^(chore\\(lanes\\): )?merge lane {epic}$"),
                 &base,
             ],
         );
-        if found.is_empty() {
+        // A fast-forward leaves no merge commit: the lane branch tip, once in the base, is the merge.
+        let branch = format!("radin/{epic}");
+        let tip = if found.is_empty() && s.git_ok(&["merge-base", "--is-ancestor", &branch, &base])
+        {
+            gt(&s.root, &["rev-parse", &branch])
+        } else {
+            found
+        };
+        if tip.is_empty() {
             set(s, &epic, "queued");
         } else {
-            gate::record_merge(s, &epic, &found[..12.min(found.len())]);
+            gate::record_merge(s, &epic, &tip[..12.min(tip.len())], "");
         }
     }
     for (id, _) in s.files_in("hotfix") {

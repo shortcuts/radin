@@ -57,9 +57,15 @@ pub(super) fn state_of(s: &S, epic: &str) -> &'static str {
     }
 }
 
-pub(super) fn record_merge(s: &S, epic: &str, hash: &str) {
+/// `from` is the base HEAD before the merge: a fast-forward leaves no merge commit to read the lane's range from.
+pub(super) fn record_merge(s: &S, epic: &str, hash: &str, from: &str) {
     mkdir(s, "gate");
-    write(s, &rel(epic), &format!("merge\t{hash}\n"));
+    let from = if from.is_empty() {
+        String::new()
+    } else {
+        format!("from\t{from}\n")
+    };
+    write(s, &rel(epic), &format!("merge\t{hash}\n{from}"));
 }
 
 pub(super) fn record_green(s: &S, epic: &str) {
@@ -84,8 +90,12 @@ fn flat(text: &str) -> String {
 }
 
 /// Task ids of the lane's merged commits, oldest first.
-fn lane_tasks(s: &S, merge: &str) -> Vec<String> {
-    let hashes = s.gt(&["rev-list", "--reverse", &format!("{merge}^1..{merge}^2")]);
+fn lane_tasks(s: &S, epic: &str, merge: &str) -> Vec<String> {
+    let range = match records(s, epic, "from").pop().filter(|f| !f.is_empty()) {
+        Some(from) => format!("{from}..{merge}"),
+        None => format!("{merge}^1..{merge}^2"),
+    };
+    let hashes = s.gt(&["rev-list", "--reverse", &range]);
     let rows = read_lines(&s.completed);
     let mut ids: Vec<String> = Vec::new();
     for h in hashes.lines() {
@@ -100,8 +110,8 @@ fn lane_tasks(s: &S, merge: &str) -> Vec<String> {
 }
 
 /// True when a task of the merged lane reported `risk=high` in its commit trailer or edited a verification file.
-fn lane_high(s: &S, merge: &str) -> bool {
-    let ids = lane_tasks(s, merge);
+fn lane_high(s: &S, epic: &str, merge: &str) -> bool {
+    let ids = lane_tasks(s, epic, merge);
     s.journal_lines().iter().any(|l| {
         ids.contains(&get(l, "id"))
             && (get(l, "event") == "verify-edit"
@@ -116,7 +126,7 @@ fn file_fix(
     failed: &[String],
 ) -> Result<String, crate::backlog::Fail> {
     let base = base_of(s)?;
-    let ids = lane_tasks(s, merge);
+    let ids = lane_tasks(s, epic, merge);
     let mut body = format!(
         "After lane {epic} merged into {base} at {merge}, the gate on {base} stayed red through {ATTEMPTS} attempts. Fix forward. Never revert.\n\n**Introduced by:** {}\n\n**Failure:**\n",
         if ids.is_empty() { "no lane task matched".into() } else { ids.join(", ") }
@@ -198,7 +208,7 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
             for f in records(s, epic, "failed") {
                 let _ = writeln!(io.out, "previous\t{f}");
             }
-            if lane_high(s, &merge) {
+            if lane_high(s, epic, &merge) {
                 let _ = writeln!(io.out, "risk\thigh");
             }
             Ok(0)
@@ -207,7 +217,12 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
             if state != Gate::Ask {
                 return Err(die(format!("lane {epic} gate is {}", state_of(s, epic))));
             }
-            record_merge(s, epic, &merge);
+            record_merge(
+                s,
+                epic,
+                &merge,
+                &records(s, epic, "from").pop().unwrap_or_default(),
+            );
             let _ = writeln!(io.out, "run\t{epic}\t1");
             Ok(0)
         }

@@ -101,7 +101,7 @@ pub fn lane_queue(s: &S, a: &[String], io: &mut Io) -> R {
     Ok(0)
 }
 
-/// Merges the head lane into the base with `--no-ff`; exit 2 waits for the previous lane's `lane-done` or an open hotfix, exit 3 hands a conflict to the sync agent.
+/// Merges the head lane into the base, a fast-forward after the sync and a `chore(lanes)` merge commit only when the base moved again; exit 2 waits for the previous lane's `lane-done` or an open hotfix, exit 3 hands a conflict to the sync agent.
 pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
     let abort = arg(a, 0) == "--abort";
     if a.len() > 1 || (a.len() == 1 && !abort) {
@@ -158,19 +158,12 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
             (s.root.clone(), base)
         }
     };
-    let msg = format!("merge lane {epic}");
+    let before = gt(&target, &["rev-parse", "HEAD"]);
+    let msg = format!("chore(lanes): merge lane {epic}");
     let branch = format!("radin/{epic}");
     if !gx(
         &target,
-        &[
-            "merge",
-            "--no-ff",
-            "--no-verify",
-            "--no-edit",
-            "-m",
-            &msg,
-            &branch,
-        ],
+        &["merge", "--no-verify", "--no-edit", "-m", &msg, &branch],
         io,
     ) {
         g(&target, &["merge", "--abort"]);
@@ -182,7 +175,7 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
         // Its epic passes the gate once, after the epic merges into the base.
         gate::record_green(s, &epic);
     } else {
-        gate::record_merge(s, &epic, &h);
+        gate::record_merge(s, &epic, &h, &before);
     }
     s.journal("lane-merge", "", &format!("{epic} at {h}"));
     let _ = writeln!(io.out, "merged\t{epic}\t{h}");

@@ -130,18 +130,10 @@ fn resume_wip(s: &S, dir: &Path, id: &str, keep: bool, io: &mut Io) -> Result<()
     if !s.branch_exists(&wip) {
         return Ok(());
     }
-    let msg = format!("resume {id} from {wip}");
+    let msg = format!("chore(lanes): resume {id} from {wip}");
     if !gx(
         dir,
-        &[
-            "merge",
-            "--no-ff",
-            "--no-verify",
-            "--no-edit",
-            "-m",
-            &msg,
-            &wip,
-        ],
+        &["merge", "--no-verify", "--no-edit", "-m", &msg, &wip],
         io,
     ) {
         g(dir, &["merge", "--abort"]);

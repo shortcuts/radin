@@ -62,7 +62,7 @@ pub(super) fn sync_lane(s: &S, dir: &Path, lane: &str, id: &str, io: &mut Io) ->
         return Ok(0);
     }
     prepare_commit(s, dir, id, io)?;
-    let msg = format!("merge {base} into radin/{lane}");
+    let msg = format!("chore(lanes): merge {base} into radin/{lane}");
     if gx(
         dir,
         &["merge", "--no-verify", "--no-edit", "-m", &msg, &base],

@@ -199,7 +199,7 @@ fn tracks_merge_into_their_epic_branch_and_the_epic_merges_into_main_once() {
     let r = w.state(&["lane-merge"]);
     assert!(r.out.starts_with("merged\tea\t"), "{}", r.all());
     assert!(w.git_ok(&["merge-base", "--is-ancestor", &a3, "HEAD"]));
-    assert_eq!(w.git(&["rev-parse", "HEAD^1"]), main);
+    assert!(w.git_ok(&["merge-base", "--is-ancestor", &main, "HEAD"]));
     assert_eq!(w.state(&["lane-gate", "ea"]).out, "run\tea\t1\n");
     w.state(&["lane-gate", "ea", "--report", "STATUS: SUCCESS — ok"]);
     assert_eq!(w.state(&["lane-done", "ea"]).code, 0);
@@ -651,7 +651,7 @@ fn lane_queue_marks_a_lane_with_no_commit_merged_and_main_mode_prints_nothing() 
 }
 
 #[test]
-fn lane_merge_merges_no_ff_one_lane_at_a_time_and_lane_done_frees_the_queue() {
+fn lane_merge_fast_forwards_one_lane_at_a_time_and_lane_done_frees_the_queue() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
@@ -664,7 +664,6 @@ fn lane_merge_merges_no_ff_one_lane_at_a_time_and_lane_done_frees_the_queue() {
     finish_lane_task(&w, "b-one", "b1.txt");
     w.state(&["lane-queue", "ea"]);
     w.state(&["lane-queue", "eb"]);
-    let before = w.git(&["rev-parse", "HEAD"]);
     let r = w.state(&["lane-merge"]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.out.starts_with("merged\tea\t"), "{}", r.out);
@@ -672,9 +671,8 @@ fn lane_merge_merges_no_ff_one_lane_at_a_time_and_lane_done_frees_the_queue() {
         w.git(&["rev-list", "--parents", "-n1", "HEAD"])
             .split(' ')
             .count(),
-        3
+        2
     );
-    assert_eq!(w.git(&["rev-parse", "HEAD^1"]), before);
     assert!(w.git_ok(&["merge-base", "--is-ancestor", &a2, "HEAD"]));
     let r = w.state(&["lane-merge"]);
     assert_eq!((r.code, r.out.as_str()), (2, "waiting\tea\n"));
@@ -1112,7 +1110,10 @@ fn lanes_recover_routes_a_merged_row_and_repairs_its_missing_merge_record() {
     w.write(".radin/state/gate/ea", "");
     let r = w.state(&["lanes-recover"]);
     assert_eq!(r.out, "merged\tea\t-\n", "{}", r.all());
-    assert_eq!(w.read(".radin/state/gate/ea"), record);
+    assert_eq!(
+        w.read(".radin/state/gate/ea").lines().next(),
+        record.lines().next()
+    );
 
     let w = W::new();
     epics(&w);

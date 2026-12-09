@@ -16,7 +16,7 @@ flowchart TD
   fill -. beside a running lane: an epic sharing a named file waits .-> fill
   fill -- exit 1 --> pick
   pick -. lanes mode: state lane-sync before each lane task .-> leafE
-  pick -- lane has no task --> lq[state lane-queue, then lane-merge<br/>first queued lane, git merge --no-ff]
+  pick -- lane has no task --> lq[state lane-queue, then lane-merge<br/>first queued lane, git merge, fast-forward after the sync]
   lq -- conflict --> sync[radin-sync leaf merges the base into the lane]
   sync --> lq
   lq -- merged --> lg[state lane-gate<br/>full suite on main, two fix attempts]
