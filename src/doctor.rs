@@ -758,34 +758,26 @@ pub fn run(c: &Ctx, _args: &[String]) -> Out {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
-    fn script(dir: &Path, body: &str) -> PathBuf {
-        let p = dir.join("mock");
-        fs::write(&p, format!("#!/bin/sh\n{body}")).unwrap();
-        fs::set_permissions(&p, fs::Permissions::from_mode(0o755)).unwrap();
-        p
+    // A script written here can fail to exec with ETXTBSY while a parallel test forks.
+    fn sh(body: &str, deadline: Duration) -> Option<String> {
+        probe(Path::new("/bin/sh"), &["-c", body], deadline)
     }
 
     #[test]
     fn a_hung_probe_is_killed_at_the_deadline() {
-        let d = tempfile::tempdir().unwrap();
-        let p = script(d.path(), "sleep 30\n");
         let t = Instant::now();
-        assert_eq!(probe(&p, &[], Duration::from_secs(1)), None);
+        assert_eq!(sh("sleep 30", Duration::from_secs(1)), None);
         assert!(t.elapsed() < Duration::from_secs(10));
     }
 
     #[test]
     fn a_probe_merges_stderr_and_fails_on_a_non_zero_exit() {
-        let d = tempfile::tempdir().unwrap();
-        let p = script(d.path(), "echo out; echo err >&2\n");
         assert_eq!(
-            probe(&p, &[], CODEX_DEADLINE).as_deref(),
+            sh("echo out; echo err >&2", CODEX_DEADLINE).as_deref(),
             Some("out\nerr\n")
         );
-        let p = script(d.path(), "echo out; exit 3\n");
-        assert_eq!(probe(&p, &[], CODEX_DEADLINE), None);
+        assert_eq!(sh("echo out; exit 3", CODEX_DEADLINE), None);
     }
 
     #[test]

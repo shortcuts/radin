@@ -18,15 +18,7 @@ const TOKENS: [&str; 8] = [
     "<!-- host:",
     "<!-- /host",
 ];
-const KINDS: [&str; 7] = [
-    "planning",
-    "execution",
-    "review",
-    "debug",
-    "factfind",
-    "gate",
-    "merge",
-];
+const KINDS: [&str; 6] = ["execution", "review", "debug", "factfind", "gate", "merge"];
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
 struct Home {
