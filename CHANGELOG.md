@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.5.1](https://github.com/shortcuts/radin/compare/v3.5.0...v3.5.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **host:** keep the caller's --host in nested calls ([953ce30](https://github.com/shortcuts/radin/commit/953ce30e02f42a87539e0b29331c62f7e098492b))
+* **install:** name opencode.jsonc in the merge warning ([fc14aea](https://github.com/shortcuts/radin/commit/fc14aea9d0666319d3165944ac214fa9dbfa7995))
+* **install:** tick every detected host by default ([28eb845](https://github.com/shortcuts/radin/commit/28eb845a07e5406a96d1f093039895c123251c3c))
+
 ## [3.5.0](https://github.com/shortcuts/radin/compare/v3.4.0...v3.5.0) (2026-12-11)
 
 
