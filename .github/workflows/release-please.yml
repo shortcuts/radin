@@ -22,4 +22,6 @@ jobs:
         if: steps.rp.outputs.release_created == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # No checkout in this job, so gh cannot read the repo from git.
+          GH_REPO: ${{ github.repository }}
         run: gh workflow run release.yml --ref "${{ steps.rp.outputs.tag_name }}"
