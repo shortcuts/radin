@@ -10,3 +10,7 @@ unix-archive = ".tar.gz"
 create-release = false
 pr-run-mode = "plan"
 allow-dirty = ["ci"]
+
+[dist.github-custom-runners]
+# GitHub rejects dist's default macos-14 runner for this target.
+aarch64-apple-darwin = "macos-15"
