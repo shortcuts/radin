@@ -105,7 +105,12 @@ pub fn run_in(
         Err(e) => return fail(2, e),
     };
     let nested = |dir: &Path, a: &[&str], input: &str| {
-        let a: Vec<String> = a.iter().map(|s| s.to_string()).collect();
+        // `state` calls without a host, so the env would override the caller's `--host`.
+        let a: Vec<String> = ["--host", host.as_str()]
+            .iter()
+            .chain(a)
+            .map(|s| s.to_string())
+            .collect();
         run_in(&a, env, false, dir, Some(input))
     };
     let ctx = || Ctx {

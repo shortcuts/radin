@@ -282,3 +282,28 @@ fn state_skips_a_socket_stdin_that_never_closes() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
+
+#[test]
+fn nested_calls_keep_the_host_flag_inside_opencode() {
+    let (_w, p, h) = proj();
+    assert!(common::git_in(&p, &["init", "-q"]).status.success());
+    assert!(
+        common::git_in(&p, &["commit", "-q", "--allow-empty", "-m", "i"])
+            .status
+            .success()
+    );
+    // An empty claude lib is enough: the missing-template error names the dir that was picked.
+    std::fs::create_dir_all(h.join(".radin/hosts/claude/lib")).unwrap();
+    let run = |args: &[&str], stdin: &str| {
+        let mut full = vec!["--host", "claude"];
+        full.extend_from_slice(args);
+        in_proj(&p, &h, &full, &[("OPENCODE", "1")], stdin)
+    };
+    run(&["backlog", "add", "feat", "x"], "body\n");
+    assert!(run(&["state", "steps-init"], "x\t1\n").status.success());
+    let err = text(&run(&["state", "task-next"], "").stderr);
+    assert!(
+        err.contains("hosts/claude/lib/radin-prompt-execution.md"),
+        "{err}"
+    );
+}
