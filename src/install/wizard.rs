@@ -208,11 +208,8 @@ impl Session<'_> {
     /// Asks every question before the first write and prints the Review or Recap box.
     pub(super) fn wizard(&mut self) -> Result<(), Abort> {
         let interactive = self.have_tty();
-        let mut checked: Vec<String> = if self.detected().contains(&"claude") {
-            vec!["claude".into()]
-        } else {
-            vec![]
-        };
+        // All ticked: Enter confirms the ticks, not the highlighted row, so an unticked host is easy to lose.
+        let mut checked: Vec<String> = self.detected().into_iter().map(String::from).collect();
         let mut pos = 1usize;
         loop {
             let steps = self.wiz_steps();

@@ -52,9 +52,9 @@ fn the_wizard_walks_hosts_models_lanes_and_package_manager_then_prints_the_revie
     for want in [
         "Step 1/4  Hosts > Models > Parallel lanes > Package manager",
         "> [x] Claude Code",
-        "[ ] Codex CLI",
+        "[x] Codex CLI",
         "┌─ Review ",
-        "Hosts            Claude Code ",
+        "Hosts            Claude Code, Codex CLI",
         "Parallel lanes   2 at once",
         "[1/6] Installing radin",
     ] {
@@ -67,10 +67,10 @@ fn left_returns_to_the_previous_step_and_keeps_its_answer() {
     let s = codex_box();
     let mut t = term(&s, &[]);
     t.wait_for("Install radin for");
-    t.keys("\r");
-    t.keys("\x1b[D");
     t.keys("j");
     t.keys(" ");
+    t.keys("\r");
+    t.keys("\x1b[D");
     t.keys("\r");
     t.keys("\r");
     t.keys("\r");
@@ -78,7 +78,7 @@ fn left_returns_to_the_previous_step_and_keeps_its_answer() {
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     assert!(o.matches("Step 1/4").count() >= 2, "{o}");
-    assert!(o.contains("Hosts            Claude Code, Codex CLI"), "{o}");
+    assert!(o.contains("Hosts            Claude Code "), "{o}");
 }
 
 #[test]
@@ -86,10 +86,10 @@ fn unticking_every_host_is_refused_and_the_list_stays() {
     let s = codex_box();
     let mut t = term(&s, &[]);
     t.wait_for("Install radin for");
-    t.keys(" ");
+    t.keys("a");
     t.keys("\r");
     t.wait_for("pick at least one host");
-    t.keys(" ");
+    t.keys("a");
     t.keys("\r");
     t.keys("\r");
     t.keys("\r");
@@ -97,7 +97,8 @@ fn unticking_every_host_is_refused_and_the_list_stays() {
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     assert!(
-        o.contains("pick at least one host") && o.contains("Hosts            Claude Code "),
+        o.contains("pick at least one host")
+            && o.contains("Hosts            Claude Code, Codex CLI"),
         "{o}"
     );
 }
