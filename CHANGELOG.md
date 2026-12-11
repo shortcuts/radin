@@ -1,5 +1,37 @@
 # Changelog
 
+## [3.5.0](https://github.com/shortcuts/radin/compare/v3.4.0...v3.5.0) (2026-12-11)
+
+
+### Features
+
+* **doctor:** note when CLAUDE_CONFIG_DIR points outside ~/.claude ([710ea5a](https://github.com/shortcuts/radin/commit/710ea5a5a80f9cfb9f6b0ef05ef1bfb8357c0c8a))
+* **hook:** check added code comments against the comment rule at write time ([ffc12ab](https://github.com/shortcuts/radin/commit/ffc12abbfe474ab1e3d821910a432f1466e38b15))
+* **lanes:** run an epic's independent tracks in parallel lanes ([f37a5e9](https://github.com/shortcuts/radin/commit/f37a5e937cecd665004a022e5bb11515ebb4ce90))
+* plan inside the execution leaf, add test and doc rules ([e0db015](https://github.com/shortcuts/radin/commit/e0db015f65771cb04e5a3fe17f0df48e5559e6e6))
+* **prompt-audit:** delegate the pattern audit to claude-api prompt-audit and harness-audit ([649d575](https://github.com/shortcuts/radin/commit/649d5750b340df2aa56f873a4e917fccd9307365))
+* **prompt-audit:** enforce rules as lints and ablate the remaining prose ([bf79364](https://github.com/shortcuts/radin/commit/bf79364a8162ab48350f5b937859133ed7ffe9c1))
+* radin --version prints the installed version ([748ff83](https://github.com/shortcuts/radin/commit/748ff83153a81dd120eebbdc604c4f6015a844cf))
+* **tui:** filter the list with /, open the palette with ctrl-p ([9029a9a](https://github.com/shortcuts/radin/commit/9029a9a5d82189033148d7e8eca64b0d258040bb))
+
+
+### Bug Fixes
+
+* **backlog:** read a 0-byte index as an empty backlog ([0d0ac2b](https://github.com/shortcuts/radin/commit/0d0ac2b2b5842710f2407340576ebbd26fdfd2c5))
+* **batch:** repair task-status stdin, mid-run steps, scoped rank, pruned epics, report ([deb9946](https://github.com/shortcuts/radin/commit/deb994630e6dfda7eb7da1b7dd6fb0d86a0e6780))
+* **doctor:** stay quiet for a CLAUDE_CONFIG_DIR alias linked to ~/.claude ([05c1c7c](https://github.com/shortcuts/radin/commit/05c1c7c0dce02325d93a8782431ccc6ee5105b59))
+* **lanes:** keep the epic branch leaf-free and visible, route its queue line ([3a55008](https://github.com/shortcuts/radin/commit/3a550083705dd1426bd2cb0aa7fb05b4c27476e2))
+* **lanes:** split a track once its shared dependency is done, require a judge yes for --cleared ([c513a01](https://github.com/shortcuts/radin/commit/c513a014265e7893ee89ab215e3c3391063de106))
+* **overlap:** page query_graph by cursor and back off on a busy daemon ([d350074](https://github.com/shortcuts/radin/commit/d350074f8f5ee0923de6adb14e35970ac2b519aa))
+
+
+### Performance Improvements
+
+* **batch:** drop the per-task review and the overlap judge, state leaf goals ([6bdcb2a](https://github.com/shortcuts/radin/commit/6bdcb2aa5b039be6f5f61ef398b0957717a74e53))
+* **batch:** stop the router retyping and narrating sub-agent results ([21ee353](https://github.com/shortcuts/radin/commit/21ee353241ad64a3ae9858aa9c6a3f6379f14b54))
+* **lanes:** fast-forward lane merges and give required merge commits a chore(lanes) subject ([be22742](https://github.com/shortcuts/radin/commit/be22742625c9b2c1dead85550d539576d025dedc))
+* **tui:** scroll a jump in one screen of rows, pad the detail pane ([5b87055](https://github.com/shortcuts/radin/commit/5b87055240d7053c4d62331509325944c09fba95))
+
 ## [3.4.0](https://github.com/shortcuts/radin/compare/v3.3.0...v3.4.0) (2026-11-27)
 
 
