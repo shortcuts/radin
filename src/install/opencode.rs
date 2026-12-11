@@ -2,6 +2,7 @@ use super::plan::St;
 use super::{Session, Stop};
 use crate::jsonedit;
 use std::fs;
+use std::path::PathBuf;
 
 /// (kind, description), one agent file each. No ":" or "#", so the YAML value stays plain.
 pub const KINDS: [(&str, &str); 6] = [
@@ -58,6 +59,12 @@ impl Session<'_> {
         Ok(())
     }
 
+    /// The `.jsonc` that radin leaves to the user, when it is the only global config.
+    pub(super) fn opencode_jsonc_only(&self) -> Option<PathBuf> {
+        let jsonc = self.opencode_dir.join("opencode.jsonc");
+        (!self.opencode_config.exists() && jsonc.exists()).then_some(jsonc)
+    }
+
     /// Goes in after the companions: plugin add and cbm both write opencode's global config.
     pub(super) fn opencode_allow_rule(&mut self) -> Result<(), Stop> {
         let f = self.opencode_config.clone();
@@ -68,7 +75,8 @@ impl Session<'_> {
             globs.push(format!("{}/**", real.display()));
         }
         let refs: Vec<&str> = globs.iter().map(String::as_str).collect();
-        let ok = if !f.exists() && self.opencode_dir.join("opencode.jsonc").exists() {
+        let jsonc = self.opencode_jsonc_only();
+        let ok = if jsonc.is_some() {
             false
         } else {
             fs::create_dir_all(f.parent().unwrap())?;
@@ -80,7 +88,7 @@ impl Session<'_> {
             let rules: Vec<String> = globs.iter().map(|g| format!("\"{g}\":\"allow\"")).collect();
             self.ui.warn(&format!(
                 "could not edit the opencode config safely: merge this rule into {}:",
-                f.display()
+                jsonc.as_ref().unwrap_or(&f).display()
             ));
             println!(
                 "{{\"permission\":{{\"external_directory\":{{{}}}}}}}",

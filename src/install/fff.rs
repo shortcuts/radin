@@ -68,15 +68,16 @@ impl Session<'_> {
         let bin = bin.display().to_string();
         let added = if host == "opencode" {
             let f = self.opencode_config.clone();
-            let jsonc_only = !f.exists() && self.opencode_dir.join("opencode.jsonc").exists();
-            let edited = (!jsonc_only && f.parent().is_some_and(|d| fs::create_dir_all(d).is_ok()))
-                .then(|| jsonedit::opencode_mcp(&f.to_string_lossy(), NAME, &[&bin, ARG], true));
+            let jsonc = self.opencode_jsonc_only();
+            let edited = (jsonc.is_none()
+                && f.parent().is_some_and(|d| fs::create_dir_all(d).is_ok()))
+            .then(|| jsonedit::opencode_mcp(&f.to_string_lossy(), NAME, &[&bin, ARG], true));
             match edited {
                 Some((0, out, _)) => Some(out.starts_with("ADDED")),
                 _ => {
                     self.ui.warn(&format!(
                         "could not edit the opencode config safely: merge this server into {}:",
-                        f.display()
+                        jsonc.as_ref().unwrap_or(&f).display()
                     ));
                     println!(
                         "{{\"mcp\":{{\"{NAME}\":{{\"type\":\"local\",\"command\":[\"{bin}\",\"{ARG}\"],\"enabled\":true}}}}}}"

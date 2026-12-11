@@ -299,6 +299,8 @@ fn a_jsonc_config_or_a_string_external_directory_stays_byte_identical_and_the_ru
     let r = run(&s, &["--only", "opencode"], &[("MOCK_FAIL", "brew")]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(!s.p(".config/opencode/opencode.json").exists());
+    assert!(r.all().contains("/opencode/opencode.jsonc:"), "{}", r.all());
+    assert!(!r.all().contains("/opencode/opencode.json:"), "{}", r.all());
     assert!(
         r.all().contains(&format!(
             "{{\"permission\":{{\"external_directory\":{{\"{}/.radin/**\":\"allow\"",
