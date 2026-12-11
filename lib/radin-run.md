@@ -103,7 +103,7 @@ Empty output means no branch applies. Act on each line by its first field:
   run with one line naming the loose ids.
 - `rank<TAB>csv`: these ids have no `priority`. Read
   `RADIN_LIB/radin-prioritization.md` and apply its weighted criteria to those
-  ids alone. It produces two things: the unset group in your order, as one
+  ids alone. A named scope: run Phase 1 first and rank only its ids. It produces two things: the unset group in your order, as one
   `--rank <csv-of-ids>` flag, and one `--infer-deps <id>=<csv>` flag per entry
   you inferred a dependency for. Carry those flags into every later `order`
   call this session; carry nothing else. No `rank` line: every entry carries
@@ -172,7 +172,8 @@ RADIN_CLI backlog order --steps <Phase 0's flags> <Phase 2's selection flag> |
   RADIN_CLI state steps-init
 ```
 
-Omit the selection flag when Phase 2 chose none.
+Omit the selection flag when Phase 2 chose none. Run this pipe once per
+session: an entry you add later joins the run with `RADIN_CLI state step-add "<id>"`.
 
 Then run `RADIN_CLI state stop-check`. Exit 0 means no task can run: print its
 `id<TAB>reason<TAB>note` lines as the stop message and end the run, dispatching

@@ -251,17 +251,17 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
         }
     }
 
-    let (mut failed, mut blocked, mut excluded) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut failed, mut blocked) = (Vec::new(), Vec::new());
     for l in read_lines(&s.steps) {
+        let into = match get(&l, "status").as_str() {
+            "failed" => &mut failed,
+            "blocked" => &mut blocked,
+            _ => continue,
+        };
         let eid = get(&l, "id");
         let t = s.task_title(&eid);
         let t = if t.is_empty() { eid } else { t };
-        match get(&l, "status").as_str() {
-            "failed" => failed.push(format!("- {t} — {}", get(&l, "note"))),
-            "blocked" => blocked.push(format!("- {t} — {}", get(&l, "note"))),
-            "excluded" => excluded.push(format!("- {t}")),
-            _ => {}
-        }
+        into.push(format!("- {t} — {}", get(&l, "note")));
     }
     let _ = writeln!(
         io.out,
@@ -305,7 +305,6 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
             "Lane branches kept (not merged, retried next batch):",
             &kept_block,
         ),
-        ("Excluded from this run (left in the backlog):", &excluded),
         ("Uncommitted changes committed this session:", &wip_block),
         (
             "Acceptance criteria with no measured Fact line (SUCCESS recorded anyway):",

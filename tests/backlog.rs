@@ -693,6 +693,12 @@ fn removing_the_last_task_leaves_no_epic_directory_and_a_readable_empty_backlog(
     assert_eq!(w.ok(&["epics"], ""), "");
     assert_eq!(w.ok(&["list"], ""), "");
     w.ok(&["show"], "");
+    w.ok(&["add", "fix", "late follow-up", "--epic", "auth"], "body");
+    assert_eq!(
+        w.ok(&["epic-show", "auth"], ""),
+        "ctx",
+        "a pruned epic comes back on add"
+    );
 }
 
 #[test]
@@ -710,6 +716,10 @@ fn epic_remove_refuses_child_tasks_then_removes_an_empty_epic() {
     w.ok(&["epic-add", "empty"], "d");
     assert_eq!(w.ok(&["epic-remove", "empty"], ""), "removed epic empty\n");
     assert!(!w.tasks().join("empty").exists());
+    assert!(w
+        .fails(&["add", "fix", "x", "--epic", "empty"], "b")
+        .err
+        .contains("no such epic: empty"));
 }
 
 #[test]
@@ -1157,6 +1167,12 @@ fn order_rank_needed_rank_and_infer_deps_report_each_error_string() {
     assert_eq!((r.code, r.out.as_str()), (0, "u1\nu2\n"));
     let err = |args: &[&str]| w.fails(&[&["order", "--steps"][..], args].concat(), "").err;
     assert_eq!(err(&["--rank", "u1"]), "radin-backlog: --rank must name every unset-priority id exactly once: 2 expected, 1 given\n");
+    assert_eq!(err(&["--rank", "u1", "--only", "u2"]), "radin-backlog: --rank must name every unset-priority id in --only exactly once: 1 expected, 0 given\n");
+    let scoped = w.ok(&["order", "--steps", "--rank", "u2", "--only", "u2"], "");
+    assert!(
+        scoped.contains("u2\t3\t\tpending\nu1\t4\t\texcluded"),
+        "{scoped}"
+    );
     assert_eq!(
         err(&["--rank", "p,u1,u2"]),
         "radin-backlog: --rank: p already has a priority\n"

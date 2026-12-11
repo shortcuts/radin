@@ -72,7 +72,6 @@ fn build<'a>(es: &'a [OEntry], o: &Opts) -> Result<Built<'a>, String> {
         .enumerate()
         .map(|(i, e)| (e.id.as_str(), i))
         .collect();
-    let un = es.iter().filter(|e| e.prio.is_none()).count();
     let mut rankpos: HashMap<String, usize> = HashMap::new();
     if !o.rank.is_empty() {
         for v in o.rank.split(',').map(squash).filter(|v| !v.is_empty()) {
@@ -87,10 +86,24 @@ fn build<'a>(es: &'a [OEntry], o: &Opts) -> Result<Built<'a>, String> {
             }
             rankpos.insert(v, rankpos.len() + 1);
         }
-        if rankpos.len() != un {
+        // A scoped run ranks only its own unset ids; the rest keep index order after them.
+        let only: HashSet<String> = o
+            .only
+            .split(',')
+            .map(squash)
+            .filter(|v| !v.is_empty())
+            .collect();
+        let need: Vec<&str> = es
+            .iter()
+            .filter(|e| e.prio.is_none() && (only.is_empty() || only.contains(&e.id)))
+            .map(|e| e.id.as_str())
+            .collect();
+        let given = need.iter().filter(|id| rankpos.contains_key(**id)).count();
+        if given != need.len() {
+            let scope = if only.is_empty() { "" } else { " in --only" };
             return Err(format!(
-                "--rank must name every unset-priority id exactly once: {un} expected, {} given",
-                rankpos.len()
+                "--rank must name every unset-priority id{scope} exactly once: {} expected, {given} given",
+                need.len()
             ));
         }
     }
@@ -145,7 +158,7 @@ fn build<'a>(es: &'a [OEntry], o: &Opts) -> Result<Built<'a>, String> {
                 if rankpos.is_empty() {
                     i + 1
                 } else {
-                    rankpos[&e.id]
+                    rankpos.get(&e.id).copied().unwrap_or(rankpos.len() + i + 1)
                 } as f64,
             ),
             Some(_) => (0, -num(&e.prio), (i + 1) as f64),

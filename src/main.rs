@@ -3,26 +3,7 @@ use std::io::{IsTerminal, Read};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut stdin: Option<String> = None;
-    let mut words = args
-        .iter()
-        .filter(|a| !a.starts_with('-') && !["claude", "agents"].contains(&a.as_str()));
-    let first = words.next().map(String::as_str);
-    let reads_stdin = match first {
-        Some("scope" | "install" | "update" | "hook") => true,
-        Some("state") => match words.next().map(String::as_str) {
-            Some("steps-init" | "review-findings") => true,
-            Some("base-failing") => args.iter().any(|a| a == "--set"),
-            _ => false,
-        },
-        _ => false,
-    };
-    if reads_stdin
-        && !args
-            .iter()
-            .any(|a| ["--yes", "--update", "--list"].contains(&a.as_str()))
-        && !std::io::stdin().is_terminal()
-        && !stdin_is_socket()
-    {
+    if reads_stdin(&args) && !std::io::stdin().is_terminal() && !stdin_is_socket() {
         let mut b = Vec::new();
         let _ = std::io::stdin().read_to_end(&mut b);
         stdin = Some(String::from_utf8_lossy(&b).into_owned());
@@ -39,6 +20,25 @@ fn main() {
     std::process::exit(code);
 }
 
+fn reads_stdin(args: &[String]) -> bool {
+    let mut words = args
+        .iter()
+        .filter(|a| !a.starts_with('-') && !["claude", "agents"].contains(&a.as_str()));
+    let wants = match words.next().map(String::as_str) {
+        Some("scope" | "install" | "update" | "hook") => true,
+        Some("state") => match words.next().map(String::as_str) {
+            Some("steps-init" | "review-findings" | "task-status") => true,
+            Some("base-failing") => args.iter().any(|a| a == "--set"),
+            _ => false,
+        },
+        _ => false,
+    };
+    wants
+        && !args
+            .iter()
+            .any(|a| ["--yes", "--update", "--list"].contains(&a.as_str()))
+}
+
 // An agent's shell passes an open socket on stdin that never reaches EOF.
 fn stdin_is_socket() -> bool {
     use std::os::fd::AsFd;
@@ -49,4 +49,24 @@ fn stdin_is_socket() -> bool {
         .map(std::fs::File::from)
         .and_then(|f| f.metadata())
         .is_ok_and(|m| m.file_type().is_socket())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn reads_stdin_only_for_verbs_that_take_it() {
+        for (args, want) in [
+            ("state steps-init", true),
+            ("state review-findings", true),
+            ("state task-status t", true),
+            ("state base-failing t --set", true),
+            ("state base-failing t", false),
+            ("state task-report t", false),
+            ("install --yes", false),
+            ("backlog add fix t", false),
+        ] {
+            let v: Vec<String> = args.split(' ').map(String::from).collect();
+            assert_eq!(super::reads_stdin(&v), want, "{args}");
+        }
+    }
 }

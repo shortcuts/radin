@@ -43,7 +43,7 @@ pub struct S<'a> {
 
 const HELP: &str = include_str!("help.txt");
 
-const VERBS: &str = "teardown|steps-init|steps-list|steps-open|steps-waiting|answered|dep-owed|retry|task-next|task-report|task-status|task-fact|task-diagnosis|task-done|base-failing|set-status|stuck|stop-check|preflight|resume|recover|recover-reject|report|session-set|session-get|prepare|dirty-check|trace|completed-show|completed-list|unlanded|session-commits|gate-map|leftovers|stash-triage|stash-claim|reconcile|gate-fix|gate-filed|gate-done|deps-check|task-dir|task-lane|journal-tail|plan-covers|review-findings|finding-classes|pattern-seen|lane-cap|lanes-init|lane-next|lane-done|lanes-show|lanes-view|lane-sync|lane-queue|lane-merge|lane-gate|lanes-recover";
+const VERBS: &str = "teardown|steps-init|steps-list|steps-open|steps-waiting|answered|dep-owed|retry|task-next|task-report|task-status|task-fact|task-diagnosis|task-done|base-failing|set-status|stuck|stop-check|preflight|resume|recover|recover-reject|report|session-set|session-get|prepare|dirty-check|trace|completed-show|completed-list|unlanded|session-commits|gate-map|leftovers|stash-triage|stash-claim|reconcile|gate-fix|gate-filed|step-add|gate-done|deps-check|task-dir|task-lane|journal-tail|plan-covers|review-findings|finding-classes|pattern-seen|lane-cap|lanes-init|lane-next|lane-done|lanes-show|lanes-view|lane-sync|lane-queue|lane-merge|lane-gate|lanes-recover";
 
 const ID_VERBS: &[&str] = &[
     "task-next",
@@ -65,6 +65,7 @@ const ID_VERBS: &[&str] = &[
     "task-dir",
     "task-lane",
     "gate-filed",
+    "step-add",
     "lane-sync",
 ];
 
@@ -391,6 +392,7 @@ fn dispatch(c: &Ctx, args: &[String], io: &mut Io) -> R {
         "unlanded" => branches::unlanded(&s, io),
         "gate-fix" => branches::gate_fix(&s, a),
         "gate-filed" => branches::gate_filed(&s, a),
+        "step-add" => branches::step_add(&s, a),
         "gate-done" => branches::gate_done(&s),
         "gate-map" => branches::gate_map(&s, io),
         "session-commits" => branches::session_commits_verb(&s, io),

@@ -1,7 +1,7 @@
 use super::git::{branch_worktree, dirty_files, g};
 use super::store::{self, get, json_escape, num, read_lines};
 use super::{arg, die, mkdir, write, S};
-use crate::backlog::{Io, R};
+use crate::backlog::{Fail, Io, R};
 use std::fmt::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -101,11 +101,35 @@ pub fn gate_filed(s: &S, a: &[String]) -> R {
     if a.is_empty() {
         return Err(die("usage: gate-filed <id>..."));
     }
+    if s.steps.is_file() && s.exists("gate-reviewed") {
+        return Err(die("the gate's review round is already used"));
+    }
+    append_steps(s, a)?;
+    s.touch("gate-reviewed");
+    s.journal("gate-filed", "", &a.join(" "));
+    Ok(0)
+}
+
+/// Queues entries created mid-session; a second `steps-init` would reset the session baseline.
+pub fn step_add(s: &S, a: &[String]) -> R {
+    if a.is_empty() {
+        return Err(die("usage: step-add <id>..."));
+    }
+    let steps = read_lines(&s.steps);
+    if let Some(id) = a
+        .iter()
+        .find(|id| steps.iter().any(|l| &get(l, "id") == *id))
+    {
+        return Err(die(format!("already a step: {id}")));
+    }
+    append_steps(s, a)?;
+    s.journal("step-add", "", &a.join(" "));
+    Ok(0)
+}
+
+fn append_steps(s: &S, a: &[String]) -> Result<(), Fail> {
     if !s.steps.is_file() {
         return Err(die(format!("no state file: {}", s.steps.display())));
-    }
-    if s.exists("gate-reviewed") {
-        return Err(die("the gate's review round is already used"));
     }
     let mut next = read_lines(&s.steps)
         .iter()
@@ -126,9 +150,7 @@ pub fn gate_filed(s: &S, a: &[String]) -> R {
             ),
         );
     }
-    s.touch("gate-reviewed");
-    s.journal("gate-filed", "", &a.join(" "));
-    Ok(0)
+    Ok(())
 }
 
 fn completed_after_baseline(s: &S) -> Vec<String> {

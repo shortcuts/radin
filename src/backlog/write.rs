@@ -1,4 +1,4 @@
-use super::epic::{epic_deps, prune_empty_epic, require_epic_id, tasks_cyclic};
+use super::epic::{epic_deps, prune_empty_epic, require_or_restore_epic, tasks_cyclic};
 use super::index::{
     iso_utc, require_meta_value, require_no_moved_label, require_plain_title, require_priority,
     slugify, strs, Entry, Index, CATEGORIES, PRIORITY_SCALE,
@@ -135,7 +135,7 @@ pub fn add(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         ensure_maintenance(cx, &idx)?;
         MAINTENANCE
     } else {
-        require_epic_id(cx, epic)?;
+        require_or_restore_epic(cx, epic)?;
         epic
     };
     let rel = format!("tasks/{epic}/{id}.md");

@@ -143,6 +143,7 @@ What an audit checks prose against:
 - **One file per task, and its path is always read back from the index.** **Why:** a composed or cached path breaks when the task moves epic.
 - **An epic is one directory level with a description and a dependency list, and no index line.** **Why:** an epic row would be dispatched as a task. No epics inside epics, and task ids stay unique across epics.
 - **Every entry belongs to an epic, `maintenance` by default.** **Why:** a loose task has no shared context, and the CLI owns the fallback so no agent spends a step on it.
+- **An epic pruned when its last task closes keeps its description in `backlog/pruned-epics/`, and `add` or `epic-move` into it restores the epic.** `epic-remove` keeps no record. **Why:** a follow-up filed after the last task of its epic landed was refused with `no such epic`.
 - **A task id never changes.** **Why:** dependencies, plan pointers and branches all key off it.
 - **A value a parser reads is an index key, never a `**Label:**` line in the body.** **Why:** a markdown parser fails silently. A misplaced colon once yielded no criteria, and a leaf reported success against nothing. Sorting must also not read every task file.
 - **A sentence written for a model is a `**Label:**` line in the body.** Each binds the next sub-agent that reads the task. A `Fact` labeled `guess`, or unlabeled, is a lead to check.
@@ -199,6 +200,8 @@ What an audit checks prose against:
 - **A dispatch name is at most 64 characters.** **Why:** the Agent tool rejects a longer name.
 - **The router makes one startup call and reads a side file only for a line that call prints.** **Why:** each side file read stays in the router's context for the whole session.
 - **The run asks no selection question and prints the order of the selected tasks only.** **Why:** a full report of a 35-entry backlog put 9.6k characters into the router for a 6-task run, and a selection question split independent epics across runs. A whole 99-task backlog is too large for one run, so the user names a scope.
+- **`steps-init` runs once per session. An entry filed mid-session joins with `state step-add`.** **Why:** `steps-init` resets the session baseline and the gate markers, so a second run dropped 9 finished tasks from the report and repeated the gate review.
+- **A scoped run ranks only the unset-priority ids inside its scope, and the Phase 5 report lists only the tasks that ran.** **Why:** a 9-task scoped run had to rank 32 ids, and its summary listed 30 out-of-scope titles.
 - **A dependency on an inconclusive task passes when its code is committed, and the dependent's prompt says the check is owed.** **Why:** 40% of blocked events were dependency-only, and 7 tasks idled 1.5 days behind one committed task with an unrun check. The CLI has no basis to judge which check matters.
 - **Resume triage is a CLI verb.** **Why:** the retry rule has no judgment, and per-entry calls by the router were error-prone.
 - **The router does no per-task verification.** **Why:** a per-task refuter cost an extra sub-agent per success. The leaf verifies its own work and the session gate adds the second look. Do not reintroduce a refuter.

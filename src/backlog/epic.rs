@@ -14,14 +14,36 @@ fn is_empty_epic(dir: &Path) -> bool {
     })
 }
 
+/// Where a pruned epic's description waits, so a follow-up filed later can restore the epic.
+fn pruned_record(tasks: &Path, epic: &str) -> std::path::PathBuf {
+    tasks
+        .with_file_name("pruned-epics")
+        .join(format!("{epic}.md"))
+}
+
 pub fn prune_empty_epic(tasks: &Path, epic: &str) {
     let dir = tasks.join(epic);
     if !epic.is_empty() && dir.is_dir() && is_empty_epic(&dir) {
-        let _ = fs::remove_file(dir.join("DESCRIPTION.md"));
+        let rec = pruned_record(tasks, epic);
+        let kept = rec.parent().is_some_and(|p| fs::create_dir_all(p).is_ok())
+            && fs::rename(dir.join("DESCRIPTION.md"), &rec).is_ok();
+        if !kept {
+            let _ = fs::remove_file(dir.join("DESCRIPTION.md"));
+        }
         let _ = fs::remove_file(dir.join(DEPS_FILE));
         let _ = fs::remove_dir(&dir);
         scrub_epic(tasks, epic);
     }
+}
+
+/// `require_epic_id` for a verb that files a task: an epic pruned when its last task closed comes back.
+pub(super) fn require_or_restore_epic(cx: &Ctx, id: &str) -> Result<(), super::Fail> {
+    let tasks = &cx.ns.backlog_tasks_dir;
+    let rec = pruned_record(tasks, id);
+    if !tasks.join(id).is_dir() && rec.is_file() && fs::create_dir_all(tasks.join(id)).is_ok() {
+        let _ = fs::rename(&rec, tasks.join(id).join("DESCRIPTION.md"));
+    }
+    require_epic_id(cx, id)
 }
 
 pub(super) fn require_epic_id(cx: &Ctx, id: &str) -> Result<(), super::Fail> {
@@ -181,7 +203,7 @@ pub fn epic_move(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         if target == super::write::MAINTENANCE {
             super::write::ensure_maintenance(cx, &idx)?;
         }
-        require_epic_id(cx, target)?;
+        require_or_restore_epic(cx, target)?;
         format!("tasks/{target}/{id}.md")
     };
     if old == new {
@@ -220,6 +242,7 @@ pub fn epic_remove(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     let _ = fs::remove_file(dir.join("DESCRIPTION.md"));
     let _ = fs::remove_file(dir.join(DEPS_FILE));
     fs::remove_dir(&dir).map_err(|e| die(e.to_string()))?;
+    let _ = fs::remove_file(pruned_record(&cx.ns.backlog_tasks_dir, epic));
     scrub_epic(&cx.ns.backlog_tasks_dir, epic);
     io.out.push_str(&format!("removed epic {epic}\n"));
     Ok(0)
