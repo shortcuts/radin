@@ -56,7 +56,6 @@ pub(super) fn sync_lane(s: &S, dir: &Path, lane: &str, id: &str, io: &mut Io) ->
         let _ = writeln!(io.out, "skipped\t{lane}\tno base branch");
         return Ok(0);
     }
-    let base = super::lanes::lane_base(lane, &base);
     if ok(dir, &["merge-base", "--is-ancestor", &base, "HEAD"]) {
         let _ = writeln!(io.out, "current\t{lane}");
         return Ok(0);
@@ -86,9 +85,10 @@ fn synced(s: &S, dir: &Path, id: &str, lane: &str, io: &mut Io) -> R {
     Ok(0)
 }
 
-/// Moves an unrecovered lane task's partial work to `radin/wip/<id>` and resets the lane to its pre-task commit.
+/// Commits an unrecovered lane task's partial work on its lane, which lands it on the base with the lane's next merge.
 pub fn park(s: &S, id: &str, reason: &str) -> Result<Option<String>, Fail> {
-    if s.task_lane(id).is_empty() {
+    let lane = s.task_lane(id);
+    if lane.is_empty() {
         return Ok(None);
     }
     let base = s.read(&format!("lane-base/{id}")).trim().to_string();
@@ -96,44 +96,30 @@ pub fn park(s: &S, id: &str, reason: &str) -> Result<Option<String>, Fail> {
     if base.is_empty() || dir == s.root {
         return Ok(None);
     }
+    s.rm(&format!("lane-base/{id}"));
     if dirty_files(&dir).is_empty() && gt(&dir, &["rev-parse", "HEAD"]) == base {
-        s.rm(&format!("lane-base/{id}"));
         s.journal("park-none", id, "no work since the lane base");
         return Ok(None);
     }
-    stage_all(&dir);
-    let subject = format!("wip({id}): parked, {reason}");
-    if !ok(
-        &dir,
-        &[
-            "commit",
-            "--allow-empty",
-            "--no-verify",
-            "-q",
-            "-m",
-            &subject,
-        ],
-    ) {
-        return Err(die(format!("cannot commit the partial work of {id}")));
+    if !dirty_files(&dir).is_empty() {
+        stage_all(&dir);
+        let subject = format!("wip({id}): unfinished, {reason}");
+        if !ok(&dir, &["commit", "--no-verify", "-q", "-m", &subject]) {
+            return Err(die(format!("cannot commit the partial work of {id}")));
+        }
     }
-    let wip = format!("radin/wip/{id}");
-    if s.branch_exists(&wip) && !s.git_ok(&["merge-base", "--is-ancestor", &wip, "HEAD"]) {
-        return Err(die(format!("{wip} exists and holds work HEAD lacks")));
-    }
-    let tip = gt(&dir, &["rev-parse", "HEAD"]);
-    if !s.git_ok(&["branch", "-f", &wip, &tip]) || s.gt(&["rev-parse", &wip]) != tip {
-        return Err(die(format!("cannot point {wip} at {tip}")));
-    }
-    if !ok(&dir, &["reset", "--hard", "-q", &base]) {
-        return Err(die(format!("cannot reset {} to {base}", dir.display())));
-    }
-    s.rm(&format!("lane-base/{id}"));
-    let tip = &tip[..12.min(tip.len())];
+    let tip = gt(&dir, &["rev-parse", "--short=12", "HEAD"]);
+    let branch = format!("radin/{lane}");
     s.journal(
         "park",
         id,
-        &format!("branch={wip} tip={tip} reason={reason}"),
+        &format!("branch={branch} tip={tip} reason={reason}"),
     );
-    s.entry_note(id, &format!("parked on {wip}: {reason}"));
-    Ok(Some(format!("parked\t{id}\t{wip}\t{tip}\n")))
+    s.entry_note(
+        id,
+        &format!(
+            "{tip} holds the unfinished work on {branch}, which lands it on the base: {reason}"
+        ),
+    );
+    Ok(Some(format!("parked\t{id}\t{branch}\t{tip}\n")))
 }

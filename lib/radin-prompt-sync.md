@@ -21,19 +21,15 @@ task, its plan file and its facts file. Read the task with `RADIN_CLI state
 completed-show <id>` for its title and acceptance. A task that is still open
 exits 1 there: read it with `RADIN_CLI backlog field <id> TASK_BODY` and
 `RADIN_CLI backlog field <id> ACCEPTANCE`. Read the plan and facts files.
-<!-- if:ANSWER -->
-
-The user settled this conflict: SYNC_ANSWER
-<!-- end -->
 
 Resolve each conflict so both sides keep their intent. Run the repo's checks the
 conflicting files reach. Stage the resolution and run `git commit --no-edit`.
 
-When the acceptance criteria of two tasks exclude each other, run `git merge
---abort` and report a decision. You never pick between two product behaviors.
+When the acceptance criteria of two tasks exclude each other, keep the behavior
+of the newer task, the one closer to the backlog's current intent, and name it
+in `chose:`.
 
 Your final message is exactly one of these lines, and nothing else:
-`STATUS: SUCCESS — synced SYNC_LANE at <hash>`
-`STATUS: BLOCKED (DECISION) — <the two behaviors in conflict>`
+`STATUS: SUCCESS — synced SYNC_LANE at <hash>[; chose: <the behavior kept> over <the one dropped>]`
 `STATUS: FAILED — <why the merge or its checks failed>`
 ```

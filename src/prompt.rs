@@ -146,7 +146,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     let a = |i: usize| args.get(i).map_or("", String::as_str);
     let (kind, id, extra) = (a(0), a(1), a(2));
     if kind.is_empty() || (id.is_empty() && kind != "gate" && kind != "merge") {
-        return die("usage: radin prompt <execution|debug|factfind> <id> [<failure|question>] | gate [--lane <epic>] | merge [<branch>...] | sync <id> | sync --lane <epic> <dir> [<answer>]");
+        return die("usage: radin prompt <execution|debug|factfind> <id> [<failure|question>] | gate [--lane <epic>] | merge [<branch>...] | sync <id> | sync --lane <epic> <dir>");
     }
     if !["execution", "debug", "factfind", "gate", "merge", "sync"].contains(&kind) {
         return die(format!("unknown prompt kind: {kind}"));
@@ -205,15 +205,19 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
                 "no session commits, so no gate is due"
             });
         }
-        let (map_line, previous) = match map.1.split_once('\n') {
+        let (map_line, rest) = match map.1.split_once('\n') {
             Some((m, rest)) if lane => (m, rest),
             _ => (chomp(&map.1), ""),
         };
-        let previous = previous
+        let previous = rest
             .lines()
             .filter_map(|l| l.strip_prefix("previous\t"))
             .collect::<Vec<_>>()
             .join("; ");
+        let from = rest
+            .lines()
+            .find_map(|l| l.strip_prefix("from\t"))
+            .unwrap_or("");
         let high = lane && map.1.lines().any(|l| l == "risk\thigh");
         let active = if lane {
             match (previous.is_empty(), high) {
@@ -223,16 +227,22 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
                 (false, true) => " GATE_PREVIOUS GATE_REVIEW ",
             }
         } else if ns.join("state/gate-reviewed").exists() {
-            " "
+            " GATE_SESSION "
         } else {
-            " GATE_REVIEW "
+            " GATE_SESSION GATE_REVIEW "
         };
-        body = strip_guards(&body, active);
+        let active = if from.is_empty() {
+            active.to_string()
+        } else {
+            format!("{active}GATE_FROM ")
+        };
+        body = strip_guards(&body, &active);
         sub(&mut body, "LEAF_CONTRACT", &leaf);
         sub(&mut body, "PLANNING_RULE", &planning);
         sub(&mut body, "COMPLEXITY_RULE", &complexity);
         sub(&mut body, "GATE_MAP", map_line);
         sub(&mut body, "GATE_PREVIOUS", &previous);
+        sub(&mut body, "GATE_FROM", from);
         let file = if lane {
             format!("session-gate-lane-{extra}.md")
         } else {
@@ -244,7 +254,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     if kind == "sync" {
         let by_epic = id == "--lane";
         if by_epic && (a(2).is_empty() || a(3).is_empty()) {
-            return die("usage: sync --lane <epic> <dir> [<answer>]");
+            return die("usage: sync --lane <epic> <dir>");
         }
         let dir = if by_epic {
             (0, format!("{}\n", a(3)), String::new())
@@ -284,16 +294,10 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
                 .filter(|e| !e.is_empty())
                 .unwrap_or_else(|| "maintenance".into())
         };
-        let answer = if by_epic { a(4) } else { "" };
-        body = strip_guards(&body, if answer.is_empty() { " " } else { " ANSWER " });
-        sub(&mut body, "SYNC_ANSWER", answer);
+        body = strip_guards(&body, " ");
         sub(&mut body, "LEAF_CONTRACT", &leaf);
         sub(&mut body, "SYNC_DIR", chomp(&dir.1));
-        sub(
-            &mut body,
-            "SYNC_BASE",
-            &crate::state::lane_base(&lane, &base),
-        );
+        sub(&mut body, "SYNC_BASE", &base);
         sub(&mut body, "SYNC_LANE", &lane);
         let name = if by_epic {
             format!("lane-{lane}")

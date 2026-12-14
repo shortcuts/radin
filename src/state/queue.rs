@@ -413,14 +413,16 @@ pub fn dep_owed(s: &S, a: &[String], io: &mut Io) -> R {
         let _ = writeln!(io.err, "dep-owed: {id} is not blocked as inconclusive");
         return Ok(3);
     }
-    let wip = format!("radin/wip/{id}");
-    let hash = if s.lane_mode() == "lanes" {
-        s.branch_exists(&wip)
-            .then(|| s.gt(&["rev-parse", "--short=12", &wip]))
+    // A lane task's work sits on its lane until the lane merges, so it need not be on HEAD yet.
+    let on = if s.lane_mode() == "lanes" {
+        format!("radin/{}", s.task_lane(id))
     } else {
-        super::task_report::first_hash(&get(&e, "note"))
-            .filter(|h| s.git_ok(&["merge-base", "--is-ancestor", h, "HEAD"]))
+        "HEAD".into()
     };
+    let hash = super::task_report::first_hash(&get(&e, "note")).filter(|h| {
+        s.git_ok(&["merge-base", "--is-ancestor", h, &on])
+            || s.git_ok(&["merge-base", "--is-ancestor", h, "HEAD"])
+    });
     let Some(hash) = hash else {
         let _ = writeln!(io.err, "dep-owed: {id} has no committed work");
         return Ok(3);

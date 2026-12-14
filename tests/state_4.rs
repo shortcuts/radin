@@ -511,22 +511,17 @@ fn review_findings_validates_every_line_before_journaling_then_rolls_up() {
 }
 
 #[test]
-fn gate_filed_appends_pending_entries_once_per_session_step_add_any_time_and_gate_fix_stores_short_hashes(
-) {
+fn gate_filed_appends_pending_entries_every_round_and_gate_fix_stores_short_hashes() {
     let w = W::new();
     w.steps_init("t-one\t1\t\tpending\n");
     w.bl(&["add", "fix", "t two"], "body\n");
     assert_eq!(w.state(&["gate-filed", "t-two"]).code, 0);
     assert!(w.read(".radin/state/BACKLOG_STEPS.json").ends_with("{\"id\":\"t-two\",\"order\":2,\"status\":\"pending\",\"reason\":\"\",\"depends_on\":[],\"attempts\":0,\"debugged\":0,\"note\":\"\"}\n"));
-    assert_eq!(
-        w.state(&["gate-filed", "t-two"]).err,
-        "radin-state: the gate's review round is already used\n"
-    );
     w.bl(&["add", "fix", "t three"], "body\n");
     assert_eq!(
-        w.state(&["step-add", "t-three"]).code,
+        w.state(&["gate-filed", "t-three"]).code,
         0,
-        "a used review round blocks no step-add"
+        "a red main files fixes every gate round"
     );
     assert!(w.read(".radin/state/BACKLOG_STEPS.json").ends_with("{\"id\":\"t-three\",\"order\":3,\"status\":\"pending\",\"reason\":\"\",\"depends_on\":[],\"attempts\":0,\"debugged\":0,\"note\":\"\"}\n"));
     assert_eq!(

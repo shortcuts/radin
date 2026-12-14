@@ -123,7 +123,7 @@ impl E {
                 ("state", "lane-gate") => (
                     0,
                     format!(
-                        "main\tabc123def456\t/root\t0123456789ab\nprevious\tlint red\nprevious\ttests red\n{}",
+                        "main\tabc123def456\t/root\t0123456789ab\nfrom\tfedcba987654\nprevious\tlint red\nprevious\ttests red\n{}",
                         if a[4] == "eb" { "risk\thigh\n" } else { "" }
                     ),
                     String::new(),
@@ -368,11 +368,11 @@ fn prompt_sync_renders_the_lane_and_base() {
     fs::write(e.ns.join("state/lane-fixture"), "ea.2\n").unwrap();
     let text = e.prompt_of(&e.go(&["sync", "t-one"]));
     assert!(text.contains("lane ea.2"), "{text}");
-    assert!(text.contains("merge of radin/ea into"), "{text}");
+    assert!(text.contains("merge of main into"), "{text}");
 }
 
 #[test]
-fn prompt_sync_lane_renders_the_epic_dir_and_answer() {
+fn prompt_sync_lane_renders_the_epic_dir() {
     let e = env(Host::Claude);
     let out = e.go(&["sync", "--lane", "ea", "/tmp/x"]);
     assert_eq!(out.0, 0, "{}", out.2);
@@ -382,16 +382,9 @@ fn prompt_sync_lane_renders_the_epic_dir_and_answer() {
         "{text}"
     );
     assert!(text.contains("completed-show"), "{text}");
-    assert!(!text.contains("The user settled"), "{text}");
     let text = e.prompt_of(&e.go(&["sync", "--lane", "ea.1", "/tmp/x"]));
-    assert!(text.contains("merge of radin/ea into"), "{text}");
-    let out = e.go(&["sync", "--lane", "ea", "/tmp/x", "keep the lane"]);
-    let text = e.prompt_of(&out);
-    assert!(
-        text.contains("The user settled this conflict: keep the lane"),
-        "{text}"
-    );
-    for token in ["ANSWER", "SYNC_ANSWER", "SYNC_DIR", "SYNC_LANE"] {
+    assert!(text.contains("merge of main into"), "{text}");
+    for token in ["SYNC_DIR", "SYNC_LANE"] {
         assert!(!text.contains(token), "{token} left in {text}");
     }
     assert_eq!(e.go(&["sync", "--lane", "ea"]).0, 1);
@@ -412,10 +405,23 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
         "{text}"
     );
     assert!(!text.contains("Review: once"), "{text}");
-    for token in ["GATE_MAP", "GATE_PREVIOUS", "GATE_REVIEW"] {
+    assert!(text.contains("also fails at fedcba987654"), "{text}");
+    for token in ["GATE_MAP", "GATE_PREVIOUS", "GATE_REVIEW", "GATE_FROM"] {
         assert!(!text.contains(token), "{token} left in {text}");
     }
-    assert!(!e.prompt_of(&e.go(&["gate"])).contains("An earlier run"));
+    assert!(
+        !text.contains("File each red check you could not fix"),
+        "{text}"
+    );
+    fs::write(e.ns.join("state/gate-reviewed"), "").unwrap();
+    let session = e.prompt_of(&e.go(&["gate"]));
+    assert!(!session.contains("An earlier run"));
+    assert!(!session.contains("also fails at"), "{session}");
+    assert!(!session.contains("Review: once"), "{session}");
+    assert!(
+        session.contains("File each red check you could not fix"),
+        "{session}"
+    );
     assert_eq!(e.go(&["gate", "--lane"]).0, 1);
 }
 

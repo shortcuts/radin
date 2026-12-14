@@ -313,13 +313,14 @@ A task report is not a stopping point: carry on to the next step in the same
 turn. The loop stops only at an irreversible-work question to the user, Phase 4.5, or
 Phase 5.
 
-**Merge.** A lane whose `task-next --lane` exited 1 goes through the Merge
-queue and Gate of `RADIN_LIB/radin-batch-lanes.md`, one lane at a time. A
-`lane-queue` that exits 1 prints its stderr and the loop moves on.
+**Merge.** After each lane task's report, and for a lane whose `task-next --lane`
+exited 1, run the Merge queue and Gate of `RADIN_LIB/radin-batch-lanes.md`, one
+lane at a time. A `lane-queue` that exits 1 prints its stderr and the loop moves on.
 
 The loop ends when a round picked no task, no lane went through Merge and
-`lane-next` started nothing. Run `RADIN_CLI state lanes-show` and print it. A lane
-still `running` stays on its branch, and the next Phase 0 `lanes-recover` takes it.
+`lane-next` started nothing. Then land everything: run `RADIN_CLI state teardown`,
+run the Merge queue for each lane `RADIN_CLI state lanes-show` still prints
+`running`, then run `RADIN_CLI state reconcile` and print its output.
 
 Never verify a `SUCCESS` yourself: no per-task verification sub-agent, and no
 re-reading the diff. That read is the cost the leaf's own verify loop and
@@ -363,9 +364,8 @@ per "Settling At Batch End" in `RADIN_LIB/radin-batch-clarify.md`, then tell the
 user the answered entries are `pending` and the blocked ones wait for an answer.
 
 **Ask what remains.** Each item of the summary that needs the user's choice
-becomes a question per `RADIN_LIB/radin-ask-rule.md`, never a bullet. One question per
-`Failed` entry: `Retry now` (run `RADIN_CLI state retry "<task id>"`, then go back to
-Phase 4) or `Leave it on the backlog`. One question for a gate result
+becomes a question per `RADIN_LIB/radin-ask-rule.md`, never a bullet. A `Failed`
+entry stays on the backlog for the next batch, unasked. One question for a gate result
 `RADIN_LIB/radin-batch-gate.md` hands to the user: `Triage it now with /radin-review`
 or `Leave it`. **The test:** would the user otherwise have to ask for this as a
 question? If yes, ask it.

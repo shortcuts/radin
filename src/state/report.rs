@@ -91,24 +91,22 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
         .iter()
         .map(|(_, d)| format!("- {d}"))
         .collect();
-    let parked_block: Vec<String> = s
-        .wip_branches()
+    let parked_block: Vec<String> = pick("park", true)
         .iter()
-        .map(|b| {
-            let id = b.trim_start_matches("radin/wip/");
-            let reason = journal
-                .iter()
-                .rev()
-                .filter_map(|l| event(l, "park", true))
-                .find(|(i, _)| i == id)
-                .and_then(|(_, d)| d.split_once(" reason=").map(|x| unescape(x.1)))
-                .unwrap_or_else(|| "no reason recorded".into());
+        .map(|(id, d)| {
+            let (head, reason) = d.split_once(" reason=").unwrap_or((d, ""));
+            let field = |k: &str| {
+                head.split(' ')
+                    .find_map(|f| f.strip_prefix(k))
+                    .unwrap_or("")
+                    .to_string()
+            };
             let title = match s.task_title(id) {
-                t if t.is_empty() => id.to_string(),
+                t if t.is_empty() => id.clone(),
                 t => t,
             };
-            let tip = s.gt(&["rev-parse", "--short=12", b]);
-            format!("- {title} — {b} at {tip}: {reason}")
+            let (b, tip) = (field("branch="), field("tip="));
+            format!("- {title} — {b} at {tip}: {}", unescape(reason))
         })
         .collect();
     let kept_block: Vec<String> = s
@@ -298,7 +296,7 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
             &blocked,
         ),
         (
-            "Kept on a wip branch (resumes on the next batch):",
+            "Unfinished, landed with its lane:",
             &parked_block,
         ),
         (

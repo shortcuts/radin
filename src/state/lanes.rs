@@ -29,14 +29,6 @@ pub fn lane_epic(lane: &str) -> &str {
     lane.split('.').next().unwrap_or(lane)
 }
 
-/// The branch a lane syncs from and merges into: a track's epic branch, else `base`.
-pub fn lane_base(lane: &str, base: &str) -> String {
-    match lane_epic(lane) {
-        e if e == lane => base.to_string(),
-        e => format!("radin/{e}"),
-    }
-}
-
 /// `(id, lane)` for every open task of an epic that splits into tracks. A track is one group of open
 /// tasks linked by dependencies inside the epic; the epic's own name is left to its integration branch.
 fn tracks(tasks: &[Task], done: &dyn Fn(&str) -> bool) -> Vec<(String, String)> {
@@ -298,13 +290,7 @@ fn candidates(
     ordered(tasks, done)
         .into_iter()
         .filter(|e| state(e) == "waiting")
-        // A track's work reaches the base only with its epic, so another epic waits for that epic.
-        .filter(|e| {
-            d[e].iter().all(|a| {
-                let ea = lane_epic(a);
-                state(a) == "done" && (ea == a || ea == lane_epic(e) || state(ea) == "done")
-            })
-        })
+        .filter(|e| d[e].iter().all(|a| state(a) == "done"))
         .filter(|e| first_ready(e, tasks, done).is_some())
         .collect()
 }
@@ -425,16 +411,6 @@ impl<'a, 'b> Run<'a, 'b> {
             .iter()
             .filter(|t| t.epic == epic || lane_epic(&t.epic) == epic)
             .count()
-    }
-
-    /// Lanes with a marker but no task of their own: an epic branch merging its tracks.
-    fn merging(&self) -> Vec<String> {
-        self.s
-            .files_in("lanes")
-            .into_iter()
-            .map(|(l, _)| l)
-            .filter(|l| !self.deps.contains_key(l))
-            .collect()
     }
 }
 
@@ -672,9 +648,7 @@ pub(super) fn queue_blocker(s: &S, epic: &str) -> Result<Option<String>, Fail> {
     {
         return Ok(Some(format!("lane {epic} has a task in progress")));
     }
-    // Teardown starts no task, so a ready one must not keep finished work off the base.
-    let ready = !s.exists("teardown") && first_ready(epic, &r.tasks, &r.done()).is_some();
-    Ok(ready.then(|| format!("lane {epic} has a ready task")))
+    Ok(None)
 }
 
 pub fn lane_done(s: &S, a: &[String], io: &mut Io) -> R {
@@ -697,6 +671,12 @@ pub fn lane_done(s: &S, a: &[String], io: &mut Io) -> R {
             super::gate::close_hotfix(s, id);
         }
         super::mergeq::remove(s, e);
+        // A lane merges after each task, so one with a ready task keeps its worktree and runs on.
+        let r = Run::load(s)?;
+        if !s.exists("teardown") && first_ready(e, &r.tasks, &r.done()).is_some() {
+            s.journal("lane-merged", "", e);
+            return Ok(0);
+        }
         let (branch, wt) = (format!("radin/{e}"), s.lane_dir_path(e));
         if wt.is_dir() || s.branch_exists(&branch) {
             drop_branch(s, "", &branch, &wt.to_string_lossy(), io);
@@ -704,30 +684,6 @@ pub fn lane_done(s: &S, a: &[String], io: &mut Io) -> R {
     }
     write(s, &format!("lanes/{e}"), "done\n");
     s.journal("lane-done", "", e);
-    if lane_epic(e) != e && s.lane_mode() == "lanes" {
-        return queue_epic(s, lane_epic(e), io);
-    }
-    Ok(0)
-}
-
-/// After its last track, the epic branch takes the base merge queue like any lane.
-fn queue_epic(s: &S, epic: &str, io: &mut Io) -> R {
-    let r = Run::load(s)?;
-    let open = |l: &str| lane_epic(l) == epic && l != epic && r.lane_state(l) != "done";
-    let marked = s.files_in("lanes").into_iter().map(|(l, _)| l);
-    if r.deps.keys().cloned().chain(marked).any(|l| open(&l)) {
-        return Ok(0);
-    }
-    write(s, &format!("lanes/{epic}"), "running\n");
-    s.journal("lane-start", "", epic);
-    let mut q = Io::default();
-    super::mergeq::lane_queue(s, &[epic.to_string()], &mut q)?;
-    io.err.push_str(&q.err);
-    // Only `queued` reaches the router, so an `empty` line cannot route to a second lane-done.
-    if q.out.starts_with("empty\t") {
-        return lane_done(s, &[epic.to_string()], &mut Io::default());
-    }
-    io.out.push_str(&q.out);
     Ok(0)
 }
 
@@ -740,7 +696,6 @@ pub fn lanes_show(s: &S, io: &mut Io) -> R {
     let r = Run::load(s)?;
     let _ = writeln!(io.out, "mode\t{m}\ncap\t{}", r.limit(&m)?);
     let mut order = ordered(&r.tasks, &r.done());
-    order.extend(r.merging());
     order.sort_by_key(|e| r.lane_state(e) == "waiting");
     let mut started: Vec<String> = order
         .iter()
@@ -784,11 +739,7 @@ pub fn lanes_view(s: &S, io: &mut Io) -> R {
     }
     let r = Run::load(s)?;
     let queue = super::mergeq::read(s);
-    let merging = r
-        .merging()
-        .into_iter()
-        .filter(|e| r.lane_state(e) == "running");
-    for e in r.running().into_iter().chain(merging) {
+    for e in r.running() {
         let task = r
             .tasks
             .iter()
@@ -950,15 +901,8 @@ mod tests {
             t("b1", "b", 1, &["a1"]),
         ];
         let d = epic_deps(&tracked, &[]);
+        // A track merges into the base itself, so its dependents need only the track done.
         let st = |e: &str| if e == "a.1" { "done" } else { "waiting" };
-        assert_eq!(candidates(&tracked, &d, &st, &none), ["a.2"]);
-        let st = |e: &str| {
-            if e == "a.1" || e == "a" {
-                "done"
-            } else {
-                "waiting"
-            }
-        };
         assert_eq!(candidates(&tracked, &d, &st, &none), ["b", "a.2"]);
     }
 

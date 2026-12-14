@@ -25,9 +25,29 @@ GATE_MAP
 <!-- if:GATE_PREVIOUS -->
 An earlier run on this tip failed: GATE_PREVIOUS. Fix forward from there.
 <!-- end -->
+<!-- if:GATE_FROM -->
+A check that also fails at GATE_FROM, the base before this merge, is an earlier
+red, not this merge's. Run each red check there in a scratch worktree
+(`git worktree add --detach <dir> GATE_FROM`), then remove that worktree. Fix
+only the reds this merge added. When only earlier reds remain, report
+`STATUS: SUCCESS — no new red; earlier red: <checks>`.
+<!-- end -->
 
 Red: fix forward on that branch through `@@skill:surgical-patch@@`, commit
 through `@@skill:caveman-commit@@`, and re-run the checks. Leave the tree clean.
+<!-- if:GATE_SESSION -->
+A red that needs a product choice: take the option closest to the backlog's
+intent and name it in `chose:`. File each red check you could not fix as one
+entry, or append to the open entry of the same check (`RADIN_CLI backlog show`
+lists them) with `RADIN_CLI backlog append`:
+
+RADIN_CLI backlog add fix "<check> red on <branch>" --complexity high <<'EOF'
+**Failure:** <the failing check and its shortest decisive output line>
+**Tried:** <what you changed and why it did not turn the check green>
+EOF
+
+Each entry you file is one id in the final line's `filed` list.
+<!-- end -->
 
 <!-- if:GATE_REVIEW -->
 Review: once the checks are green, read RADIN_LIB/radin-review-core.md and
@@ -61,16 +81,16 @@ pattern this repo has seen. On `2`, append one line
 `REVIEW.md` in the checkout of that branch line (create the file when absent)
 and commit it through `@@skill:caveman-commit@@`. Any other number adds no rule.
 
-File a failing check you could not fix the same way, as a `fix` entry. Each
-entry you file is one id in the final line's `filed` list.
 <!-- end -->
 
 Your final message is exactly one of these lines, and nothing else:
 `STATUS: SUCCESS — <"checks green at <hash>", or "fixed in <hash(es)>">`
 `STATUS: FAILED — <failing check>, <why no fix landed>`
 `STATUS: INCONCLUSIVE — <check that could not run, and why>`
-<!-- if:GATE_REVIEW -->
+<!-- if:GATE_SESSION -->
 When you filed entries, end a SUCCESS or FAILED line with `; filed <id>,<id>`.
+<!-- end -->
+<!-- if:GATE_REVIEW -->
 When you left a branch line unreviewed, end the line with `; unreviewed <branch>,<branch>`.
 <!-- end -->
 ```

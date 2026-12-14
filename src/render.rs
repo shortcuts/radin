@@ -475,8 +475,6 @@ mod tests {
     fn agents_render_of_each_ask_site_names_the_ask_rule_and_no_question_tool() {
         for f in [
             "lib/radin-run.md",
-            "lib/radin-batch-merge.md",
-            "lib/radin-batch-lanes.md",
             "skills/radin-review/SKILL.md",
             "skills/radin-record/SKILL.md",
             "skills/radin-do/SKILL.md",
@@ -485,8 +483,13 @@ mod tests {
             assert!(out.contains("radin-ask-rule.md"), "{f}");
             assert!(!out.contains("AskUserQuestion"), "{f}");
         }
-        let f = "lib/radin-batch-clarify.md";
-        assert!(!lib_render("agents", f).contains("AskUserQuestion"), "{f}");
+        for f in [
+            "lib/radin-batch-clarify.md",
+            "lib/radin-batch-merge.md",
+            "lib/radin-batch-lanes.md",
+        ] {
+            assert!(!lib_render("agents", f).contains("AskUserQuestion"), "{f}");
+        }
     }
 
     #[test]

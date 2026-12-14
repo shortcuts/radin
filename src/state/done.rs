@@ -33,6 +33,10 @@ pub fn task_next(s: &S, want: &str, lane: Option<&str>, io: &mut Io) -> R {
             if s.read(&format!("lanes/{e}")).trim() != "running" {
                 return Err(die(format!("lane {e} is not running")));
             }
+            // The next task waits until the lane's last one is on the base.
+            if super::mergeq::read(s).iter().any(|(q, _)| q == e) {
+                return Ok(1);
+            }
             super::lanes::resplit(s, e)?;
             Some(super::lanes::epic_map(s)?)
         }
@@ -399,7 +403,8 @@ pub fn recover(s: &S, a: &[String], io: &mut Io) -> R {
             io.out.push_str(&line);
             let _ = writeln!(
                 io.out,
-                "recovered\t{id}\tparked on radin/wip/{id}, back to pending"
+                "recovered\t{id}\tparked on radin/{}, back to pending",
+                s.task_lane(id)
             );
             return Ok(0);
         }
@@ -444,7 +449,7 @@ pub fn recover_reject(s: &S, a: &[String], io: &mut Io) -> R {
     let dir = s.task_dir(id);
     let parked = super::park::park(s, id, "rejected after a crash")?;
     let note = if parked.is_some() {
-        format!("a dead session left commits that do not satisfy the task; they sit on radin/wip/{id} -- inspect them before retrying")
+        format!("a dead session left commits that do not satisfy the task; they land with radin/{} -- build on them or fix them", s.task_lane(id))
     } else if dir == s.root {
         format!("a dead session left commits on radin/{id} that do not satisfy the task -- inspect them before retrying")
     } else {

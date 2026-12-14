@@ -17,14 +17,16 @@ flowchart TD
   fill -- exit 1 --> pick
   pick -. lanes mode: state lane-sync before each lane task .-> leafE
   pick -- lane has no task --> lq[state lane-queue, then lane-merge<br/>first queued lane, git merge, fast-forward after the sync]
+  report -- lane task reported --> lq
   lq -- conflict --> sync[radin-sync leaf merges the base into the lane]
   sync --> lq
   lq -- merged --> lg[state lane-gate<br/>full suite on main, two fix attempts]
-  lg -- green --> ld[state lane-done]
+  lg -- green: only reds older than the merge count --> ld[state lane-done<br/>a lane with a ready task runs on]
   lg -- red: fix entry at priority 21 --> ld
   ld -. hotfix lane takes the first slot and the queue head .-> fill
-  pick -- round claimed nothing, no lane moved, lane-next exit 1 --> p45[Phase 4.5<br/>session gate: tests, lint, format, review]
-  p45 -- findings filed, once --> fill
+  pick -- round claimed nothing, no lane moved, lane-next exit 1 --> land[teardown, merge every running lane,<br/>state reconcile]
+  land --> p45[Phase 4.5<br/>session gate on main: tests, lint, format, review]
+  p45 -- reds or findings filed, until a gate files none --> fill
   pick -- exit 0 --> leafE[[Execution leaf<br/>plans first when flagged]]
   leafE -- task-status saves the STATUS line --> report[task-report]
   leafE -. idle, no STATUS .-> nudge[claude: ListAgents, one nudge]

@@ -24,16 +24,15 @@ A clean squash: commit it with `git commit -m "<the branch tip's subject>"`
 
 A conflict: resolve it so both sides keep their intent, run the repo's checks
 the conflicting files reach, and commit with the branch tip's subject. When the
-two sides change the same behavior in ways that exclude each other, run `git
-reset --merge`, leave that branch as it is, and report it as a decision. You never
-pick between two product behaviors.
+two sides change the same behavior in ways that exclude each other, keep the
+newer side, the one closer to the backlog's current intent, and name it in
+`chose:`.
 
 After a branch merges, remove its worktree (`git worktree remove <path>`, path
 from `git worktree list`) and delete it with `git branch -D`, only once its squash
 commit exists. Leave an unmerged branch and its worktree in place. Leave the checkout on MERGE_BASE with a clean tree.
 
 Your final message is exactly one of these lines, and nothing else:
-`STATUS: SUCCESS — merged <branch list> into MERGE_BASE at <tip hash>`
-`STATUS: BLOCKED (DECISION) — <branch>: <the two behaviors in conflict>; merged <branch list, or "none">`
+`STATUS: SUCCESS — merged <branch list> into MERGE_BASE at <tip hash>[; chose: <the behavior kept> over <the one dropped>]`
 `STATUS: FAILED — <branch>, <why the merge or its checks failed>; merged <branch list, or "none">`
 ```

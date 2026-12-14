@@ -15,7 +15,7 @@ mod report;
 mod store;
 mod task_report;
 
-pub use lanes::{lane_base, lane_epic};
+pub use lanes::lane_epic;
 
 use crate::backlog::{Fail, Io, R};
 use crate::manifest::Manifest;

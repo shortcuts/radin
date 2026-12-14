@@ -101,9 +101,6 @@ pub fn gate_filed(s: &S, a: &[String]) -> R {
     if a.is_empty() {
         return Err(die("usage: gate-filed <id>..."));
     }
-    if s.steps.is_file() && s.exists("gate-reviewed") {
-        return Err(die("the gate's review round is already used"));
-    }
     append_steps(s, a)?;
     s.touch("gate-reviewed");
     s.journal("gate-filed", "", &a.join(" "));
@@ -207,6 +204,8 @@ pub fn gate_map(s: &S, io: &mut Io) -> R {
             .iter()
             .find(|(h, _)| h == chash)
             .map(|(_, b)| b.clone())
+            // A merged lane drops its branch, so its commit is found on the base.
+            .filter(|b| s.branch_exists(b))
             .unwrap_or_default();
         if branch.is_empty() {
             let contains = s.gt(&["branch", "--contains", chash, "--format=%(refname:short)"]);

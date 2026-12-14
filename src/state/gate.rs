@@ -12,7 +12,6 @@ enum Gate {
     Run(usize),
     Green,
     Red(String),
-    Ask,
 }
 
 fn derive(text: &str) -> Gate {
@@ -21,7 +20,6 @@ fn derive(text: &str) -> Gate {
         match l.split_once('\t').unwrap_or((l, "")) {
             ("green", _) => return Gate::Green,
             ("fix", id) => return Gate::Red(id.into()),
-            ("ask", _) => return Gate::Ask,
             ("failed", _) => failed += 1,
             _ => {}
         }
@@ -47,13 +45,12 @@ fn add(s: &S, epic: &str, record: &str) {
     store::append(&s.state.join(rel(epic)), &format!("{record}\n"));
 }
 
-/// `run`, `green`, `red` or `ask`: the router's view of a merged lane's gate.
+/// `run`, `green` or `red`: the router's view of a merged lane's gate.
 pub(super) fn state_of(s: &S, epic: &str) -> &'static str {
     match derive(&s.read(&rel(epic))) {
         Gate::Run(_) => "run",
         Gate::Green => "green",
         Gate::Red(_) => "red",
-        Gate::Ask => "ask",
     }
 }
 
@@ -124,6 +121,7 @@ fn file_fix(
     epic: &str,
     merge: &str,
     failed: &[String],
+    hot: bool,
 ) -> Result<String, crate::backlog::Fail> {
     let base = base_of(s)?;
     let ids = lane_tasks(s, epic, merge);
@@ -155,8 +153,11 @@ fn file_fix(
         &s.steps,
         &format!("{}\n", entry_json(&id, 0, "pending", "", &deps, 0, 0, "")),
     );
-    mkdir(s, "hotfix");
-    write(s, &format!("hotfix/{id}"), "open\n");
+    // A fix for a fix runs as a plain task, so it never pauses the queue twice.
+    if hot {
+        mkdir(s, "hotfix");
+        write(s, &format!("hotfix/{id}"), "open\n");
+    }
     add(s, epic, &format!("fix\t{id}"));
     s.journal("gate-red", "", &format!("{epic} {id}"));
     Ok(id)
@@ -167,13 +168,13 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
     let (flag, line) = (arg(a, 1), arg(a, 2));
     let shape = match flag {
         "" => a.len() == 1,
-        "--map" | "--reset" => a.len() == 2,
+        "--map" => a.len() == 2,
         "--report" => a.len() == 3,
         _ => false,
     };
     if epic.is_empty() || !shape {
         return Err(die(
-            "usage: lane-gate <epic> [--map|--report \"<STATUS line>\"|--reset]",
+            "usage: lane-gate <epic> [--map|--report \"<STATUS line>\"]",
         ));
     }
     if s.lane_mode() != "lanes" {
@@ -196,7 +197,6 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
             let _ = match &state {
                 Gate::Green => writeln!(io.out, "green\t{epic}"),
                 Gate::Red(id) => writeln!(io.out, "red\t{epic}\t{id}"),
-                Gate::Ask => writeln!(io.out, "ask\t{epic}"),
                 Gate::Run(n) => writeln!(io.out, "run\t{epic}\t{}", n + 1),
             };
             Ok(0)
@@ -205,25 +205,15 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
             let base = base_of(s)?;
             let tip = gt(&s.root, &["rev-parse", "--short=12", "HEAD"]);
             let _ = writeln!(io.out, "{base}\t{tip}\t{}\t{merge}", s.root.display());
+            if let Some(from) = records(s, epic, "from").pop() {
+                let _ = writeln!(io.out, "from\t{}", &from[..12.min(from.len())]);
+            }
             for f in records(s, epic, "failed") {
                 let _ = writeln!(io.out, "previous\t{f}");
             }
             if lane_high(s, epic, &merge) {
                 let _ = writeln!(io.out, "risk\thigh");
             }
-            Ok(0)
-        }
-        "--reset" => {
-            if state != Gate::Ask {
-                return Err(die(format!("lane {epic} gate is {}", state_of(s, epic))));
-            }
-            record_merge(
-                s,
-                epic,
-                &merge,
-                &records(s, epic, "from").pop().unwrap_or_default(),
-            );
-            let _ = writeln!(io.out, "run\t{epic}\t1");
             Ok(0)
         }
         _ => {
@@ -246,12 +236,13 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
             );
             if failures + 1 < ATTEMPTS {
                 let _ = writeln!(io.out, "retry\t{epic}\t{}", failures + 2);
-            } else if epic.starts_with("hotfix-") {
-                add(s, epic, "ask");
-                let _ = writeln!(io.out, "ask\t{epic}");
             } else {
                 let failed = records(s, epic, "failed");
-                let id = file_fix(s, epic, &merge, &failed)?;
+                let hotfix = epic.strip_prefix("hotfix-");
+                let id = file_fix(s, epic, &merge, &failed, hotfix.is_none())?;
+                if let Some(h) = hotfix {
+                    close_hotfix(s, h);
+                }
                 let _ = writeln!(io.out, "red\t{epic}\t{id}");
             }
             Ok(0)
@@ -272,7 +263,6 @@ mod tests {
             derive("merge\tabc\nfailed\ta\nfailed\tb\nfix\tid-1\n"),
             Gate::Red("id-1".into())
         );
-        assert_eq!(derive("merge\tabc\nfailed\ta\nfailed\tb\nask\n"), Gate::Ask);
         assert_eq!(flat("a\tb\nc"), "a b c");
     }
 }

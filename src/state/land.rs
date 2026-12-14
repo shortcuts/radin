@@ -91,14 +91,7 @@ pub(super) fn ensure_lane_tree(s: &S, lane: &str, io: &mut Io) -> Result<std::pa
     } else if s.branch_exists(&branch) {
         must(gx(&s.root, &["worktree", "add", &wts, &branch], io))?;
     } else {
-        let epic = super::lanes::lane_epic(lane);
-        let mut add = vec!["worktree", "add", &wts, "-b", &branch];
-        let from = format!("radin/{epic}");
-        if epic != lane {
-            ensure_lane_tree(s, epic, io)?;
-            add.push(&from);
-        }
-        must(gx(&s.root, &add, io))?;
+        must(gx(&s.root, &["worktree", "add", &wts, "-b", &branch], io))?;
     }
     Ok(wt)
 }
@@ -365,6 +358,30 @@ pub(super) fn settle_checkout(s: &S, base: &str, io: &mut Io) -> Result<(), Fail
     Ok(())
 }
 
+/// Lands each unfinished task's `radin/wip/<id>` on the base, so the next task starts from it; a conflict keeps the branch for `prepare`.
+fn land_wips(s: &S, base: &str, io: &mut Io) {
+    for wb in s.wip_branches() {
+        let id = wb.trim_start_matches("radin/wip/").to_string();
+        if !s.landed(&s.gt(&["rev-parse", &wb]), base) {
+            let msg = format!("wip({id}): unfinished work landed by reconcile");
+            if !(gx(&s.root, &["merge", "--squash", &wb], io)
+                && gx(&s.root, &["commit", "-q", "--no-verify", "-m", &msg], io))
+            {
+                gx(&s.root, &["reset", "--merge"], io);
+                let _ = writeln!(io.out, "kept\t{wb}\tconflicts with {base}");
+                continue;
+            }
+            let h = s.gt(&["rev-parse", "--short=12", "HEAD"]);
+            if !s.task_title(&id).is_empty() {
+                s.entry_note(&id, &format!("{h} landed its unfinished work on {base}"));
+            }
+            s.journal("wip-landed", &id, &format!("{wb} at {h}"));
+            let _ = writeln!(io.out, "merged\t{wb}\t{h}");
+        }
+        s.git_ok(&["branch", "-D", &wb]);
+    }
+}
+
 pub fn reconcile(s: &S, io: &mut Io) -> R {
     let base = s.resolve_base();
     if base.is_empty() {
@@ -406,10 +423,11 @@ pub fn reconcile(s: &S, io: &mut Io) -> R {
             }
         }
     }
-    if s.radin_branches().is_empty() {
+    if s.radin_branches().is_empty() && s.wip_branches().is_empty() {
         return Ok(0);
     }
     settle_checkout(s, &base, io)?;
+    land_wips(s, &base, io);
     let worktrees = s.gt(&["worktree", "list", "--porcelain"]);
     let lanes = super::lanes::lane_names(s)?;
     let (mut merged, mut conflicts): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());

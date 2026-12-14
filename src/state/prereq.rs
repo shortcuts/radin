@@ -114,10 +114,11 @@ pub fn file(
     if !decision.is_empty() {
         body.push_str(&format!("\n**Open decision:** {decision}\n"));
     }
-    let epic = super::lanes::task_epic(s, dependent)?;
+    let lane = super::lanes::task_epic(s, dependent)?;
+    let epic = super::lanes::lane_epic(&lane);
     let mut args = vec!["add", category, title, "--origin", dependent];
     if !epic.starts_with("hotfix-") {
-        args.extend(["--epic", &epic]);
+        args.extend(["--epic", epic]);
     }
     let id = s.bl_must(&args, &body)?.trim().to_string();
     if let Err(e) = wait_on(

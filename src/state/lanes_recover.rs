@@ -1,4 +1,4 @@
-use super::git::{branch_worktree, dirty_files, g, gt};
+use super::git::{branch_worktree, dirty_files, g, gt, wip_commit};
 use super::land::drop_branch;
 use super::lanes::{is_lane, lane_names};
 use super::mergeq::{base_of, enqueue, read, save, set};
@@ -17,7 +17,7 @@ fn keep(s: &S, io: &mut Io, kept: &mut Vec<String>, epic: &str, why: &str) {
     let _ = writeln!(io.out, "kept\tradin/{epic}\t{why}");
 }
 
-/// Rebuilds the merge queue after a dead session: parks unverified lane work, queues each lane branch, lists the wip tasks that resume.
+/// Rebuilds the merge queue after a dead session: commits unverified lane work on its lane and queues each lane branch.
 pub fn lanes_recover(s: &S, io: &mut Io) -> R {
     let base = base_of(s)?;
     let names = lane_names(s)?;
@@ -27,14 +27,11 @@ pub fn lanes_recover(s: &S, io: &mut Io) -> R {
         .filter(|b| is_lane(s, &names, b.trim_start_matches("radin/")))
         .collect();
     let markers = s.files_in("lane-base");
-    let wips = s.wip_branches();
     let rows = read(s);
-    if branches.is_empty() && markers.is_empty() && wips.is_empty() && rows.is_empty() {
+    if branches.is_empty() && markers.is_empty() && rows.is_empty() {
         return Ok(1);
     }
-    if !(branches.is_empty() && markers.is_empty() && rows.is_empty()) {
-        write(s, "lane-mode", "lanes\n");
-    }
+    write(s, "lane-mode", "lanes\n");
     let porcelain = s.gt(&["worktree", "list", "--porcelain"]);
     let tree = |b: &str| {
         let w = branch_worktree(&porcelain, b);
@@ -70,13 +67,13 @@ pub fn lanes_recover(s: &S, io: &mut Io) -> R {
     for b in &branches {
         let epic = b.trim_start_matches("radin/");
         if let Some(d) = tree(b).filter(|d| !dirty_files(d).is_empty()) {
-            keep(
-                s,
-                io,
-                &mut kept,
+            let hash = wip_commit(
+                &d,
                 epic,
-                &format!("uncommitted changes in {}", d.display()),
+                "Left uncommitted in a lane; lanes-recover landed it.",
             );
+            s.journal("wip-commit", epic, &format!("{hash} in {}", d.display()));
+            let _ = writeln!(io.out, "committed\t{b}\t{hash}");
         }
     }
     let mut q: Vec<(String, String)> = rows
@@ -165,18 +162,10 @@ pub fn lanes_recover(s: &S, io: &mut Io) -> R {
             }
         }
     }
-    for w in &wips {
-        let id = w.trim_start_matches("radin/wip/");
-        if s.task_title(id).is_empty() {
-            let _ = writeln!(io.out, "kept\t{w}\ttask is not on the backlog");
-        } else {
-            let _ = writeln!(io.out, "resume\t{id}\t{w}");
-        }
-    }
     s.journal(
         "lanes-recover",
         "",
-        &format!("queued={} kept={} wip={}", q.len(), kept.len(), wips.len()),
+        &format!("queued={} kept={}", q.len(), kept.len()),
     );
     Ok(0)
 }

@@ -475,17 +475,22 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
         return Ok(0);
     }
     if word == "INCONCLUSIVE" {
+        let parked = super::park::park(s, id, &format!("inconclusive: {detail}"))?;
+        // `dep-owed` reads the work's hash from this note.
+        let at = parked
+            .as_deref()
+            .and_then(|l| l.trim_end().rsplit('\t').next())
+            .map_or(String::new(), |tip| format!(" (work at {tip})"));
         s.write_entry_as(
             id,
             "blocked",
             "inconclusive",
             attempts,
-            &format!("inconclusive: {detail}"),
+            &format!("inconclusive{at}: {detail}"),
             None,
         )?;
         let (order, title) = order_title(s, id);
         s.entry_note(id, &format!("inconclusive: {detail}"));
-        let parked = super::park::park(s, id, &format!("inconclusive: {detail}"))?;
         let _ = writeln!(io.out, "⚠️ Task {order} '{title}' inconclusive: {detail}. Not counted as a pass. Kept on the backlog with a note, moving on.");
         io.out.push_str(&parked.unwrap_or_default());
         return next_continue(io);

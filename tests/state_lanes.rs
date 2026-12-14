@@ -139,35 +139,13 @@ fn a_track_splits_into_new_tracks_once_its_shared_dependency_is_done() {
 }
 
 #[test]
-fn an_epic_with_no_track_commit_closes_inside_lane_done() {
-    let w = W::new();
-    tracked_epic(&w);
-    clean_root(&w);
-    w.state(&["lanes-init"]);
-    for lane in ["ea.1", "ea.2"] {
-        w.write(&format!(".radin/state/lanes/{lane}"), "running\n");
-        w.state(&["teardown"]);
-        assert_eq!(
-            w.state(&["lane-queue", lane]).out,
-            format!("empty\t{lane}\n")
-        );
-    }
-    assert_eq!(w.state(&["lane-done", "ea.2"]).out, "");
-    let r = w.state(&["lane-done", "ea.1"]);
-    assert_eq!((r.code, r.out.as_str()), (0, ""), "{}", r.all());
-    assert!(w.state(&["lanes-show"]).out.contains("lane\tea\tdone\t3\n"));
-    assert_eq!(w.state(&["lane-merge"]).code, 1);
-}
-
-#[test]
-fn tracks_merge_into_their_epic_branch_and_the_epic_merges_into_main_once() {
+fn tracks_merge_into_main_and_each_passes_its_own_gate() {
     let w = W::new();
     tracked_epic(&w);
     clean_root(&w);
     w.state(&["lanes-init"]);
     w.state(&["lane-next"]);
     w.state(&["lane-next"]);
-    let main = w.git(&["rev-parse", "HEAD"]);
     let t1 = lane_tree(&w, "a-one");
     let a3 = w.git_at(
         &finish_lane_task(&w, "a-three", "a3.txt"),
@@ -176,12 +154,11 @@ fn tracks_merge_into_their_epic_branch_and_the_epic_merges_into_main_once() {
     assert_eq!(w.state(&["lane-queue", "ea.2"]).out, "queued\tea.2\t1\n");
     let r = w.state(&["lane-merge"]);
     assert!(r.out.starts_with("merged\tea.2\t"), "{}", r.all());
-    assert_eq!(w.git(&["rev-parse", "HEAD"]), main);
-    assert!(w.git_ok(&["merge-base", "--is-ancestor", &a3, "radin/ea"]));
-    assert_eq!(w.state(&["lane-gate", "ea.2"]).out, "green\tea.2\n");
+    assert!(w.git_ok(&["merge-base", "--is-ancestor", &a3, "HEAD"]));
+    assert_eq!(w.state(&["lane-gate", "ea.2"]).out, "run\tea.2\t1\n");
+    w.state(&["lane-gate", "ea.2", "--report", "STATUS: SUCCESS — ok"]);
     assert_eq!(w.state(&["lane-done", "ea.2"]).out, "");
     assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/ea.2"]));
-    assert!(!t1.join("a3.txt").exists());
     finish_lane_task(&w, "a-one", "a1.txt");
     let r = w.state(&["lane-sync", "a-two"]);
     assert!(r.out.starts_with("synced\tea.1\t"), "{}", r.all());
@@ -190,21 +167,31 @@ fn tracks_merge_into_their_epic_branch_and_the_epic_merges_into_main_once() {
     w.state(&["lane-queue", "ea.1"]);
     let r = w.state(&["lane-merge"]);
     assert!(r.out.starts_with("merged\tea.1\t"), "{}", r.all());
-    assert_eq!(w.git(&["rev-parse", "HEAD"]), main);
-    w.state(&["lane-gate", "ea.1"]);
-    assert_eq!(w.state(&["lane-done", "ea.1"]).out, "queued\tea\t1\n");
-    let shown = w.state(&["lanes-show"]).out;
-    assert!(shown.contains("lane\tea\trunning\t0\n"), "{shown}");
-    assert!(w.state(&["lanes-view"]).out.starts_with("lane\tea\t-\t"));
-    let r = w.state(&["lane-merge"]);
-    assert!(r.out.starts_with("merged\tea\t"), "{}", r.all());
-    assert!(w.git_ok(&["merge-base", "--is-ancestor", &a3, "HEAD"]));
-    assert!(w.git_ok(&["merge-base", "--is-ancestor", &main, "HEAD"]));
-    assert_eq!(w.state(&["lane-gate", "ea"]).out, "run\tea\t1\n");
-    w.state(&["lane-gate", "ea", "--report", "STATUS: SUCCESS — ok"]);
-    assert_eq!(w.state(&["lane-done", "ea"]).code, 0);
+    w.state(&["lane-gate", "ea.1", "--report", "STATUS: SUCCESS — ok"]);
+    assert_eq!(w.state(&["lane-done", "ea.1"]).out, "");
     assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/ea"]));
+    assert!(!w.state(&["lanes-show"]).out.contains("lane\tea\t"));
     assert_eq!(w.state(&["lane-merge"]).code, 1);
+}
+
+#[test]
+fn a_track_task_files_its_prerequisite_in_the_epic() {
+    let w = W::new();
+    tracked_epic(&w);
+    clean_root(&w);
+    w.state(&["lanes-init"]);
+    assert_eq!(w.state(&["task-lane", "a-three"]).out, "ea.2\n");
+    let r = w.state(&[
+        "task-report",
+        "a-three",
+        "STATUS: BLOCKED (PREREQUISITE) — fix: add seed; needs: Seed in src/seed.rs",
+    ]);
+    assert!(
+        r.out.contains("waits on prerequisite add-seed"),
+        "{}",
+        w.state(&["steps-list"]).out
+    );
+    assert!(w.state(&["task-lane", "add-seed"]).out.starts_with("ea."));
 }
 
 #[test]
@@ -320,6 +307,7 @@ fn lane_done_needs_a_running_lane_and_lanes_show_lists_states() {
         (1, "radin-state: lane ea has not merged\n")
     );
     merged(&w, "ea");
+    w.state(&["set-status", "a-one", "failed", "boom"]);
     w.state(&["lane-done", "ea"]);
     assert_eq!(
         w.state(&["lanes-show"]).out.lines().nth(2),
@@ -454,7 +442,7 @@ fn lane_sync_hands_a_conflict_to_the_merge_agent_and_finishes_or_aborts() {
 }
 
 #[test]
-fn an_unrecovered_lane_task_is_parked_and_the_lane_resets() {
+fn an_unrecovered_lane_task_keeps_its_work_on_the_lane() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
@@ -469,24 +457,15 @@ fn an_unrecovered_lane_task_is_parked_and_the_lane_resets() {
     assert_eq!(w.state(&["task-report", "a-one", line]).code, 0);
     let r = w.state(&["task-report", "a-one", line]);
     assert_eq!(r.code, 0, "{}", r.all());
-    assert!(
-        r.out.contains("parked\ta-one\tradin/wip/a-one\t"),
-        "{}",
-        r.out
-    );
-    assert_eq!(w.git(&["rev-parse", "radin/wip/a-one~1"]), work);
-    assert_eq!(
-        w.git(&["log", "-1", "--format=%s", "radin/wip/a-one"]),
-        "wip(a-one): parked, boom"
-    );
-    assert_eq!(w.git_at(&wt, &["rev-parse", "HEAD"]), before);
-    assert_eq!(w.git_at(&wt, &["status", "--porcelain"]), "");
+    assert!(r.out.contains("parked\ta-one\tradin/ea\t"), "{}", r.out);
+    assert_eq!(w.git_at(&wt, &["rev-parse", "HEAD"]), work);
+    assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/wip/a-one"]));
     assert!(!w.exists(".radin/state/lane-base/a-one"));
     let rep = w.state(&["report"]);
     assert!(
-        rep.out.contains(
-            "Kept on a wip branch (resumes on the next batch):\n- a one — radin/wip/a-one at "
-        ) && rep.out.contains(": boom"),
+        rep.out
+            .contains("Unfinished, landed with its lane:\n- a one — radin/ea at ")
+            && rep.out.contains(": boom"),
         "{}",
         rep.all()
     );
@@ -502,17 +481,13 @@ fn park_fires_on_inconclusive_and_set_status_but_not_on_blocked_clarify() {
     commit_in(&w, &wt, "one.txt", "1\n");
     let r = w.state(&["set-status", "a-one", "blocked", "need a human"]);
     assert_eq!(r.code, 0, "{}", r.all());
-    assert!(w.git_ok(&["rev-parse", "--verify", "-q", "radin/wip/a-one"]));
-    assert!(!wt.join("one.txt").exists());
+    assert!(wt.join("one.txt").exists());
+    assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/wip/a-one"]));
     lane_tree(&w, "a-two");
-    commit_in(&w, &wt, "two.txt", "2\n");
+    let two = commit_in(&w, &wt, "two.txt", "2\n");
     let r = w.state(&["task-report", "a-two", "STATUS: INCONCLUSIVE — no device"]);
-    assert!(
-        r.out.contains("parked\ta-two\tradin/wip/a-two\t"),
-        "{}",
-        r.all()
-    );
-    assert!(!wt.join("two.txt").exists());
+    assert!(r.out.contains("parked\ta-two\tradin/ea\t"), "{}", r.all());
+    assert_eq!(w.git_at(&wt, &["rev-parse", "HEAD"]), two);
     lane_tree(&w, "b-one");
     let eb = std::path::PathBuf::from(format!("{}-eb", w.p.display()));
     commit_in(&w, &eb, "b.txt", "b\n");
@@ -522,7 +497,18 @@ fn park_fires_on_inconclusive_and_set_status_but_not_on_blocked_clarify() {
         "STATUS: BLOCKED (FACT) — which api?",
     ]);
     assert!(eb.join("b.txt").exists());
-    assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/wip/b-one"]));
+    assert!(!w
+        .state(&["journal-tail", "50"])
+        .out
+        .contains("\"id\":\"b-one\",\"detail\":\"branch="));
+}
+
+/// A `radin/wip/<id>` branch an older radin parked, with the lane reset under it.
+fn legacy_wip(w: &W, wt: &Path, id: &str) {
+    let before = w.git_at(wt, &["rev-parse", "HEAD"]);
+    commit_in(w, wt, "w.txt", "wip\n");
+    w.git_at(wt, &["branch", &format!("radin/wip/{id}")]);
+    w.git_at(wt, &["reset", "-q", "--hard", &before]);
 }
 
 #[test]
@@ -531,8 +517,7 @@ fn prepare_resumes_a_parked_task_from_its_wip_branch() {
     epics(&w);
     w.lane_mode("lanes");
     let wt = lane_tree(&w, "a-one");
-    commit_in(&w, &wt, "w.txt", "wip\n");
-    w.state(&["set-status", "a-one", "blocked", "q"]);
+    legacy_wip(&w, &wt, "a-one");
     let other = commit_in(&w, &wt, "w.txt", "other\n");
     let r = w.state(&["prepare", "a-one"]);
     assert_eq!(r.code, 1);
@@ -584,37 +569,42 @@ fn run_lane(w: &W, epic: &str) {
 }
 
 #[test]
-fn teardown_queues_a_lane_that_still_has_a_ready_task() {
+fn a_lane_merges_after_each_task_and_runs_on_while_it_has_a_ready_task() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
     clean_root(&w);
     run_lane(&w, "ea");
-    finish_lane_task(&w, "a-one", "a1.txt");
-    assert_eq!(w.state(&["lane-queue", "ea"]).code, 1);
-    w.state(&["teardown"]);
-    let r = w.state(&["lane-queue", "ea"]);
-    assert_eq!(
-        (r.code, r.out.as_str()),
-        (0, "queued\tea\t1\n"),
-        "{}",
-        r.all()
-    );
+    let wt = finish_lane_task(&w, "a-one", "a1.txt");
+    assert_eq!(w.state(&["lane-queue", "ea"]).out, "queued\tea\t1\n");
+    assert_eq!(w.state(&["task-next", "--lane", "ea"]).code, 1);
+    assert!(w.state(&["lane-merge"]).out.starts_with("merged\tea\t"));
+    assert!(w.p.join("a1.txt").exists());
+    w.state(&["lane-gate", "ea", "--report", "STATUS: SUCCESS — ok"]);
+    let r = w.state(&["lane-done", "ea"]);
+    assert_eq!((r.code, r.out.as_str()), (0, ""), "{}", r.all());
+    assert!(w.state(&["lanes-show"]).out.contains("lane\tea\trunning\t"));
+    assert!(wt.is_dir());
+    let r = w.state(&["task-next", "--lane", "ea"]);
+    assert!(r.out.starts_with("id\ta-two\n"), "{}", r.all());
+    finish_lane_task(&w, "a-two", "a2.txt");
+    queue_and_merge(&w, "ea");
+    w.state(&["lane-gate", "ea", "--report", "STATUS: SUCCESS — ok"]);
+    assert_eq!(w.state(&["lane-done", "ea"]).code, 0);
+    assert!(!w.state(&["lanes-show"]).out.contains("lane\tea\t"));
+    assert!(!wt.is_dir());
+    let map = w.state(&["gate-map"]).out;
+    assert!(map.starts_with(&format!("{}\t", w.base())), "{map}");
 }
 
 #[test]
-fn lane_queue_waits_for_the_last_task_then_queues_in_order() {
+fn lane_queue_queues_lanes_in_order() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
     clean_root(&w);
     run_lane(&w, "ea");
     run_lane(&w, "eb");
-    let r = w.state(&["lane-queue", "ea"]);
-    assert_eq!(
-        (r.code, r.err.as_str()),
-        (1, "radin-state: lane ea has a ready task\n")
-    );
     assert_eq!(w.state(&["lane-queue"]).code, 1);
     finish_lane_task(&w, "a-one", "a1.txt");
     finish_lane_task(&w, "a-two", "a2.txt");
@@ -810,6 +800,7 @@ fn lane_gate_runs_after_the_merge_and_a_green_report_frees_lane_done() {
         (r.code, r.err.as_str()),
         (1, "radin-state: lane ea has not merged\n")
     );
+    let from = w.git(&["rev-parse", "--short=12", "HEAD"]);
     let hash = queue_and_merge(&w, "ea");
     assert_eq!(w.state(&["lane-gate", "ea"]).out, "run\tea\t1\n");
     let r = w.state(&["lane-done", "ea"]);
@@ -820,7 +811,11 @@ fn lane_gate_runs_after_the_merge_and_a_green_report_frees_lane_done() {
     let map = w.state(&["lane-gate", "ea", "--map"]).out;
     assert_eq!(
         map,
-        format!("{}\t{hash}\t{}\t{hash}\n", w.base(), w.p.display())
+        format!(
+            "{}\t{hash}\t{}\t{hash}\nfrom\t{from}\n",
+            w.base(),
+            w.p.display()
+        )
     );
     let r = w.state(&[
         "lane-gate",
@@ -970,30 +965,35 @@ fn an_open_hotfix_pauses_the_queue_takes_a_slot_and_closes_on_green() {
 }
 
 #[test]
-fn a_hotfix_lane_that_fails_twice_asks_the_user_and_files_no_entry() {
+fn a_hotfix_lane_that_fails_twice_files_a_plain_fix_and_frees_the_queue() {
     let w = W::new();
     let id = red_ea(&w);
     w.state(&["lane-done", "ea"]);
     assert_eq!(w.state(&["lane-next"]).out, format!("start\thotfix-{id}\n"));
     hotfix_merged(&w, &id);
     let hot = format!("hotfix-{id}");
-    let before = w.bl(&["list", "--order", "created"], "").out;
     assert_eq!(
         w.state(&["lane-gate", &hot, "--report", FAIL]).out,
         format!("retry\t{hot}\t2\n")
     );
-    assert_eq!(
-        w.state(&["lane-gate", &hot, "--report", FAIL]).out,
-        format!("ask\t{hot}\n")
-    );
-    assert_eq!(w.bl(&["list", "--order", "created"], "").out, before);
-    let r = w.state(&["lane-done", &hot]);
-    assert_eq!(r.err, format!("radin-state: lane {hot} gate is ask\n"));
-    assert_eq!(
-        w.state(&["lane-gate", &hot, "--reset"]).out,
-        format!("run\t{hot}\t1\n")
-    );
-    assert_eq!(w.state(&["lane-gate", &hot, "--reset"]).code, 1);
+    let r = w.state(&["lane-gate", &hot, "--report", FAIL]);
+    let fix = r
+        .out
+        .strip_prefix(&format!("red\t{hot}\t"))
+        .unwrap_or_else(|| panic!("{}", r.all()))
+        .trim()
+        .to_string();
+    assert!(!w.exists(&format!(".radin/state/hotfix/{fix}")));
+    assert_eq!(w.read(&format!(".radin/state/hotfix/{id}")), "closed\n");
+    assert!(w
+        .state(&["steps-list"])
+        .out
+        .contains(&format!("{fix}\t0\tpending\t")));
+    assert_eq!(w.state(&["lane-done", &hot]).code, 0);
+    run_lane(&w, "eb");
+    finish_lane_task(&w, "b-one", "b1.txt");
+    w.state(&["lane-queue", "eb"]);
+    assert!(w.state(&["lane-merge"]).out.starts_with("merged\teb\t"));
 }
 
 #[test]
@@ -1027,7 +1027,7 @@ fn wait_a_second() {
 }
 
 #[test]
-fn lanes_recover_parks_unverified_work_and_queues_the_lane() {
+fn lanes_recover_lands_unverified_work_with_its_lane() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
@@ -1039,20 +1039,15 @@ fn lanes_recover_parks_unverified_work_and_queues_the_lane() {
     w.lane_mode("main");
     let r = w.state(&["lanes-recover"]);
     assert_eq!(r.code, 0, "{}", r.all());
-    assert!(
-        r.out.contains("parked\ta-two\tradin/wip/a-two\t"),
-        "{}",
-        r.out
-    );
+    assert!(r.out.contains("parked\ta-two\tradin/ea\t"), "{}", r.out);
     assert!(r.out.ends_with("queued\tea\t1\n"), "{}", r.out);
     assert_eq!(w.read(".radin/state/lane-mode"), "lanes\n");
-    assert_eq!(w.git_at(&wt, &["rev-parse", "HEAD"]), marker);
+    assert_eq!(w.git_at(&wt, &["rev-parse", "HEAD~1"]), marker);
     assert_eq!(w.git_at(&wt, &["status", "--porcelain"]), "");
-    assert_eq!(w.git(&["show", "radin/wip/a-two:w.txt"]), "partial");
     assert_eq!(w.read(".radin/state/lanes/ea"), "running\n");
     let r = w.state(&["lane-merge"]);
     assert!(r.out.starts_with("merged\tea\t"), "{}", r.all());
-    assert!(!w.p.join("w.txt").exists());
+    assert!(w.p.join("w.txt").exists());
     assert!(w.p.join("a1.txt").exists());
 }
 
@@ -1128,7 +1123,7 @@ fn lanes_recover_routes_a_merged_row_and_repairs_its_missing_merge_record() {
 }
 
 #[test]
-fn lanes_recover_keeps_a_dirty_lane_and_lists_wip_tasks_and_closes_an_orphan_hotfix() {
+fn lanes_recover_lands_a_dirty_lane_and_reconcile_lands_every_wip_branch() {
     let w = W::new();
     let r = w.state(&["lanes-recover"]);
     assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.all());
@@ -1138,39 +1133,34 @@ fn lanes_recover_keeps_a_dirty_lane_and_lists_wip_tasks_and_closes_an_orphan_hot
     let wt = lane_tree(&w, "a-one");
     std::fs::remove_file(w.p.join(".radin/state/lane-base/a-one")).unwrap();
     std::fs::write(wt.join("d.txt"), "dirty\n").unwrap();
-    w.git(&["branch", "radin/wip/b-one"]);
-    w.git(&["branch", "radin/wip/gone"]);
+    for (b, f) in [("radin/wip/b-one", "b.txt"), ("radin/wip/gone", "g.txt")] {
+        w.git(&["checkout", "-q", "-b", b]);
+        w.commit_files(&[f]);
+        w.git(&["checkout", "-q", "-"]);
+    }
     w.write(".radin/state/hotfix/xx", "open\n");
     let r = w.state(&["lanes-recover"]);
     assert_eq!(r.code, 0, "{}", r.all());
-    assert!(
-        r.out.contains(&format!(
-            "kept\tradin/ea\tuncommitted changes in {}\n",
-            wt.display()
-        )),
-        "{}",
-        r.out
-    );
-    assert!(
-        r.out.contains("resume\tb-one\tradin/wip/b-one\n"),
-        "{}",
-        r.out
-    );
-    assert!(
-        r.out
-            .contains("kept\tradin/wip/gone\ttask is not on the backlog\n"),
-        "{}",
-        r.out
-    );
-    assert!(!r.out.contains("queued"), "{}", r.out);
+    assert!(r.out.contains("committed\tradin/ea\t"), "{}", r.out);
+    assert!(r.out.ends_with("queued\tea\t1\n"), "{}", r.out);
+    assert!(!r.out.contains("wip"), "{}", r.out);
     assert_eq!(w.read(".radin/state/hotfix/xx"), "closed\n");
-    assert!(wt.join("d.txt").exists());
-    let rep = w.state(&["report"]);
-    assert!(
-        rep.out
-            .contains("Lane branches kept (not merged, retried next batch):\n- ea — radin/ea at "),
-        "{}",
-        rep.all()
+    assert_eq!(w.git_at(&wt, &["status", "--porcelain"]), "");
+    let r = w.state(&["reconcile"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert!(w.p.join("b.txt").exists() && w.p.join("g.txt").exists());
+    assert!(w
+        .state(&["leftovers"])
+        .out
+        .lines()
+        .all(|l| !l.contains("wip")));
+    assert!(!w.git_ok(&["rev-parse", "--verify", "-q", "radin/wip/b-one"]));
+    assert_eq!(
+        w.state(&["steps-list"])
+            .out
+            .matches("b-one\t3\tpending")
+            .count(),
+        1
     );
 }
 
@@ -1196,7 +1186,7 @@ fn lanes_recover_aborts_a_merge_left_in_a_lane_tree() {
 }
 
 #[test]
-fn recover_parks_a_lane_task_and_lists_only_its_own_commits() {
+fn recover_keeps_a_lane_task_on_its_lane_and_lists_only_its_own_commits() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
@@ -1209,27 +1199,17 @@ fn recover_parks_a_lane_task_and_lists_only_its_own_commits() {
     assert_eq!(r.out.matches("branch_commit\t").count(), 1, "{}", r.out);
     let r = w.state(&["recover-reject", "a-two"]);
     assert_eq!(r.code, 0, "{}", r.all());
-    assert!(
-        r.out.starts_with("parked\ta-two\tradin/wip/a-two\t"),
-        "{}",
-        r.out
-    );
-    assert!(r.out.contains("they sit on radin/wip/a-two"), "{}", r.out);
+    assert!(r.out.starts_with("parked\ta-two\tradin/ea\t"), "{}", r.out);
     assert_eq!(w.git_at(&wt, &["status", "--porcelain"]), "");
-    assert!(!wt.join("a2.txt").exists());
+    assert!(wt.join("a2.txt").exists());
 
     let eb = lane_tree(&w, "b-one");
     std::fs::write(eb.join("d.txt"), "dirty\n").unwrap();
     let r = w.state(&["recover", "b-one"]);
     assert_eq!(r.code, 0, "{}", r.all());
+    assert!(r.out.starts_with("parked\tb-one\tradin/eb\t"), "{}", r.out);
     assert!(
-        r.out.starts_with("parked\tb-one\tradin/wip/b-one\t"),
-        "{}",
-        r.out
-    );
-    assert!(
-        r.out
-            .contains("recovered\tb-one\tparked on radin/wip/b-one"),
+        r.out.contains("recovered\tb-one\tparked on radin/eb"),
         "{}",
         r.out
     );
@@ -1243,9 +1223,7 @@ fn prepare_resumes_a_parked_task_in_main_mode() {
     w.lane_mode("lanes");
     clean_root(&w);
     let wt = lane_tree(&w, "a-one");
-    commit_in(&w, &wt, "w.txt", "wip\n");
-    w.state(&["set-status", "a-one", "blocked", "q"]);
-    assert!(w.git_ok(&["rev-parse", "--verify", "-q", "radin/wip/a-one"]));
+    legacy_wip(&w, &wt, "a-one");
     w.lane_mode("main");
     let r = w.state(&["prepare", "a-one"]);
     assert_eq!(r.code, 0, "{}", r.all());
@@ -1366,7 +1344,7 @@ fn a_lane_map_prints_risk_high_only_after_a_lane_task_reported_high_risk() {
 }
 
 #[test]
-fn prepare_merges_an_owed_dependency_wip_branch_and_keeps_it() {
+fn an_owed_dependency_frees_its_dependent_on_the_same_lane() {
     let w = W::new();
     epics(&w);
     w.lane_mode("lanes");
@@ -1375,11 +1353,10 @@ fn prepare_merges_an_owed_dependency_wip_branch_and_keeps_it() {
     assert_eq!(r.code, 3, "{}", r.all());
     let work = commit_in(&w, &wt, "one.txt", "1\n");
     w.state(&["task-report", "a-one", "STATUS: INCONCLUSIVE — no device"]);
-    assert!(!wt.join("one.txt").exists());
     let r = w.state(&["dep-owed", "a-one", "device run"]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert_eq!(w.state(&["deps-check", "a-two"]).code, 0);
     let wt = lane_tree(&w, "a-two");
     assert_eq!(std::fs::read_to_string(wt.join("one.txt")).unwrap(), "1\n");
-    assert_eq!(w.git(&["rev-parse", "radin/wip/a-one~1"]), work);
+    assert!(w.git_ok(&["merge-base", "--is-ancestor", &work, "radin/ea"]));
 }

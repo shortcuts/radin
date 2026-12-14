@@ -23,6 +23,17 @@ radin/t-one	abc123def456	/wt/path	0123456789ab
 
 Red: fix forward on that branch through `surgical-patch`, commit
 through `caveman-commit`, and re-run the checks. Leave the tree clean.
+A red that needs a product choice: take the option closest to the backlog's
+intent and name it in `chose:`. File each red check you could not fix as one
+entry, or append to the open entry of the same check (`RADIN_CLI backlog show`
+lists them) with `RADIN_CLI backlog append`:
+
+RADIN_CLI backlog add fix "<check> red on <branch>" --complexity high <<'EOF'
+**Failure:** <the failing check and its shortest decisive output line>
+**Tried:** <what you changed and why it did not turn the check green>
+EOF
+
+Each entry you file is one id in the final line's `filed` list.
 
 Review: once the checks are green, read RADIN_LIB/radin-review-core.md and
 follow it at level session, one branch line at a time. The scope of a line is
@@ -61,8 +72,6 @@ pattern this repo has seen. On `2`, append one line
 `REVIEW.md` in the checkout of that branch line (create the file when absent)
 and commit it through `caveman-commit`. Any other number adds no rule.
 
-File a failing check you could not fix the same way, as a `fix` entry. Each
-entry you file is one id in the final line's `filed` list.
 
 Your final message is exactly one of these lines, and nothing else:
 `STATUS: SUCCESS — <"checks green at <hash>", or "fixed in <hash(es)>">`
