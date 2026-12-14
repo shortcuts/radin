@@ -2,12 +2,12 @@
 
 `radin-batch` reads this file at Phase 4.5, once per session that recorded a commit.
 
-Run `RADIN_CLI prompt gate`. Exit 1 means the session has no commit: skip the gate. Otherwise dispatch one sub-agent (`name: "radin-gate"`, the printed `model` and `effort`, when printed) with `Read <the printed prompt path> and follow it.`
+Run `RADIN_CLI prompt gate`. Exit 1 means the session has no commit or its gate already ran: skip the gate. Otherwise dispatch one sub-agent (`name: "radin-gate"`, the printed `model` and `effort`, when printed) with `Read <the printed prompt path> and follow it.`
 
 Run `RADIN_CLI state gate-fix <hash>...` for every hash after `fixed in` in a `STATUS: SUCCESS` line.
 
 Run `RADIN_CLI state gate-done` once the gate returns a `STATUS: SUCCESS` line or a line with a `filed` list. Phase 5 then reports the session as reviewed.
 
-Run `RADIN_CLI state gate-filed <id>...` for every id after `filed` in a `SUCCESS` or `FAILED` line. The entries are `pending` steps, so go back to Phase 4. When the loop exits again, run this gate once more. Repeat until a gate files no entry, so the next batch starts on a green base.
+Run `RADIN_CLI state gate-filed <id>...` for every id after `filed` in a `SUCCESS` or `FAILED` line. The entries are `pending` steps, so go back to Phase 4. When the loop exits again, `prompt gate` exits 1: the gate runs once per batch.
 
 A `FAILED` or `INCONCLUSIVE` line with no `filed` list, or a last line that is not a `STATUS:` line, goes to the user after the Phase 5 summary, verbatim.

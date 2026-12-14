@@ -227,7 +227,8 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
                 (false, true) => " GATE_PREVIOUS GATE_REVIEW ",
             }
         } else if ns.join("state/gate-reviewed").exists() {
-            " GATE_SESSION "
+            // The fixes a gate files run in the same batch with no second gate after them.
+            return die("the session gate already ran");
         } else {
             " GATE_SESSION GATE_REVIEW "
         };

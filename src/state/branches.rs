@@ -101,6 +101,9 @@ pub fn gate_filed(s: &S, a: &[String]) -> R {
     if a.is_empty() {
         return Err(die("usage: gate-filed <id>..."));
     }
+    if s.steps.is_file() && s.exists("gate-reviewed") {
+        return Err(die("the gate's review round is already used"));
+    }
     append_steps(s, a)?;
     s.touch("gate-reviewed");
     s.journal("gate-filed", "", &a.join(" "));

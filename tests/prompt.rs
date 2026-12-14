@@ -413,15 +413,15 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
         !text.contains("File each red check you could not fix"),
         "{text}"
     );
-    fs::write(e.ns.join("state/gate-reviewed"), "").unwrap();
     let session = e.prompt_of(&e.go(&["gate"]));
     assert!(!session.contains("An earlier run"));
     assert!(!session.contains("also fails at"), "{session}");
-    assert!(!session.contains("Review: once"), "{session}");
     assert!(
         session.contains("File each red check you could not fix"),
         "{session}"
     );
+    fs::write(e.ns.join("state/gate-reviewed"), "").unwrap();
+    assert_eq!(e.go(&["gate"]).0, 1, "the session gate runs once per batch");
     assert_eq!(e.go(&["gate", "--lane"]).0, 1);
 }
 

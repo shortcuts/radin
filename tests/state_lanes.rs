@@ -1162,6 +1162,16 @@ fn lanes_recover_lands_a_dirty_lane_and_reconcile_lands_every_wip_branch() {
             .count(),
         1
     );
+    w.git(&["checkout", "-q", "-b", "radin/wip/clash"]);
+    w.write("b.txt", "wip side\n");
+    w.git(&["commit", "-qam", "wip side"]);
+    w.git(&["checkout", "-q", "-"]);
+    w.write("b.txt", "main side\n");
+    w.git(&["commit", "-qam", "main side"]);
+    let r = w.state(&["reconcile"]);
+    assert_eq!(r.code, 3, "{}", r.all());
+    assert!(r.out.contains("conflict\tradin/wip/clash\n"), "{}", r.out);
+    assert_eq!(w.git(&["status", "--porcelain"]), "");
 }
 
 #[test]

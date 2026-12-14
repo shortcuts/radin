@@ -358,8 +358,9 @@ pub(super) fn settle_checkout(s: &S, base: &str, io: &mut Io) -> Result<(), Fail
     Ok(())
 }
 
-/// Lands each unfinished task's `radin/wip/<id>` on the base, so the next task starts from it; a conflict keeps the branch for `prepare`.
-fn land_wips(s: &S, base: &str, io: &mut Io) {
+/// Lands each unfinished task's `radin/wip/<id>` on the base; a conflict goes to the merge leaf, so no branch outlives the batch.
+fn land_wips(s: &S, base: &str, io: &mut Io) -> Vec<String> {
+    let mut conflicts = Vec::new();
     for wb in s.wip_branches() {
         let id = wb.trim_start_matches("radin/wip/").to_string();
         if !s.landed(&s.gt(&["rev-parse", &wb]), base) {
@@ -368,7 +369,8 @@ fn land_wips(s: &S, base: &str, io: &mut Io) {
                 && gx(&s.root, &["commit", "-q", "--no-verify", "-m", &msg], io))
             {
                 gx(&s.root, &["reset", "--merge"], io);
-                let _ = writeln!(io.out, "kept\t{wb}\tconflicts with {base}");
+                let _ = writeln!(io.out, "conflict\t{wb}");
+                conflicts.push(wb);
                 continue;
             }
             let h = s.gt(&["rev-parse", "--short=12", "HEAD"]);
@@ -380,6 +382,7 @@ fn land_wips(s: &S, base: &str, io: &mut Io) {
         }
         s.git_ok(&["branch", "-D", &wb]);
     }
+    conflicts
 }
 
 pub fn reconcile(s: &S, io: &mut Io) -> R {
@@ -427,10 +430,10 @@ pub fn reconcile(s: &S, io: &mut Io) -> R {
         return Ok(0);
     }
     settle_checkout(s, &base, io)?;
-    land_wips(s, &base, io);
+    let wip_conflicts = land_wips(s, &base, io);
     let worktrees = s.gt(&["worktree", "list", "--porcelain"]);
     let lanes = super::lanes::lane_names(s)?;
-    let (mut merged, mut conflicts): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    let (mut merged, mut conflicts): (Vec<String>, Vec<String>) = (Vec::new(), wip_conflicts);
     for rb in s.radin_branches() {
         let rid = rb.trim_start_matches("radin/").to_string();
         if super::lanes::is_lane(s, &lanes, &rid) {
