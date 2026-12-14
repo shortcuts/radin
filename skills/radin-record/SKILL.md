@@ -60,6 +60,13 @@ No MCP or API access: log from the ask alone, and continue.
 
 Settle judgment calls here, while the user is present.
 
+**Sharpen a vague item first.** Invoke `@@skill:reframe@@` once per epic or stub to
+name its problem and terms, then `@@skill:sharpen@@` on each of its items. Keep each
+rewrite for Step 5's body. A preference choice that sharpen leaves open is a Decision.
+
+**The test:** could the item's words name two different pieces of work, or does no
+check outside the agent show it is done? Yes: sharpen it.
+
 Apply `RADIN_LIB/radin-open-decisions.md` to each item. Look up every Fact first, in the
 repo, its docs or the API, and keep each answer for Step 5's body. Then settle the
 item's remaining Decisions now, before the next item and before Step 5's list. Keep
@@ -199,6 +206,8 @@ stated it, why it matters>
 
 <**Raised as:** and the triggering text verbatim, the user's words plus any
 error string, path or snippet they pasted.>
+
+<**Sharpened:** and Step 2's sharpen rewrite, when the item had one.>
 
 <one **Decision:** <question -- settled answer> line per Step 2 answer, one
 **Fact:** line per Step 2 lookup, then any deferred decision as an **Open decision:**

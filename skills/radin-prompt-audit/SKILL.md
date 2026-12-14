@@ -83,7 +83,7 @@ Sort each claim of the agent-facing text (root instructions, skills, rule files,
 - **Enforceable.** A lint, compiler check, type or test can fail on it. Add the check to the repo's suite with a fixture that shows it failing, run the suite green, then cut the prose. Add the check to the repo's enforcer table when it has one.
 - **Judgment.** No check can hold it. It stays only when it is concise and Step 7 keeps it.
 
-A rule whose check would flag parsed protocol text, such as a `STATUS:` line or a template, stays prose. A check that makes older lint code unreachable removes that code in the same change.
+A rule whose check would flag parsed protocol text, such as a `STATUS:` line or a template, stays prose. An operational, runtime or security rule stays prose until a check you ran holds it, never on a sketch of code you did not read. A check that makes older lint code unreachable removes that code in the same change.
 
 Ask which entries to apply, per `RADIN_LIB/radin-ask-rule.md`. Apply those in the working tree, uncommitted, and hand the rest to `/radin-record`.
 

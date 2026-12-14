@@ -258,7 +258,7 @@ impl U<'_, '_> {
             "  {:<20} not vendored by radin, remove manually if wanted",
             "thermo-nuclear"
         ));
-        for s in ["unslop", "technical-writing"] {
+        for s in crate::install::PSTACK_SKILLS {
             self.line(&format!(
                 "  {s:<20} fetched from cursor/plugins at install time, remove manually if wanted"
             ));

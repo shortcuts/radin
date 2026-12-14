@@ -129,6 +129,8 @@ configures it, and names it in the loop. It forks none of them.
 | [mattpocock-skills](https://github.com/mattpocock/skills) | Interviewing, research, diagnosis and design skills |
 | [unslop](https://github.com/cursor/plugins/tree/main/pstack/skills/unslop) | Strips AI-slop patterns from prose |
 | [technical-writing](https://github.com/cursor/plugins/tree/main/pstack/skills/technical-writing) | Writing rules for docs and agent-facing prose |
+| [sharpen](https://github.com/cursor/plugins/tree/main/pstack/skills/sharpen) | Rewrites a vague ask into one a check can prove done |
+| [reframe](https://github.com/cursor/plugins/tree/main/pstack/skills/reframe) | Names the problem with expert terms before it is logged |
 
 Run `/radin-stats` to see what each one saved on your machine.
 Caveats on unpinned fetches and config repair: [docs/how-it-works.md](docs/how-it-works.md#trade-offs-to-know).

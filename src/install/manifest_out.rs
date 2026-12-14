@@ -92,7 +92,7 @@ impl Session<'_> {
                 let on = self.plugin_on(id);
                 m.insert(name.into(), on.into());
             }
-            for n in ["unslop", "technical-writing"] {
+            for n in super::PSTACK_SKILLS {
                 m.insert(n.into(), self.pstack_owned.iter().any(|x| x == n).into());
             }
             m.insert("fff-mcp".into(), self.which("fff-mcp").is_some().into());

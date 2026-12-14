@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 
 const PLUGINS: [&str; 3] = ["caveman", "ponytail", "mattpocock-skills"];
-const COMPANIONS: [&str; 1] = ["thermo-nuclear"];
+const COMPANIONS: [&str; 3] = ["thermo-nuclear", "sharpen", "reframe"];
 const EXAMPLES: [&str; 3] = ["deep-research", "frontend-design", "other-skill"];
 const NOT_SKILLS: [&str; 3] = ["bin", "dev", "host"];
 // Skills and built-in commands the claude host ships itself.

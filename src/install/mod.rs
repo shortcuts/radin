@@ -1,6 +1,7 @@
 pub mod assets;
 mod cbm;
 mod companions;
+pub(crate) use companions::PSTACK_SKILLS;
 pub(crate) mod fff;
 pub mod guidance;
 mod home;

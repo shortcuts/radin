@@ -219,7 +219,7 @@ fn installed_claude_render_matches_the_golden_sums() {
 #[test]
 fn pstack_skills_install_without_the_invocation_block() {
     let s = tpl();
-    for n in ["unslop", "technical-writing"] {
+    for n in ["unslop", "technical-writing", "sharpen", "reframe"] {
         let t = s.read(&format!(".claude/skills/{n}/SKILL.md"));
         assert!(
             t.starts_with("---") && !t.contains("disable-model-invocation"),

@@ -18,4 +18,6 @@ diagnosing-bugs mattpocock-skills https://raw.githubusercontent.com/mattpocock/s
 writing-for-agents mattpocock-skills https://raw.githubusercontent.com/mattpocock/skills/refs/heads/main/skills/productivity/writing-for-agents SKILL.md,SKILL-MECHANICS.md
 unslop pstack https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/skills/unslop SKILL.md
 technical-writing pstack https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/skills/technical-writing SKILL.md
+sharpen pstack https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/skills/sharpen SKILL.md
+reframe pstack https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/skills/reframe SKILL.md
 thermo-nuclear pstack https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/cursor-team-kit/skills/thermo-nuclear-code-quality-review SKILL.md

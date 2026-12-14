@@ -80,7 +80,7 @@ When a shipped tool does a job, name that tool. Never write a radin version. Nam
 
 | Job | Owner |
 | --- | --- |
-| Settle a decision · API facts · module boundaries · diagnose a failure | `/mattpocock-skills:grilling` · `:research` · `:codebase-design` · `:diagnosing-bugs` |
+| Settle a decision · API facts · module boundaries · diagnose a failure · sharpen a vague ask · name its problem | `/mattpocock-skills:grilling` · `:research` · `:codebase-design` · `:diagnosing-bugs` · `/sharpen` · `/reframe` |
 | Minimal change · over-engineering · debt ledger | `/ponytail:ponytail` · `-review`/`-audit` · `-debt` |
 | Maintainability review · commit message | `/thermo-nuclear` · `/caveman:caveman-commit` |
 | Implementation discipline | `/caveman:surgical-patch` (fix), `safe-refactor`, `lean-build` (feat) |

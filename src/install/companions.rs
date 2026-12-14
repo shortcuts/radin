@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 
 const PSTACK_RAW: &str =
     "https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/skills";
+pub(crate) const PSTACK_SKILLS: [&str; 4] = ["unslop", "technical-writing", "sharpen", "reframe"];
 const CBM_INSTALL: &str = "curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash -s -- --skip-config";
 const CAVEMAN_CODEX: &str = "curl -fsSL https://raw.githubusercontent.com/JuliusBrussee/caveman/main/install.sh | bash -s -- --only codex --non-interactive";
 const PONYTAIL_CODEX: &str =
@@ -176,7 +177,7 @@ impl Session<'_> {
         );
         if self.is_selected("claude") {
             println!("run {THERMO_INSTALL}");
-            for n in ["unslop", "technical-writing"] {
+            for n in PSTACK_SKILLS {
                 println!("run curl -fsSL {PSTACK_RAW}/{n}/SKILL.md");
             }
             for p in PLUGINS {
@@ -446,7 +447,7 @@ impl Session<'_> {
         let (mut rtk_r, mut cbm_r, mut fff_r) = (vec![], vec![], vec![]);
         std::thread::scope(|sc| {
             if claude {
-                for n in ["unslop", "technical-writing"] {
+                for n in PSTACK_SKILLS {
                     let out = tmp.join(n);
                     sc.spawn(move || curl_to(&format!("{PSTACK_RAW}/{n}/SKILL.md"), &out));
                 }
@@ -462,11 +463,11 @@ impl Session<'_> {
             }
         });
         if claude {
-            for n in ["unslop", "technical-writing"] {
+            for n in PSTACK_SKILLS {
                 self.install_pstack_skill(n, &tmp);
             }
         } else {
-            for n in ["unslop", "technical-writing"] {
+            for n in PSTACK_SKILLS {
                 if self.owned_flag(n) {
                     self.pstack_owned.push(n.into());
                 }

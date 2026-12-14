@@ -696,7 +696,7 @@ impl Doctor<'_, '_> {
                 "mattpocock-skills",
                 "mattpocock-skills@claude-plugins-official",
             );
-            for s in ["unslop", "technical-writing"] {
+            for s in crate::install::PSTACK_SKILLS {
                 self.found(
                     s,
                     self.claude.join(format!("skills/{s}/SKILL.md")).is_file(),

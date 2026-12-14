@@ -14,3 +14,5 @@ ponytail-audit /ponytail:ponytail-audit
 ponytail-debt /ponytail:ponytail-debt
 ponytail-gain /ponytail:ponytail-gain
 thermo-nuclear /thermo-nuclear
+sharpen /sharpen
+reframe /reframe
