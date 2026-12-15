@@ -330,8 +330,63 @@ fn lint_shell(root: &Path) -> Vec<String> {
     out
 }
 
+fn rs_fns(root: &Path, dir: &str, out: &mut BTreeSet<String>) {
+    let fn_name = re(r"\bfn ([a-z0-9_]+)");
+    let Ok(rd) = fs::read_dir(root.join(dir)) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let rel = format!("{dir}/{}", e.file_name().to_string_lossy());
+        if e.path().is_dir() {
+            rs_fns(root, &rel, out);
+        } else if rel.ends_with(".rs") {
+            let text = read(root, &rel).unwrap_or_default();
+            out.extend(fn_name.captures_iter(&text).map(|c| c[1].to_string()));
+        }
+    }
+}
+
+/// An agent doc that cites a test, a source file or a test file names one that exists.
+fn lint_refs(root: &Path) -> Vec<String> {
+    let span = re(r"`([^`\s]+)`");
+    let path = re(r"^(src|tests)/[A-Za-z0-9_./-]+$");
+    let test_name = re(r"^[a-z][a-z0-9_]*(\*|(_[a-z0-9]+){4,})$");
+    let mut fns = BTreeSet::new();
+    rs_fns(root, "src", &mut fns);
+    rs_fns(root, "tests", &mut fns);
+    let mut out = Vec::new();
+    for f in [
+        "AGENTS.md",
+        "docs/agents/DECISIONS.md",
+        "docs/agents/enforcers.md",
+    ] {
+        for (i, l) in read(root, f).unwrap_or_default().lines().enumerate() {
+            for c in span.captures_iter(l) {
+                let t = &c[1];
+                let gone = if path.is_match(t) && !t.contains('*') {
+                    !root.join(t).exists()
+                } else if test_name.is_match(t) {
+                    let stem = t.trim_end_matches('*');
+                    !fns.iter()
+                        .any(|n| n == stem || (t.ends_with('*') && n.starts_with(stem)))
+                } else {
+                    false
+                };
+                if gone {
+                    out.push(format!(
+                        "{f}:{}: `{t}` names no file or fn; fix the reference",
+                        i + 1
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
 fn lint_all(root: &Path) -> Vec<String> {
     let mut out = lint_guard(root);
+    out.extend(lint_refs(root));
     out.extend(lint_git(root));
     out.extend(lint_dup(root));
     out.extend(lint_forbid(root));
@@ -361,6 +416,29 @@ const SENTENCE: &str = "Read the shared plan file before you start the task.";
 #[test]
 fn repo_passes_every_lint() {
     assert_eq!(lint_all(repo()), Vec::<String>::new());
+}
+
+#[test]
+fn doc_reference_to_a_missing_test_or_file_fails() {
+    let t = fixture();
+    fs::create_dir_all(t.path().join("docs/agents")).unwrap();
+    put(
+        t.path(),
+        "tests/a.rs",
+        "fn a_test_that_does_exist_here() {}\n",
+    );
+    put(
+        t.path(),
+        "docs/agents/enforcers.md",
+        "`a_test_that_does_exist_here` `a_test_*` `tests/a.rs` `run_in_background`\n",
+    );
+    assert_eq!(lint_refs(t.path()), Vec::<String>::new());
+    put(
+        t.path(),
+        "AGENTS.md",
+        "`a_test_that_was_renamed_away` `b_test_*` `src/gone.rs`\n",
+    );
+    assert_eq!(lint_refs(t.path()).len(), 3);
 }
 
 #[test]
