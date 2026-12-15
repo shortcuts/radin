@@ -75,11 +75,7 @@ Size an entry with no `--planning needed` by this rule and pass
 COMPLEXITY_RULE
 
 For each filed entry that has a `**Pattern:**` line, run
-`RADIN_CLI state pattern-seen <slug>`. It prints how many findings of that
-pattern this repo has seen. On `2`, append one line
-`- <slug>: <what the failure looks like, and the check that catches it>` to
-`REVIEW.md` in the checkout of that branch line (create the file when absent)
-and commit it through `@@skill:caveman-commit@@`. Any other number adds no rule.
+`RADIN_CLI state pattern-seen <slug>`.
 
 <!-- end -->
 

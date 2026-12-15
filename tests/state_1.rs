@@ -411,10 +411,16 @@ fn a_verification_file_the_plan_lists_is_no_edit_and_a_high_risk_trailer_is_jour
 }
 
 #[test]
-fn pattern_seen_counts_per_slug_and_rejects_a_bad_slug() {
+fn pattern_seen_counts_per_slug_files_one_check_entry_and_rejects_a_bad_slug() {
     let w = W::new();
+    let check = "Add a check that fails on the missing-await pattern";
+    let filed = |w: &W| w.bl(&["list"], "").out.matches(check).count();
     assert_eq!(w.state(&["pattern-seen", "missing-await"]).out, "1\n");
     assert_eq!(w.state(&["pattern-seen", "other"]).out, "1\n");
+    assert_eq!(filed(&w), 0);
     assert_eq!(w.state(&["pattern-seen", "missing-await"]).out, "2\n");
+    assert_eq!(filed(&w), 1);
+    assert_eq!(w.state(&["pattern-seen", "missing-await"]).out, "3\n");
+    assert_eq!(filed(&w), 1);
     assert_eq!(w.state(&["pattern-seen", "Bad Slug"]).code, 1);
 }

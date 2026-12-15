@@ -446,6 +446,23 @@ fn put(root: &Path, rel: &str, text: &str) {
 
 const SENTENCE: &str = "Read the shared plan file before you start the task.";
 
+/// Gaps in `docs/agents/enforcers.md` that only review holds. Lower it when a check
+/// replaces one; raise it only with the reason in the commit message.
+const REVIEW_ONLY: usize = 15;
+
+#[test]
+fn review_only_gaps_never_grow() {
+    let n = read(repo(), "docs/agents/enforcers.md")
+        .unwrap_or_default()
+        .to_lowercase()
+        .matches("review only")
+        .count();
+    assert_eq!(
+        n, REVIEW_ONLY,
+        "set REVIEW_ONLY in tests/lints.rs to {n}; a rise needs its reason in the commit"
+    );
+}
+
 #[test]
 fn repo_passes_every_lint() {
     assert_eq!(lint_all(repo()), Vec::<String>::new());

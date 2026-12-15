@@ -419,6 +419,15 @@ pub fn pattern_seen(s: &S, a: &[String], io: &mut Io) -> R {
     let text: String = rows.iter().map(|(k, n)| format!("{k}\t{n}\n")).collect();
     super::write(s, "patterns", &text);
     s.journal("pattern-seen", "", &format!("{slug} {n}"));
+    // A rule in prose waits for the next review to catch it; a check fails on its own.
+    if n == 2 {
+        let title = format!("Add a check that fails on the {slug} pattern");
+        let accept = format!("a lint, test or type fails on a new instance of {slug}");
+        let body = format!(
+            "Two review findings in this repo carry `**Pattern:** {slug}`. Make the mistake fail mechanically: an API or type that rules it out, else a lint or test, plus a row in the repo's rule-enforcer list when it has one. Add a `REVIEW.md` line only when no check can catch it, and say why.\n"
+        );
+        s.bl_must(&["add", "chore", &title, "--acceptance", &accept], &body)?;
+    }
     let _ = writeln!(io.out, "{n}");
     Ok(0)
 }
