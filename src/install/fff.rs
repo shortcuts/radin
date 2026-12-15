@@ -80,7 +80,8 @@ impl Session<'_> {
                         jsonc.as_ref().unwrap_or(&f).display()
                     ));
                     println!(
-                        "{{\"mcp\":{{\"{NAME}\":{{\"type\":\"local\",\"command\":[\"{bin}\",\"{ARG}\"],\"enabled\":true}}}}}}"
+                        "{}",
+                        serde_json::json!({"mcp": {NAME: {"type": "local", "command": [bin, ARG], "enabled": true}}})
                     );
                     return;
                 }

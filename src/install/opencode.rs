@@ -85,14 +85,17 @@ impl Session<'_> {
         if ok {
             self.opencode_allow = f.display().to_string();
         } else {
-            let rules: Vec<String> = globs.iter().map(|g| format!("\"{g}\":\"allow\"")).collect();
+            let rules: serde_json::Map<String, serde_json::Value> = globs
+                .iter()
+                .map(|g| (g.to_string(), "allow".into()))
+                .collect();
             self.ui.warn(&format!(
                 "could not edit the opencode config safely: merge this rule into {}:",
                 jsonc.as_ref().unwrap_or(&f).display()
             ));
             println!(
-                "{{\"permission\":{{\"external_directory\":{{{}}}}}}}",
-                rules.join(",")
+                "{}",
+                serde_json::json!({"permission": {"external_directory": rules}})
             );
         }
         Ok(())

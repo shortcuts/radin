@@ -1,4 +1,4 @@
-use super::store::{self, deps_json, entry_json, get, read_lines};
+use super::store::{self, entry_json, get, read_lines};
 use super::{die, mkdir, write, S};
 use crate::backlog::Fail;
 use std::path::Path;
@@ -139,7 +139,7 @@ pub fn file(
         &s.steps,
         &format!(
             "{}\n",
-            entry_json(&id, 0, status, reason, &deps_json(""), 0, 0, decision)
+            entry_json(&id, 0, status, reason, "", 0, 0, decision)
         ),
     );
     mkdir(s, "prereq");

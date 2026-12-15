@@ -17,10 +17,6 @@ fn valid_name(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-')
 }
 
-fn escape(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('"', "\\\"")
-}
-
 pub(crate) fn now_utc() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -43,8 +39,8 @@ pub(crate) fn now_utc() -> String {
     )
 }
 
-fn evidence(pairs: &[String]) -> Result<String, Out> {
-    let mut out = Vec::new();
+fn evidence(pairs: &[String]) -> Result<serde_json::Value, Out> {
+    let mut out = serde_json::Map::new();
     for p in pairs {
         let Some((key, val)) = p.split_once('=') else {
             return Err(usage(&format!("not a key=value pair: {p}")));
@@ -56,10 +52,9 @@ fn evidence(pairs: &[String]) -> Result<String, Out> {
         {
             return Err(usage(&format!("invalid key: {key}")));
         }
-        let val = escape(val).replace(['\n', '\r', '\t'], " ");
-        out.push(format!("\"{key}\":\"{val}\""));
+        out.insert(key.to_string(), val.replace(['\n', '\r', '\t'], " ").into());
     }
-    Ok(format!("{{{}}}", out.join(",")))
+    Ok(out.into())
 }
 
 pub fn run(c: &Ctx, args: &[String]) -> Out {
@@ -94,9 +89,8 @@ pub(crate) fn record(cwd: &Path, home: &Path, scope: &str, kind: &str, pairs: &[
         .map(|s| s.trim_end_matches('\n').to_string())
         .unwrap_or_else(|| cwd.to_string_lossy().into_owned());
     let line = format!(
-        "{{\"ts\":\"{}\",\"repo\":\"{}\",\"scope\":\"{scope}\",\"kind\":\"{kind}\",\"evidence\":{ev}}}\n",
-        now_utc(),
-        escape(&repo)
+        "{}\n",
+        serde_json::json!({"ts": now_utc(), "repo": repo, "scope": scope, "kind": kind, "evidence": ev})
     );
     let dir = home.join(".radin/telemetry");
     let file = dir.join(format!("{scope}.jsonl"));

@@ -248,7 +248,10 @@ impl<'a> S<'a> {
 
     /// The switch defaults on: only an explicit `"parallel":false` turns it off.
     pub fn session_parallel(&self) -> bool {
-        !self.read("session.json").contains("\"parallel\":false")
+        serde_json::from_str::<serde_json::Value>(&self.read("session.json"))
+            .ok()
+            .and_then(|v| v.get("parallel").and_then(serde_json::Value::as_bool))
+            != Some(false)
     }
 
     pub fn lane_mode(&self) -> String {

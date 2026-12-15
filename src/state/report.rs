@@ -40,15 +40,11 @@ pub fn plan_covers(s: &S, a: &[String], io: &mut Io) -> R {
 
 /// `(id, detail)` of a journal line of `event`; the id must be non-empty when `need_id`.
 fn event(line: &str, ev: &str, need_id: bool) -> Option<(String, String)> {
-    let head = format!("\"event\":\"{ev}\",\"id\":\"");
-    let i = line.rfind(&head)? + head.len();
-    let rest = &line[i..];
-    let j = rest.find('"')?;
-    let id = &rest[..j];
-    let detail = rest[j..]
-        .strip_prefix("\",\"detail\":\"")?
-        .strip_suffix("\"}")?;
-    (!(need_id && id.is_empty())).then(|| (id.to_string(), detail.to_string()))
+    if get(line, "event") != ev {
+        return None;
+    }
+    let id = get(line, "id");
+    (!(need_id && id.is_empty())).then(|| (id, get(line, "detail")))
 }
 
 fn dedupe(v: Vec<String>) -> Vec<String> {
@@ -69,10 +65,6 @@ fn section(title: &str, lines: &[String]) -> String {
     }
 }
 
-fn unescape(s: &str) -> String {
-    s.replace("\\\"", "\"").replace("\\\\", "\\")
-}
-
 pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
     let brief = a.iter().any(|x| x == "--brief");
     let baseline = s.read("baseline.json");
@@ -81,7 +73,7 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
     let journal = s.journal_lines();
     let from = journal
         .iter()
-        .rposition(|l| l.contains("\"event\":\"steps-init\""))
+        .rposition(|l| get(l, "event") == "steps-init")
         .unwrap_or(0);
     let recent = &journal[from..];
     let pick = |ev: &str, need: bool| -> Vec<(String, String)> {
@@ -106,7 +98,7 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
                 t => t,
             };
             let (b, tip) = (field("branch="), field("tip="));
-            format!("- {title} — {b} at {tip}: {}", unescape(reason))
+            format!("- {title} — {b} at {tip}: {}", reason)
         })
         .collect();
     let kept_block: Vec<String> = s
@@ -119,7 +111,7 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
                 .rev()
                 .filter_map(|l| event(l, "lane-kept", true))
                 .find(|(i, _)| i == epic)
-                .map(|(_, d)| unescape(&d));
+                .map(|(_, d)| d);
             let reason = if super::mergeq::status(s, epic) == "held" {
                 noted.unwrap_or_else(|| "merge held after the merge agent failed".into())
             } else {
@@ -214,7 +206,7 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
             .iter()
             .rev()
             .find(|(i, _)| *i == cid)
-            .map(|(_, d)| unescape(d))
+            .map(|(_, d)| d.clone())
             .unwrap_or_default();
         if let Some((_, fid)) = followups.iter().rev().find(|(i, _)| *i == cid) {
             let ftitle = s.task_title(fid);

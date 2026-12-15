@@ -1,5 +1,6 @@
 use super::{die, S};
 use crate::backlog::Fail;
+use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
@@ -7,117 +8,42 @@ use std::path::Path;
 pub const MAX_ATTEMPTS: u64 = 3;
 pub const FINDING_SECTIONS: &str = "outcome decisions alternatives changes reach-and-reuse rubrics-triggered modes-and-states order testing risks out-of-scope";
 
-pub fn json_escape(s: &str) -> String {
-    use std::fmt::Write;
-    let mut o = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '\\' => o.push_str("\\\\"),
-            '"' => o.push_str("\\\""),
-            '\n' => o.push_str("\\n"),
-            '\r' => o.push_str("\\r"),
-            '\t' => o.push_str("\\t"),
-            c if c < ' ' => {
-                let _ = write!(o, "\\u{:04x}", c as u32);
-            }
-            c => o.push(c),
-        }
-    }
-    o
+/// One field of a JSONL line; `Null` when the line is not a JSON object or lacks the key.
+fn field(line: &str, key: &str) -> Value {
+    serde_json::from_str::<Value>(line)
+        .ok()
+        .and_then(|mut v| v.get_mut(key).map(Value::take))
+        .unwrap_or(Value::Null)
 }
 
-fn json_unescape(s: &str) -> String {
-    let mut o = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            o.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('n') => o.push('\n'),
-            Some('r') => o.push('\r'),
-            Some('t') => o.push('\t'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                match u32::from_str_radix(&h, 16).ok().and_then(char::from_u32) {
-                    Some(c) => o.push(c),
-                    None => o.push_str(&format!("\\u{h}")),
-                }
-            }
-            Some(c) => o.push(c),
-            None => o.push('\\'),
-        }
-    }
-    o
-}
-
-fn string_len(s: &str) -> Option<usize> {
-    let b = s.as_bytes();
-    let mut i = 0;
-    while i < b.len() {
-        match b[i] {
-            b'\\' => i += 2,
-            b'"' => return Some(i),
-            _ => i += 1,
-        }
-    }
-    None
-}
-
-/// The last `"key":"…"` string of a JSONL line, unescaped.
+/// A string field of a JSONL line, empty when absent or not a string.
 pub fn get(line: &str, key: &str) -> String {
-    let pat = format!("\"{key}\":\"");
-    let mut end = line.len();
-    while let Some(i) = line[..end].rfind(&pat) {
-        let start = i + pat.len();
-        if let Some(n) = string_len(&line[start..]) {
-            return json_unescape(&line[start..start + n]);
-        }
-        end = start - 1;
-    }
-    String::new()
+    field(line, key).as_str().unwrap_or_default().to_string()
 }
 
-/// The last `"key":<digits>` of a line, 0 when absent.
+/// A number field of a JSONL line, 0 when absent.
 pub fn num(line: &str, key: &str) -> u64 {
-    let pat = format!("\"{key}\":");
-    let mut end = line.len();
-    while let Some(i) = line[..end].rfind(&pat) {
-        let rest = &line[i + pat.len()..];
-        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        if !digits.is_empty() {
-            return digits.parse().unwrap_or(0);
-        }
-        end = i + pat.len() - 1;
-    }
-    0
-}
-
-fn deps_inner(line: &str) -> Option<&str> {
-    let pat = "\"depends_on\":[";
-    let mut end = line.len();
-    while let Some(i) = line[..end].rfind(pat) {
-        let rest = &line[i + pat.len()..];
-        if let Some(j) = rest.find(']') {
-            return Some(&rest[..j]);
-        }
-        end = i + pat.len() - 1;
-    }
-    None
+    field(line, key).as_u64().unwrap_or(0)
 }
 
 pub fn deps_csv(line: &str) -> String {
-    deps_inner(line).map_or_else(String::new, |v| v.replace(['"', ' '], ""))
+    match field(line, "depends_on") {
+        Value::Array(v) => v
+            .iter()
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(","),
+        _ => String::new(),
+    }
 }
 
-pub fn deps_json(csv: &str) -> String {
-    let ids: Vec<String> = csv
-        .split(',')
-        .filter(|d| !d.is_empty())
-        .map(|d| format!("\"{d}\""))
+/// One JSONL line from ordered key and value pairs.
+pub fn line(pairs: &[(&str, Value)]) -> String {
+    let m: Map<String, Value> = pairs
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), v.clone()))
         .collect();
-    format!("[{}]", ids.join(","))
+    Value::Object(m).to_string()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -131,11 +57,21 @@ pub fn entry_json(
     debugged: u64,
     note: &str,
 ) -> String {
-    format!(
-        "{{\"id\":\"{}\",\"order\":{order},\"status\":\"{status}\",\"reason\":\"{reason}\",\"depends_on\":{deps},\"attempts\":{attempts},\"debugged\":{debugged},\"note\":\"{}\"}}",
-        json_escape(id),
-        json_escape(note)
-    )
+    let deps: Vec<&str> = deps
+        .split(',')
+        .map(str::trim)
+        .filter(|d| !d.is_empty())
+        .collect();
+    line(&[
+        ("id", json!(id)),
+        ("order", json!(order)),
+        ("status", json!(status)),
+        ("reason", json!(reason)),
+        ("depends_on", json!(deps)),
+        ("attempts", json!(attempts)),
+        ("debugged", json!(debugged)),
+        ("note", json!(note)),
+    ])
 }
 
 pub fn read_lines(p: &Path) -> Vec<String> {
@@ -148,8 +84,7 @@ pub fn read_lines(p: &Path) -> Vec<String> {
 }
 
 pub fn entry_line(p: &Path, id: &str) -> Option<String> {
-    let key = format!("{{\"id\":\"{id}\",");
-    read_lines(p).into_iter().find(|l| l.contains(&key))
+    read_lines(p).into_iter().find(|l| get(l, "id") == id)
 }
 
 pub fn write_atomic(p: &Path, text: &str) -> std::io::Result<()> {
@@ -203,24 +138,25 @@ impl S<'_> {
     /// `dispatch` is a number, every other extra a string; empty extras are skipped.
     pub fn journal_ctx(&self, event: &str, id: &str, detail: &str, extras: &[(&str, String)]) {
         if self.state.is_dir() {
-            let mut x = String::new();
+            let mut p = vec![("ts", json!(now_utc())), ("run", json!(self.run_id()))];
             for (k, v) in extras.iter().filter(|(_, v)| !v.is_empty()) {
-                x += &if *k == "dispatch" {
-                    format!("\"{k}\":{v},")
-                } else {
-                    format!("\"{k}\":\"{}\",", json_escape(v))
-                };
+                p.push((
+                    k,
+                    if *k == "dispatch" {
+                        v.parse::<u64>().map_or_else(|_| json!(v), |n| json!(n))
+                    } else {
+                        json!(v)
+                    },
+                ));
             }
+            p.extend([
+                ("event", json!(event)),
+                ("id", json!(id)),
+                ("detail", json!(detail)),
+            ]);
             append(
                 &self.state.join("journal.jsonl"),
-                &format!(
-                    "{{\"ts\":\"{}\",\"run\":\"{}\",{x}\"event\":\"{}\",\"id\":\"{}\",\"detail\":\"{}\"}}\n",
-                    now_utc(),
-                    json_escape(&self.run_id()),
-                    json_escape(event),
-                    json_escape(id),
-                    json_escape(detail)
-                ),
+                &format!("{}\n", line(&p)),
             );
         }
     }
@@ -305,7 +241,7 @@ impl S<'_> {
                 unchanged = from == status
                     && num(&line, "attempts") == attempts
                     && get(&line, "note") == note;
-                let deps = deps_inner(&line).map_or_else(|| "[]".to_string(), |d| format!("[{d}]"));
+                let deps = deps_csv(&line);
                 let dbg = debugged.unwrap_or_else(|| num(&line, "debugged"));
                 out += &entry_json(
                     id,
@@ -436,9 +372,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn entry_json_matches_the_bash_printf_bytes() {
+    fn entry_json_keeps_the_key_order_older_lines_have() {
         assert_eq!(
-            entry_json("a", 2, "pending", "", "[\"b\"]", 1, 0, "n\"q"),
+            entry_json("a", 2, "pending", "", "b", 1, 0, "n\"q"),
             "{\"id\":\"a\",\"order\":2,\"status\":\"pending\",\"reason\":\"\",\"depends_on\":[\"b\"],\"attempts\":1,\"debugged\":0,\"note\":\"n\\\"q\"}"
         );
     }
@@ -450,7 +386,7 @@ mod tests {
             7,
             "blocked",
             "max-attempts",
-            "[\"x\", \"y\"]",
+            "x, y",
             3,
             1,
             "say \"hi\" \\ done",
@@ -468,17 +404,9 @@ mod tests {
     }
 
     #[test]
-    fn json_escape_encodes_control_characters_and_get_reads_them_back() {
+    fn a_control_character_survives_a_write_and_a_read() {
         let raw = "a\\b\"c\td\ne\u{1}";
-        let esc = json_escape(raw);
-        assert_eq!(esc, "a\\\\b\\\"c\\td\\ne\\u0001");
-        assert_eq!(get(&format!("{{\"k\":\"{esc}\"}}"), "k"), raw);
-    }
-
-    #[test]
-    fn deps_json_quotes_each_id() {
-        assert_eq!(deps_json(""), "[]");
-        assert_eq!(deps_json("a,b"), "[\"a\",\"b\"]");
+        assert_eq!(get(&line(&[("k", json!(raw))]), "k"), raw);
     }
 
     #[test]

@@ -1,8 +1,9 @@
 use super::git::{dirty_files, g, ok, wip_commit};
 use super::queue::{deps_check, release_ready};
-use super::store::{self, get, json_escape, num, MAX_ATTEMPTS};
+use super::store::{self, get, num, MAX_ATTEMPTS};
 use super::{arg, die, mkdir, write, S};
 use crate::backlog::{Fail, Io, R};
+use serde_json::json;
 use std::fmt::Write;
 
 fn first_line(s: &str) -> &str {
@@ -307,12 +308,26 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
         store::append(
             &s.completed,
             &format!(
-                "{{\"id\":\"{}\",\"commit\":\"{}\",\"title\":\"{}\",\"branch\":\"{}\",\"worktree\":\"{}\",\"plan\":\"{}\",\"ts\":\"{}\",\"created\":\"{}\",\"run\":\"{}\",\"attempts\":{},\"debugged\":{},\"claimed\":\"{}\",\"category\":\"{}\",\"priority\":\"{}\",\"epic\":\"{}\",\"complexity\":\"{}\",\"acceptance\":\"{}\"}}\n",
-                json_escape(id), json_escape(hash), json_escape(&title), json_escape(&prov_branch),
-                json_escape(&prov_worktree), json_escape(&plans), store::now_utc(), json_escape(&created),
-                json_escape(&s.run_id()), num(&entry, "attempts"), num(&entry, "debugged"), json_escape(&claimed),
-                json_escape(&col(1)), json_escape(&col(4)), json_escape(&crate::backlog::epic_of(&col(3))),
-                json_escape(&meta_of("complexity")), json_escape(&meta_of("acceptance"))
+                "{}\n",
+                store::line(&[
+                    ("id", json!(id)),
+                    ("commit", json!(hash)),
+                    ("title", json!(title)),
+                    ("branch", json!(prov_branch)),
+                    ("worktree", json!(prov_worktree)),
+                    ("plan", json!(plans)),
+                    ("ts", json!(store::now_utc())),
+                    ("created", json!(created)),
+                    ("run", json!(s.run_id())),
+                    ("attempts", json!(num(&entry, "attempts"))),
+                    ("debugged", json!(num(&entry, "debugged"))),
+                    ("claimed", json!(claimed)),
+                    ("category", json!(col(1))),
+                    ("priority", json!(col(4))),
+                    ("epic", json!(crate::backlog::epic_of(&col(3)))),
+                    ("complexity", json!(meta_of("complexity"))),
+                    ("acceptance", json!(meta_of("acceptance"))),
+                ])
             ),
         );
     }
@@ -339,10 +354,9 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
     s.rm(&format!("lane-base/{id}"));
     s.rm(&format!("owed/{id}"));
     if s.steps.is_file() {
-        let key = format!("\"id\":\"{id}\"");
         let kept: String = store::read_lines(&s.steps)
             .iter()
-            .filter(|l| !l.contains(&key))
+            .filter(|l| get(l, "id") != id)
             .map(|l| format!("{l}\n"))
             .collect();
         store::write_atomic(&s.steps, &kept).map_err(|e| die(e.to_string()))?;

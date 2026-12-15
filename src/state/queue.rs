@@ -1,6 +1,7 @@
-use super::store::{self, deps_json, entry_json, get, num, read_lines};
+use super::store::{self, entry_json, get, num, read_lines};
 use super::{arg, die, S};
 use crate::backlog::{Io, R};
+use serde_json::json;
 use std::fmt::Write;
 
 const LEGACY_STATE: [&str; 5] = ["unmerged", "stacked", "prepared", "wave-of", "groups"];
@@ -46,7 +47,7 @@ pub fn steps_init(s: &S, io: &mut Io) -> R {
             from_index.replace(' ', "")
         };
         let order: u64 = order.parse().unwrap_or(0);
-        out += &entry_json(id, order, status, "", &deps_json(&deps), 0, 0, "");
+        out += &entry_json(id, order, status, "", &deps, 0, 0, "");
         out.push('\n');
         n += 1;
     }
@@ -65,9 +66,13 @@ pub fn steps_init(s: &S, io: &mut Io) -> R {
     store::write_atomic(
         &s.state.join("baseline.json"),
         &format!(
-            "{{\"backlog_count\":{count},\"completed_count\":{done},\"base_branch\":\"{}\",\"run_id\":\"{}\"}}\n",
-            store::json_escape(&base),
-            store::run_stamp()
+            "{}\n",
+            store::line(&[
+                ("backlog_count", json!(count.parse::<u64>().unwrap_or(0))),
+                ("completed_count", json!(done)),
+                ("base_branch", json!(base)),
+                ("run_id", json!(store::run_stamp())),
+            ])
         ),
     )
     .map_err(|e| die(e.to_string()))?;

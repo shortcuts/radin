@@ -1,7 +1,7 @@
 use super::done::{record_done, task_done};
 use super::git::{dirty_files, ok, wip_commit};
 use super::plan_cover::verify_edits;
-use super::store::{get, json_escape, num, MAX_ATTEMPTS};
+use super::store::{get, num, MAX_ATTEMPTS};
 use super::{arg, die, S};
 use crate::backlog::{Fail, Io, R};
 use std::fmt::Write;
@@ -39,15 +39,13 @@ fn task_fail(s: &S, id: &str, reason: &str) -> Result<Option<String>, Fail> {
     let lines = s.journal_lines();
     let diagnosed = lines
         .iter()
-        .any(|l| l.contains(&format!("\"event\":\"diagnosis\",\"id\":\"{id}\"")));
-    let debug_key = format!("\"event\":\"debug\",\"id\":\"{id}\"");
-    let reported = format!("\"detail\":\"{}\"}}", json_escape(reason));
+        .any(|l| get(l, "event") == "diagnosis" && get(l, "id") == id);
     if !diagnosed
         && !s.exists(&format!("prompts/{id}-debug.md"))
         && lines
             .iter()
-            .rfind(|l| l.contains(&debug_key))
-            .is_some_and(|l| !l.ends_with(&reported))
+            .rfind(|l| get(l, "event") == "debug" && get(l, "id") == id)
+            .is_some_and(|l| get(l, "detail") != reason)
     {
         return Err(die(format!(
             "{id} already reported a failure and awaits its debug pass; re-run with the line from the first report"

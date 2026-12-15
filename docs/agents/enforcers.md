@@ -53,5 +53,6 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | No namespaced companion name outside the table | `tests/lints.rs` name lint (tokens missing from a table) and its skill-name tests | A bare name written without a slash; review only. |
 | Host-specific text lives in host blocks | `src/render.rs` (marker errors, surviving forbidden string) and the `tests/lints.rs` forbid lint with `hosts/forbid-baseline.txt` | A Claude-only idea worded with no forbidden string; review only. |
 | Agent docs cite only tests and files that exist | `tests/lints.rs` (`doc_reference_to_a_missing_test_or_file_fails`, over `AGENTS.md`, `DECISIONS.md` and this table) | A test name with fewer than four underscores and no `*`, and a path outside `src/` and `tests/`, go unchecked. |
+| `src/` writes JSON with `serde_json` | `tests/lints.rs` (`json_built_by_format_fails`) | A substring read of a JSON line; `src/stats` reads transcripts that way on purpose, for speed. |
 | Lifecycle diagrams match the skills and the run loop | None; `make diagrams` regenerates the SVGs | Review only. |
 | Claude render unchanged | `tests/golden_render.rs` and `tests/install_core.rs`, `make golden` | Files outside `SKILL.md` and `lib/*.md` are unhashed. |

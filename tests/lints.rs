@@ -384,8 +384,41 @@ fn lint_refs(root: &Path) -> Vec<String> {
     out
 }
 
+fn rs_files(root: &Path, dir: &str, out: &mut Vec<String>) {
+    let Ok(rd) = fs::read_dir(root.join(dir)) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let rel = format!("{dir}/{}", e.file_name().to_string_lossy());
+        if e.path().is_dir() {
+            rs_files(root, &rel, out);
+        } else if rel.ends_with(".rs") {
+            out.push(rel);
+        }
+    }
+}
+
+/// JSON a `format!` string builds skips escaping; `serde_json` writes it.
+fn lint_json_format(root: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    rs_files(root, "src", &mut files);
+    let mut out = Vec::new();
+    for f in files {
+        for (i, l) in read(root, &f).unwrap_or_default().lines().enumerate() {
+            if l.contains("{{\\\"") {
+                out.push(format!(
+                    "{f}:{}: JSON built by format!; write it with serde_json::json!",
+                    i + 1
+                ));
+            }
+        }
+    }
+    out
+}
+
 fn lint_all(root: &Path) -> Vec<String> {
     let mut out = lint_guard(root);
+    out.extend(lint_json_format(root));
     out.extend(lint_refs(root));
     out.extend(lint_git(root));
     out.extend(lint_dup(root));
@@ -439,6 +472,20 @@ fn doc_reference_to_a_missing_test_or_file_fails() {
         "`a_test_that_was_renamed_away` `b_test_*` `src/gone.rs`\n",
     );
     assert_eq!(lint_refs(t.path()).len(), 3);
+}
+
+#[test]
+fn json_built_by_format_fails() {
+    let t = fixture();
+    fs::create_dir_all(t.path().join("src/state")).unwrap();
+    put(t.path(), "src/state/a.rs", "let l = json!({\"id\": id});\n");
+    assert_eq!(lint_json_format(t.path()), Vec::<String>::new());
+    put(
+        t.path(),
+        "src/state/a.rs",
+        "let l = format!(\"{{\\\"id\\\":{id}}}\");\n",
+    );
+    assert_eq!(lint_json_format(t.path()).len(), 1);
 }
 
 #[test]

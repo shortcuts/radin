@@ -192,6 +192,7 @@ What an audit checks prose against:
 - **The Phase 5 summary is CLI text, and the router writes only the succeeded list.** **Why:** the full per-task text made the final message about 19k characters, and a router-written count once hid a failed task.
 - **`install.sh` is a stub that runs the release installer.** **Why:** an old `radin update` fetches `install.sh` from `main`, so an old install reaches the binary only that way.
 - **The manifest is rewritten on every install, and only `--update` reads it.**
+- **`src/` writes JSON with `serde_json`, never with `format!`.** **Why:** the bash port escaped by hand and matched lines by substring, and each new field copied that pattern. A parsed read also ignores key order and a key name inside a value.
 
 ## The run loop
 

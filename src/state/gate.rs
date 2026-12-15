@@ -1,6 +1,6 @@
 use super::git::gt;
 use super::mergeq::{base_of, status};
-use super::store::{self, deps_json, entry_json, get, read_lines};
+use super::store::{self, entry_json, get, read_lines};
 use super::{arg, die, mkdir, write, S};
 use crate::backlog::{Io, R};
 use std::fmt::Write;
@@ -148,10 +148,10 @@ fn file_fix(
     }
     let id = s.bl_must(&args, &body)?.trim().to_string();
     s.bl_must(&["set-priority", &id, "21"], "")?;
-    let deps = deps_json("");
+    let deps = "";
     store::append(
         &s.steps,
-        &format!("{}\n", entry_json(&id, 0, "pending", "", &deps, 0, 0, "")),
+        &format!("{}\n", entry_json(&id, 0, "pending", "", deps, 0, 0, "")),
     );
     // A fix for a fix runs as a plain task, so it never pauses the queue twice.
     if hot {

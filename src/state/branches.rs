@@ -1,5 +1,5 @@
 use super::git::{branch_worktree, dirty_files, g};
-use super::store::{self, get, json_escape, num, read_lines};
+use super::store::{self, get, num, read_lines};
 use super::{arg, die, mkdir, write, S};
 use crate::backlog::{Fail, Io, R};
 use std::fmt::Write;
@@ -50,7 +50,10 @@ pub fn session_set(s: &S, a: &[String]) -> R {
     write(
         s,
         "session.json",
-        &format!("{{\"parallel\":{}}}\n", v == "yes"),
+        &format!(
+            "{}\n",
+            store::line(&[("parallel", serde_json::json!(v == "yes"))])
+        ),
     );
     s.journal("session", "", &format!("parallel={v}"));
     Ok(0)
@@ -141,7 +144,7 @@ fn append_steps(s: &S, a: &[String]) -> Result<(), Fail> {
             return Err(die(format!("no backlog task matches: {id}")));
         }
         next += 1;
-        let deps = store::deps_json(&s.find_deps(id));
+        let deps = s.find_deps(id);
         store::append(
             &s.steps,
             &format!(
@@ -241,10 +244,9 @@ pub fn gate_map(s: &S, io: &mut Io) -> R {
 }
 
 pub(super) fn last_event(s: &S, id: &str, events: &[&str]) -> Option<String> {
-    let key = format!("\"id\":\"{}\"", json_escape(id));
     s.journal_lines()
         .iter()
-        .filter(|l| l.contains(&key))
+        .filter(|l| get(l, "id") == id)
         .map(|l| get(l, "event"))
         .rfind(|e| events.contains(&e.as_str()))
 }
@@ -417,10 +419,9 @@ fn radin_batch_stashes(s: &S) -> Vec<String> {
 }
 
 fn triaged(s: &S, h: &str) -> Vec<String> {
-    let d = format!("\"detail\":\"{h}\"");
     s.journal_lines()
         .into_iter()
-        .filter(|l| l.contains("\"event\":\"stash-triage\"") && l.contains(&d))
+        .filter(|l| get(l, "event") == "stash-triage" && get(l, "detail") == h)
         .collect()
 }
 
@@ -430,7 +431,7 @@ pub fn stash_triage(s: &S, io: &mut Io) -> R {
     for l in radin_batch_stashes(s) {
         let h = l.split('\t').next().unwrap_or("").to_string();
         let t = triaged(s, &h);
-        if t.iter().any(|x| !x.contains("\"id\":\"\"")) {
+        if t.iter().any(|x| !get(x, "id").is_empty()) {
             continue;
         }
         left += 1;
@@ -595,10 +596,7 @@ pub fn trace(s: &S, a: &[String], io: &mut Io) -> R {
     let mut id_read = String::new();
     if let Some(l) = completed.iter().find(|l| get(l, "id") == arg0) {
         id_read = done_block(l, &get(l, "commit"), &get(l, "branch"));
-    } else if s
-        .read("journal.jsonl")
-        .contains(&format!("\"id\":\"{}\"", json_escape(arg0)))
-    {
+    } else if s.journal_lines().iter().any(|l| get(l, "id") == arg0) {
         let status = last_event(s, arg0, &["pending", "in_progress", "failed", "blocked"])
             .unwrap_or_default();
         id_read = trace_block(
