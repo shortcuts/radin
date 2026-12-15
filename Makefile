@@ -1,4 +1,4 @@
-.PHONY: install update run test golden verify-hosts real-setup-sum bench-tui screenshot lint check diagrams serve-diagrams clean
+.PHONY: install update run trace-batch test golden verify-hosts real-setup-sum bench-tui screenshot lint check diagrams serve-diagrams clean
 
 install:
 	cargo run -q -- install
@@ -9,6 +9,10 @@ update:
 # Runs the TUI against this repo's own backlog, straight from the build tree.
 run:
 	cargo run -q
+
+# Prints the round-by-round trace of a scripted two-lane batch; see tests/run_loop.rs.
+trace-batch:
+	@env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u XDG_CONFIG_HOME -u OPENCODE_CONFIG cargo test -q --test run_loop -- --nocapture 2>&1 | grep -v '^test result'
 
 # A test that follows a cc symlink once overwrote the real settings.json, so
 # cargo test runs without CLAUDE_CONFIG_DIR and the run fails if a real file changes.

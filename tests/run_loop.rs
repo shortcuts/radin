@@ -1,0 +1,113 @@
+//! Runs the whole Phase 4 lane loop through `state step` with scripted leaves, so a
+//! change to any lane verb shows up as a changed trace. `make trace-batch` prints it.
+mod common;
+use common::W;
+use std::path::Path;
+
+/// Plays every leaf a `step` line asks for; returns the trace of what it did.
+fn play(w: &W, out: &str, gate_fails: &mut Vec<&str>) -> Vec<String> {
+    let mut trace = Vec::new();
+    for l in out.lines() {
+        let f: Vec<&str> = l.split('\t').collect();
+        match f[0] {
+            "task" => {
+                let dir = w.prep_dir(f[1]);
+                let file = Path::new(&dir).join(format!("{}.txt", f[1]));
+                std::fs::write(&file, "x\n").unwrap();
+                w.git_at(Path::new(&dir), &["add", "-A"]);
+                w.git_at(Path::new(&dir), &["commit", "-qm", f[1]]);
+                let h = w.git_at(Path::new(&dir), &["rev-parse", "--short=12", "HEAD"]);
+                let st = format!("STATUS: SUCCESS — {h}; built: x; checks: test=pass, lint=pass");
+                let r = w.state(&["task-report", f[1], &st]);
+                assert_eq!(r.code, 0, "{}", r.all());
+            }
+            "gate" => {
+                let st = if let Some(i) = gate_fails.iter().position(|e| *e == f[1]) {
+                    gate_fails.remove(i);
+                    "STATUS: FAILED — test, boom, no fix landed"
+                } else {
+                    "STATUS: SUCCESS — checks green at HEAD"
+                };
+                let r = w.state(&["lane-gate", f[1], "--report", st]);
+                assert_eq!(r.code, 0, "{}", r.all());
+            }
+            "done" => {}
+            k if ["start", "wait", "blocked", "red"].contains(&k) => {}
+            "merged" | "removed" | "skipped" | "adopted" | "restored" | "follow-up" => {}
+            _ => panic!("step printed an action no leaf plays: {l}"),
+        }
+        if !matches!(
+            f[0],
+            "merged" | "removed" | "skipped" | "adopted" | "restored" | "follow-up"
+        ) {
+            trace.push(
+                format!("{} {}", f[0], f.get(1).unwrap_or(&""))
+                    .trim_end()
+                    .to_string(),
+            );
+        }
+    }
+    trace
+}
+
+#[test]
+fn step_drives_two_lanes_through_tasks_merges_a_retried_gate_and_an_exclusive_task_to_done() {
+    let w = W::new();
+    w.cap.set(None);
+    for e in ["ea", "eb"] {
+        assert_eq!(w.bl(&["epic-add", e], "").code, 0);
+    }
+    for (t, e, deps) in [
+        ("a one", "ea", ""),
+        ("a two", "ea", "a-one"),
+        ("b one", "eb", ""),
+    ] {
+        let mut a = vec!["add", "fix", t, "--epic", e];
+        if !deps.is_empty() {
+            a.extend(["--deps", deps]);
+        }
+        assert_eq!(w.bl(&a, "body\n").code, 0);
+    }
+    assert_eq!(w.bl(&["set-meta", "a-two", "exclusive", "yes"], "").code, 0);
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-qm", "backlog"]);
+    w.steps_init("a-one\t1\t\tpending\na-two\t2\ta-one\tpending\nb-one\t3\t\tpending\n");
+    assert_eq!(w.state(&["lanes-init"]).code, 0);
+    let mut fails = vec!["eb"];
+    let mut rounds = Vec::new();
+    for _ in 0..12 {
+        let r = w.state(&["step"]);
+        let trace = play(&w, &r.out, &mut fails);
+        rounds.push(trace.join(", "));
+        if r.out.ends_with("done\n") {
+            assert_eq!(r.code, 1, "{}", r.all());
+            break;
+        }
+        assert_eq!(r.code, 0, "{}", r.all());
+    }
+    eprintln!("{}", rounds.join("\n"));
+    assert_eq!(
+        rounds,
+        [
+            "start ea, start eb, task a-one, task b-one",
+            "gate ea",
+            "gate eb",
+            "gate eb",
+            "task a-two",
+            "gate ea",
+            "done",
+        ]
+    );
+    for f in ["a-one.txt", "a-two.txt", "b-one.txt"] {
+        assert!(w.p.join(f).exists(), "{f} did not land on the base");
+    }
+    // Phase 4.5 files a fix and returns to the loop, which must still pick it.
+    assert_eq!(w.bl(&["add", "fix", "late fix"], "body\n").code, 0);
+    assert_eq!(w.state(&["gate-filed", "late-fix"]).code, 0);
+    let r = w.state(&["step"]);
+    assert!(r.out.contains("task\tlate-fix\t"), "{}", r.all());
+    let done = w.state(&["completed-list"]).out;
+    for id in ["a-one", "a-two", "b-one"] {
+        assert!(done.contains(id), "{id} not completed: {done}");
+    }
+}

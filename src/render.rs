@@ -483,11 +483,7 @@ mod tests {
             assert!(out.contains("radin-ask-rule.md"), "{f}");
             assert!(!out.contains("AskUserQuestion"), "{f}");
         }
-        for f in [
-            "lib/radin-batch-clarify.md",
-            "lib/radin-batch-merge.md",
-            "lib/radin-batch-lanes.md",
-        ] {
+        for f in ["lib/radin-batch-clarify.md", "lib/radin-batch-merge.md"] {
             assert!(!lib_render("agents", f).contains("AskUserQuestion"), "{f}");
         }
     }

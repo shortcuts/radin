@@ -110,8 +110,8 @@ Empty output means no branch applies. Act on each line by its first field:
   a priority, so read no task body, run no criteria pass, infer no
   dependency.
 - `leftovers`: a branch or parked task from an earlier session is still
-  outside the base. Run `RADIN_CLI state lanes-recover` first and follow the
-  Recovery section of `RADIN_LIB/radin-batch-lanes.md` when it prints anything.
+  outside the base. Run `RADIN_CLI state lanes-recover` first and print its lines.
+  Then run `RADIN_CLI state step --land` until it exits 1, recording each line as in Phase 4.
   Then run `RADIN_CLI state reconcile` and print its output, unasked. It lands
   every legacy task branch, files each `follow-up` entry itself, and prints each
   branch it kept with its reason. Exit 3: a branch conflicted, so read
@@ -198,53 +198,38 @@ defers stays open: append it again as `**Open decision:** <question>, <options>,
 
 ## Phase 4: Lane Loop
 
-A lane is one track of an epic: `<epic>` or `<epic>.<n>`. Its tasks run one at a time, each with its own `task-next`,
-its own dispatch and its own `task-report`. Repeat the four steps below as rounds.
+Run `RADIN_CLI state step` in rounds. It merges and gates what it can, starts lanes, picks one task per lane and prints the round:
 
-**Fill slots.** Run `RADIN_CLI state lane-next` until it exits 1. Each exit 0
-prints `start<TAB>epic`: that lane runs now. A `wait` line names an epic the
-CLI holds back, with its reason.
+- `start`, `wait`, `red` and `blocked<TAB><id><TAB><why>` lines: print each verbatim. A `blocked` task stays on the backlog with a `**Progress:**` note, and any work is a wip commit. When the user asks to retry one that hit `MAX_ATTEMPTS`, run `RADIN_CLI state retry "<task id>"`.
+  **Judge a blocked dependency.** For a `why` of "waiting on dependency 'D', which is blocked", read D's row in `RADIN_CLI state steps-waiting`. D's reason is `inconclusive` and its note says the code is committed and only a check the leaf could not run remains (a device, a credential, a paid call): run `RADIN_CLI state dep-owed "D" "<that check>"`. The next `step` picks the task. Exit 3 or any other note (nothing built, a failing test, a decision): leave the task blocked.
+- One line per sub-agent: `<kind><TAB><target><TAB><name><TAB><model><TAB><effort><TAB><prompt path>`, with `-` for an unset model or effort.
+- `done`, after the lines `reconcile` printed: print those lines, route exit 3 as in Phase 0, then go to Phase 4.5.
 
-**Pick tasks.** For each `running` lane of `RADIN_CLI state lanes-show`, run
-`RADIN_CLI state task-next --lane "<epic>"`. Exit 1 sends that lane to
-Merge. Exit 0 prints, in order:
+Dispatch every line of the round in one message and wait for every result. Record each result by its kind, then run `step` again. Dispatch only what `step` printed: it holds back a task that must run alone or waits on a sync agent.
 
-- zero or more `blocked<TAB><id><TAB><why>` lines for tasks it skipped (an
-  unresolved dependency, an entry the backlog lost, `MAX_ATTEMPTS` reached).
-  It already marked each one `blocked`. Report each as skipped. The entry stays on the backlog with a `**Progress:**` note, and any work is a wip commit. When the user asks to retry one that hit `MAX_ATTEMPTS`, run `RADIN_CLI state retry "<task id>"`.
-  **Judge a blocked dependency.** For a `why` of "waiting on dependency 'D', which is blocked", read D's row in `RADIN_CLI state steps-waiting`. D's reason is `inconclusive` and its note says the code is committed and only a check the leaf could not run remains (a device, a credential, a paid call): run `RADIN_CLI state dep-owed "D" "<that check>"`, then run `task-next --lane` for the lane again. Exit 3 or any other note (nothing built, a failing test, a decision): leave the task blocked.
-<!-- host:claude -->
-- `id`, `order`, `kind`, `model`, an optional `effort` and `prompt` lines for the task to run now.
-<!-- /host -->
-<!-- host:agents -->
-- `id`, `order`, `kind`, an optional `model`, an optional `effort` and a `prompt` line for the task to run now.
-<!-- /host -->
-
-`kind` is `execution`. A leaf that stops at its plan ends `STATUS: PLANNED`
-with an `exclusive` clause: `task-report` frees the task, and the lane's next
-`task-next --lane` returns it to run alone. Before each dispatch, run `RADIN_CLI state lane-sync "<id>"` per
-`RADIN_LIB/radin-batch-lanes.md`. A task whose `RADIN_CLI backlog meta "<id>"`
-prints `exclusive<TAB>yes` waits: dispatch the other tasks of the round first,
-then each exclusive one alone.
+| kind | target | Record the result |
+| --- | --- | --- |
+| `task` | task id | Report, below. A `parked<TAB>` line in its output means the work is on its lane and lands with it: print it verbatim. |
+| `gate` | epic | Run `RADIN_CLI state gate-fix "<hash>"` for each hash after `fixed in` in its last line, then `RADIN_CLI state lane-gate "<epic>" --report "<its last line>"`. |
+| `sync` | task id | `SUCCESS`: nothing. Otherwise `RADIN_CLI state lane-sync "<id>" --abort`, then `RADIN_CLI state set-status "<id>" failed "<reason>"`. |
+| `merge-sync` | epic | `SUCCESS`: nothing. Otherwise `RADIN_CLI state lane-merge --abort`, which holds the lane on its branch. |
 
 <!-- host:claude -->
 `STATUS: BLOCKED (FACT|DECISION)`
-routes per Clarifying Ambiguity. Dispatch the prompt as one
-`Agent` call with exactly that model, that effort when an `effort` line printed, `name:` set to the printed `name` value
-(it fits the 64-character limit; `kind` is `execution`, `debug` or `factfind`), and this text,
+routes per Clarifying Ambiguity. Dispatch each line as one
+`Agent` call with exactly its model, its effort when not `-`, `name:` set to its name
+(it fits the 64-character limit), and this text,
 and nothing else:
 <!-- /host -->
 <!-- host:agents -->
-Start the prompt with your sub-agent tool and wait for it to finish. Pass that model when a `model` line printed, that effort when an `effort` line printed, and the agent name from the printed `name` line (`kind` is `execution`, `debug` or `factfind`). The prompt text is this, and nothing else. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
+Start each line with your sub-agent tool. Pass its model and its effort when not `-`, and its name. The prompt text is this, and nothing else. A result of `STATUS: BLOCKED (FACT|DECISION)` routes per Clarifying Ambiguity:
 <!-- /host -->
 
 ```
 Read <the prompt path> and follow it.
 ```
 
-**Report.** Dispatch every claimed task of the round in one message, at most the lane cap, and wait for every `STATUS:` line.
-
-When the sub-agent reports, run one call. It verifies the
+**Report.** When a `task` sub-agent reports, run one call. It verifies the
 tree first (a dirty tree fails the task, whatever the `STATUS:` claimed), then records the terminal state and prints the report line. A `STATUS: PLANNED` line goes in too:
 
 ```bash
@@ -291,11 +276,11 @@ Pass no `--usage` flag.
 <!-- /host -->
 
 Your whole message to the user about this task is the call's report: every line above its `next` line, copied verbatim. A heartbeat, a wait or a slot change gets no message. Then route on that `next` line. A re-run names the task: `task-next "<task id>"`
-claims it again and bumps `attempts`, so the cap still ends it.
+claims it again and bumps `attempts`, so the cap still ends it. Dispatch its printed `model`, `effort`, `name` and `prompt` the same way, inside the same round.
 
 | `next` | Do |
 | --- | --- |
-| `continue` | Recorded on disk. The lane's next `task-next --lane` runs next round. |
+| `continue` | Recorded on disk. The next `step` picks the lane's next task. |
 <!-- host:claude -->
 | `debug` | This task still has its one debug pass. `RADIN_CLI prompt debug "<task id>" "<the reason from the STATUS: line>"` prints a `model` and a `prompt` path: dispatch it the same way. `STATUS: DIAGNOSED`: record it as below, then re-run the task. `STATUS: NOT DIAGNOSED`: re-run `task-report "<task id>"`, which records the failure on the entry and returns `continue`. |
 <!-- /host -->
@@ -309,18 +294,8 @@ claims it again and bumps `attempts`, so the cap still ends it.
 RADIN_CLI state task-diagnosis "<task id>" "<the STATUS: DIAGNOSED line>"
 ```
 
-A task report is not a stopping point: carry on to the next step in the same
-turn. The loop stops only at an irreversible-work question to the user, Phase 4.5, or
-Phase 5.
-
-**Merge.** After each lane task's report, and for a lane whose `task-next --lane`
-exited 1, run the Merge queue and Gate of `RADIN_LIB/radin-batch-lanes.md`, one
-lane at a time. A `lane-queue` that exits 1 prints its stderr and the loop moves on.
-
-The loop ends when a round picked no task, no lane went through Merge and
-`lane-next` started nothing. Then land everything: run `RADIN_CLI state teardown`,
-run the Merge queue for each lane `RADIN_CLI state lanes-show` still prints
-`running`, then run `RADIN_CLI state reconcile` and print its output.
+A task report is not a stopping point: carry on in the same
+turn. The loop stops only at an irreversible-work question to the user, or at `done`.
 
 Never verify a `SUCCESS` yourself: no per-task verification sub-agent, and no
 re-reading the diff. That read is the cost the leaf's own verify loop and

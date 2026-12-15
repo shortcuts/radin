@@ -260,6 +260,8 @@ What an audit checks prose against:
 - **A sub-agent never spawns a sub-agent.** The leaf contract states it once.
 - **A task's lane, branch and worktree are derived at call time, never recorded.** The one record is `tracks`, written by `lanes-init`, and it applies only while the task stays in its epic. A task that joins a split epic later takes a new track. **Why:** a recorded value goes stale when the task's epic changes. A track derived at call time would rename a running lane when a task added mid-run links two tracks.
 - **`steps-init` deletes the legacy marker paths after the run start lands leftovers.** **Accepted cost:** a legacy finished task whose branch was deleted by hand reruns.
+- **`radin state step` runs the lane loop's deterministic verbs, and the router only dispatches and records.** One call per round prints the sub-agent work. **Why:** the routing was 130 lines of prose a model could misorder, and no test drove the whole loop. `tests/run_loop.rs` now plays a batch with scripted leaves.
+- **The lane loop ends with no teardown.** **Why:** Phase 4.5 files fix entries and returns to the loop, and a teardown made `task-next` pick none of them.
 
 ## The human TUI
 

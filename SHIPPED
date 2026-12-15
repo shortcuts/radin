@@ -32,7 +32,6 @@ hostlib radin-batch-recovery.md
 hostlib radin-batch-reporting.md
 hostlib radin-batch-gate.md
 hostlib radin-batch-merge.md
-hostlib radin-batch-lanes.md
 hostlib radin-batch-clarify.md
 hostlib radin-batch-resume.md
 hostlib radin-run.md
@@ -57,6 +56,7 @@ retired lib radin-execute-clarify.md
 retired lib radin-execute-session.md
 retired lib radin-execute-resume.md
 retired lib radin-batch-review.md
+retired lib radin-batch-lanes.md
 retired lib radin-prompt-planning.md
 retired lib radin-prompt-judge.md
 retired lib radin-backlog.sh
