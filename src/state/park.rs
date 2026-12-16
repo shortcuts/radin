@@ -1,6 +1,6 @@
 use super::git::{dirty_files, g, gt, gx, ok, stage_all};
 use super::land::{ensure_lane_tree, prepare_commit};
-use super::{arg, die, S};
+use super::{arg, die, store, S};
 use crate::backlog::{Fail, Io, R};
 use std::fmt::Write;
 use std::path::Path;
@@ -14,7 +14,7 @@ pub(super) fn conflicted(dir: &Path) -> bool {
     !gt(dir, &["diff", "--name-only", "--diff-filter=U"]).is_empty()
 }
 
-/// Merges the base branch into the lane before a task; exit 3 leaves a conflicted merge for the merge agent.
+/// Rebases the lane onto the base before a task, or merges the base when the rebase conflicts; exit 3 leaves a conflicted merge for the merge agent.
 pub fn lane_sync(s: &S, a: &[String], io: &mut Io) -> R {
     let id = arg(a, 0);
     let abort = arg(a, 1) == "--abort";
@@ -61,6 +61,9 @@ pub(super) fn sync_lane(s: &S, dir: &Path, lane: &str, id: &str, io: &mut Io) ->
         return Ok(0);
     }
     prepare_commit(s, dir, id, io)?;
+    if rebase_lane(s, dir, &base, io) {
+        return synced(s, dir, id, lane, io);
+    }
     let msg = format!("chore(lanes): merge {base} into radin/{lane}");
     if gx(
         dir,
@@ -76,6 +79,50 @@ pub(super) fn sync_lane(s: &S, dir: &Path, lane: &str, id: &str, io: &mut Io) ->
     }
     g(dir, &["merge", "--abort"]);
     Err(die(format!("cannot merge {base} into radin/{lane}")))
+}
+
+/// Replays the lane's own commits on the base so the base history stays linear; a conflict aborts and leaves the merge path to the merge agent.
+/// Moves each recorded `commit` of `completed.json` with its rebased commit, because a done hash must stay reachable from the base.
+fn rebase_lane(s: &S, dir: &Path, base: &str, io: &mut Io) -> bool {
+    let range = format!("{base}..HEAD");
+    let list = |d: &Path| {
+        gt(d, &["rev-list", "--reverse", &range])
+            .lines()
+            .map(str::to_string)
+            .collect::<Vec<_>>()
+    };
+    let old = list(dir);
+    if old.is_empty() {
+        return false;
+    }
+    if !gx(dir, &["rebase", "--no-verify", base], io) {
+        g(dir, &["rebase", "--abort"]);
+        return false;
+    }
+    let new = list(dir);
+    if new.len() == old.len() {
+        remap_completed(s, &old, &new);
+    }
+    true
+}
+
+fn remap_completed(s: &S, old: &[String], new: &[String]) {
+    let moved: String = store::read_lines(&s.completed)
+        .iter()
+        .map(|l| {
+            let h = store::get(l, "commit");
+            let hit = old.iter().position(|o| h.len() >= 7 && o.starts_with(&h));
+            let from = format!("\"commit\":\"{h}\"");
+            match hit {
+                Some(i) => format!(
+                    "{}\n",
+                    l.replacen(&from, &format!("\"commit\":\"{}\"", &new[i][..h.len()]), 1)
+                ),
+                None => format!("{l}\n"),
+            }
+        })
+        .collect();
+    let _ = store::write_atomic(&s.completed, &moved);
 }
 
 fn synced(s: &S, dir: &Path, id: &str, lane: &str, io: &mut Io) -> R {

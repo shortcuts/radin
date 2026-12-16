@@ -403,6 +403,25 @@ fn lane_sync_merges_main_into_the_lane_only_when_main_moved() {
 }
 
 #[test]
+fn lane_sync_rebases_a_lane_with_work_and_follows_its_done_hash() {
+    let w = W::new();
+    epics(&w);
+    w.lane_mode("lanes");
+    let wt = lane_tree(&w, "a-one");
+    commit_in(&w, &wt, "a.txt", "a\n");
+    let old = w.git_at(&wt, &["rev-parse", "--short=12", "HEAD"]);
+    assert_eq!(w.state(&["task-done", "a-one", &old]).code, 0);
+    commit_in(&w, &w.p, "m.txt", "main\n");
+    let r = w.state(&["lane-sync", "a-two"]);
+    assert!(r.out.starts_with("synced\tea\t"), "{}", r.all());
+    assert_eq!(w.git_at(&wt, &["rev-list", "--merges", "main..HEAD"]), "");
+    let new = w.git_at(&wt, &["rev-parse", "--short=12", "HEAD"]);
+    assert_ne!(old, new);
+    let shown = w.state(&["completed-show", "a-one"]).out;
+    assert!(shown.contains(&new) && !shown.contains(&old), "{shown}");
+}
+
+#[test]
 fn lane_sync_hands_a_conflict_to_the_merge_agent_and_finishes_or_aborts() {
     let w = W::new();
     epics(&w);
