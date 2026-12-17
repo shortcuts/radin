@@ -283,6 +283,13 @@ pub const ACTIONS: &[Action] = &[
         List,
     ),
     Action::new(
+        "sort-run",
+        &[ch('O')],
+        "sort by execution order",
+        "view",
+        List,
+    ),
+    Action::new(
         "sort-created",
         &[ch('A')],
         "sort by creation order",

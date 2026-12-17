@@ -1,7 +1,8 @@
 use super::actions::{self, Scope};
 use super::app::App;
-use super::model::{DoneRow, Mode, Overlay, Row, CATEGORIES};
-use super::text::{age_cell, clean, dwidth, fit, wrap_at, MdStyle};
+use super::detail::{run_glyph, Tone};
+use super::model::{DoneRow, Mode, Overlay, Row};
+use super::text::{clean, dwidth, fit, wrap_at, MdStyle};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -142,48 +143,83 @@ fn header(app: &App) -> String {
     h
 }
 
-struct Prefix {
-    text: String,
-    at: usize,
+const DEP_W: usize = 11;
+/// Below this inner width the dependency column goes too.
+const DEP_MIN_IW: usize = 40;
+
+/// Where each column starts and how wide the title between them is.
+struct Cols {
+    /// Cursor bar, glyph and the execution number with its gap.
+    pre: usize,
+    order_w: usize,
+    deps: bool,
 }
 
-fn row_prefix(app: &App, i: usize) -> Prefix {
-    let m = &app.m;
-    let Row::Task(ti) = m.rows[i] else {
-        return Prefix {
-            text: String::new(),
-            at: 0,
-        };
-    };
-    let t = &m.tasks[ti];
-    let conn = match (t.epic.is_empty(), m.rows.get(i + 1)) {
-        (true, _) => "",
-        (false, None | Some(Row::Epic(_))) => "\u{2514}\u{2500}\u{2500} ",
-        _ => "\u{251c}\u{2500}\u{2500} ",
-    };
-    let lead = " ".to_string();
-    let cell = |s: &str, w: usize| {
-        let s = fit(s, w);
-        format!("{s}{}", " ".repeat(w - dwidth(s)))
-    };
-    let age = age_cell(&t.created, m.now);
-    Prefix {
-        at: lead.len(),
-        text: format!(
-            "{lead}{} {} {} {conn}",
-            cell(&t.prio, 2),
-            cell(&t.cat, 9),
-            cell(&age, 4)
-        ),
+impl Cols {
+    fn new(app: &App, iw: usize) -> Cols {
+        let order_w = app.m.order.len().to_string().len().max(2);
+        Cols {
+            pre: 3 + order_w + 2,
+            order_w,
+            deps: iw >= DEP_MIN_IW,
+        }
+    }
+
+    fn suffix(&self) -> usize {
+        usize::from(self.deps) * (1 + DEP_W)
+    }
+
+    /// Room for a title after the tree guide of `guide` columns.
+    fn title_w(&self, iw: usize, guide: usize) -> usize {
+        iw.saturating_sub(self.pre + guide + self.suffix()).max(8)
     }
 }
 
-/// Screen lines a row needs: an epic header never wraps, a title wraps into the columns right of the prefix, capped at three.
+/// `\u{2190} 3 7 +2`: the execution numbers of the first two tasks this one waits on besides the one it hangs under, then how many more.
+fn deps_cell(app: &App, t: &super::task::Task, parent: Option<usize>) -> String {
+    let up = parent.map(|p| app.m.tasks[p].id.as_str());
+    let mut nums: Vec<usize> = t
+        .deps
+        .split([',', ' '])
+        .filter(|id| Some(*id) != up)
+        .filter_map(|id| app.m.order.get(id).copied())
+        .collect();
+    nums.sort_unstable();
+    if nums.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from("\u{2190}");
+    for n in nums.iter().take(2) {
+        out += &format!(" {n}");
+    }
+    if nums.len() > 2 {
+        out += &format!(" +{}", nums.len() - 2);
+    }
+    out
+}
+
+fn tone(pal: &super::palette::Palette, t: Tone) -> Style {
+    match t {
+        Tone::Dim => pal.dim,
+        Tone::Key => pal.key,
+        Tone::Ok => pal.ok,
+        Tone::Warn => pal.warn,
+        Tone::Bad => pal.bad,
+        Tone::Cat(i) => pal.cat[i.min(4)],
+        Tone::Prio(i) => pal.prio[i.min(2)],
+    }
+}
+
+fn status_glyph(app: &App, t: &super::task::Task) -> (char, Style) {
+    let (g, t) = run_glyph(&app.m, t);
+    (g, tone(&app.pal, t))
+}
+
 fn row_lines(app: &App, i: usize, iw: usize) -> usize {
     let Row::Task(ti) = app.m.rows[i] else {
         return 1;
     };
-    let avail = iw.saturating_sub(dwidth(&row_prefix(app, i).text)).max(8);
+    let avail = Cols::new(app, iw).title_w(iw, dwidth(&app.m.tree[i].0));
     let title = clean(&app.m.tasks[ti].title);
     let mut t = title.as_str();
     let mut n = 0;
@@ -230,17 +266,16 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
             ))
         };
         line(buf, 1, 2, iw, &empty, pal.dim, &[]);
-        used = 1;
+        return;
     }
+    let cols = Cols::new(app, iw);
     for i in app.m.top..app.m.rows.len() {
         if used >= list_h {
             break;
         }
-        let base = if i == app.m.sel {
-            pal.sel
-        } else {
-            Style::new()
-        };
+        let on = i == app.m.sel;
+        let base = if on { pal.sel } else { Style::new() };
+        let cursor = if on { "\u{258c}" } else { " " };
         let ti = match &app.m.rows[i] {
             Row::Epic(e) => {
                 let mark = if app.m.collapsed.contains(e) {
@@ -249,7 +284,9 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                     "\u{25be}"
                 };
                 let total = app.m.kids(e);
-                let count = if app.m.search.trim().is_empty() {
+                let count = if total == 0 {
+                    "empty".to_string()
+                } else if app.m.search.trim().is_empty() {
                     total.to_string()
                 } else {
                     let m = &app.m;
@@ -260,7 +297,16 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                         .count();
                     format!("{shown}/{total}")
                 };
-                let text = clean(&format!(" {mark} epic: {e}  ({count})"));
+                let name = clean(e);
+                let after = app.m.epic_deps(e);
+                let after = if after.is_empty() {
+                    String::new()
+                } else {
+                    format!("  after {}", after.replace(',', ", "))
+                };
+                let text = format!("{cursor}{mark} {name}  {count}{after}");
+                let name_end = dwidth(&format!("{cursor}{mark} {name}"));
+                let head = if total == 0 { pal.dim } else { pal.epic };
                 line(
                     buf,
                     1,
@@ -268,48 +314,66 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                     iw,
                     &text,
                     base,
-                    &[(0, dwidth(&text), pal.epic)],
+                    &[
+                        (0, 1, pal.key),
+                        (1, name_end - 1, head),
+                        (name_end, dwidth(&text) - name_end, pal.dim),
+                    ],
                 );
                 used += 1;
                 continue;
             }
             Row::Task(ti) => *ti,
         };
-        let pre = row_prefix(app, i);
-        let ind = dwidth(&pre.text);
-        let avail = iw.saturating_sub(ind).max(8);
-        let dim = if i == app.m.sel {
-            Style::new()
-        } else {
-            pal.dim
-        };
         let t = &app.m.tasks[ti];
+        let (glyph, gstyle) = status_glyph(app, t);
+        let guide = app.m.tree[i].0.clone();
+        let gw = dwidth(&guide);
+        let avail = cols.title_w(iw, gw);
         let title = clean(&t.title);
         let mut rest = title.as_str();
-        for ln in 0..row_lines(app, i, iw) {
+        let n = row_lines(app, i, iw);
+        let num = app
+            .m
+            .order
+            .get(&t.id)
+            .map_or("\u{b7}".to_string(), |o| o.to_string());
+        for ln in 0..n {
             if used >= list_h {
                 break;
             }
             let cut = wrap_at(rest, avail);
-            let (text, spans) = if ln == 0 {
-                let cat_w = dwidth(fit(&t.cat, 9));
-                let text = format!("{}{}", pre.text, &rest[..cut]);
-                let spans = vec![
-                    (pre.at, 2, pal.prio_style(&t.prio)),
-                    (
-                        pre.at + 3,
-                        cat_w,
-                        pal.cat[CATEGORIES.iter().position(|c| *c == t.cat).unwrap_or(4)],
-                    ),
-                    (pre.at + 13, ind - pre.at - 13, dim),
+            let chunk = &rest[..cut];
+            let pad = " ".repeat(avail.saturating_sub(dwidth(chunk)));
+            let y = 2 + used;
+            if ln == 0 {
+                let dep = if cols.deps {
+                    let cell = deps_cell(app, t, app.m.tree[i].1);
+                    format!(" {:<DEP_W$}", fit(&cell, DEP_W))
+                } else {
+                    String::new()
+                };
+                let text = format!(
+                    "{cursor}{glyph} {num:>ow$}  {guide}{chunk}{pad}{dep}",
+                    ow = cols.order_w
+                );
+                let mut spans = vec![
+                    (0, 1, pal.key),
+                    (1, 1, gstyle),
+                    (3, cols.order_w, pal.dim),
+                    (cols.pre, gw, pal.dim),
                 ];
-                (text, spans)
+                if cols.deps {
+                    spans.push((cols.pre + gw + avail + 1, DEP_W, pal.dim));
+                }
+                line(buf, 1, y, iw, &text, base, &spans);
             } else {
-                let text = format!("{}{}", " ".repeat(ind), &rest[..cut]);
-                let n = dwidth(&text);
-                (text, vec![(0, n, dim)])
-            };
-            line(buf, 1, 2 + used, iw, &text, base, &spans);
+                let cont = guide
+                    .replace('\u{251c}', "\u{2502}")
+                    .replace(['\u{2514}', '\u{2500}'], " ");
+                let text = format!("{}{cont}{chunk}", " ".repeat(cols.pre));
+                line(buf, 1, y, iw, &text, base, &[(cols.pre, gw, pal.dim)]);
+            }
             rest = rest[cut..].trim_start_matches(' ');
             used += 1;
         }
@@ -337,16 +401,20 @@ fn detail_pane(buf: &mut Buffer, app: &mut App, x: usize, width: usize, h: usize
         }
         let md = match l.style {
             MdStyle::Plain => Style::new(),
-            _ if !color => Style::new(),
+            MdStyle::Title if !color => Style::new().add_modifier(Modifier::BOLD),
+            MdStyle::Title => pal.strong,
+            MdStyle::Bold if color => pal.title,
             MdStyle::Bold => Style::new().add_modifier(Modifier::BOLD),
+            _ if !color => Style::new(),
             MdStyle::Dim => Style::new().add_modifier(Modifier::DIM),
         };
-        let span = match (l.mark, l.label) {
+        let mut spans: Vec<Span> = vec![match (l.mark, l.label) {
             (Some(at), _) => (at, 4, pal.title),
             (None, n) if n > 0 => (0, n, pal.dim),
             _ => (0, dwidth(&l.text), md),
-        };
-        line(buf, x, y, width, &l.text, Style::new(), &[span]);
+        }];
+        spans.extend(l.spans.iter().map(|&(at, n, t)| (at, n, tone(&pal, t))));
+        line(buf, x, y, width, &l.text, Style::new(), &spans);
     }
 }
 
@@ -516,70 +584,92 @@ fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     let iw = w - 2;
     let rows = sh.saturating_sub(6).min(12);
     let top = sel.saturating_sub(rows - 1);
+    for y in 1..rows + 5 {
+        line(buf, x, y, w, "", pal.pop, &[]);
+    }
     boxed(buf, app, 1, x, rows + 2, w, "commands");
     put(
         buf,
         x,
         3,
         &format!("\u{251c}{}\u{2524}", "\u{2500}".repeat(iw)),
-        pal.border,
+        pal.border.patch(pal.pop),
     );
     let input = clean(&query);
-    let prompt = format!(" \u{203a} {input}");
+    let prompt = format!("  \u{203a} {input}");
     let cur = dwidth(&prompt);
     let text = if input.is_empty() {
-        format!("{prompt}type a command")
+        format!("{prompt}Search commands")
     } else {
         prompt.clone()
     };
-    let spans = [(1, 1, pal.key), (cur, iw.saturating_sub(cur), pal.dim)];
+    let text = format!("{text}{}", " ".repeat(iw.saturating_sub(dwidth(&text))));
+    let spans = [
+        (2, 1, pal.key),
+        (
+            3,
+            iw.saturating_sub(3),
+            pal.pop.add_modifier(Modifier::BOLD),
+        ),
+        (cur, iw.saturating_sub(cur), pal.dim),
+    ];
     let spans = if input.is_empty() {
         &spans[..]
     } else {
-        &spans[..1]
+        &spans[..2]
     };
-    let text = format!("{text}{}", " ".repeat(iw.saturating_sub(dwidth(&text))));
-    line(buf, x + 1, 2, iw, &text, Style::new(), spans);
-    for i in 0..rows {
-        line(buf, x + 1, 4 + i, iw, &" ".repeat(iw), Style::new(), &[]);
-    }
+    line(buf, x + 1, 2, iw, &text, pal.pop, spans);
     if items.is_empty() {
-        line(buf, x + 1, 4, iw, "  no matching command", pal.dim, &[]);
+        line(
+            buf,
+            x + 1,
+            4,
+            iw,
+            "  no matching command",
+            pal.dim.patch(pal.pop),
+            &[],
+        );
     }
-    const KEY_W: usize = 6;
-    const GROUP_W: usize = 5;
-    let room = iw.saturating_sub(KEY_W + GROUP_W + 7);
+    const KEY_W: usize = 8;
+    const GROUP_W: usize = 6;
+    // Cursor bar, group, label, keys, each with a gap so the eye can follow a column.
+    let room = iw.saturating_sub(3 + GROUP_W + 2 + KEY_W + 2);
     for (i, a) in items.iter().skip(top).take(rows).enumerate() {
         let on = top + i == sel;
         let label = fit(a.label, room);
         let keys = a.keys_label();
+        let label_at = 3 + GROUP_W + 2;
         let text = format!(
-            " {} {label}{} {keys:>KEY_W$}  {:<GROUP_W$} ",
+            " {} {:<GROUP_W$}  {label}{} {keys:>KEY_W$}  ",
             if on { "\u{258c}" } else { " " },
+            a.group,
             " ".repeat(room - dwidth(label)),
-            a.group
         );
-        let key_at = 3 + room + 1 + KEY_W.saturating_sub(dwidth(&keys));
+        let key_at = label_at + room + 1 + KEY_W.saturating_sub(dwidth(&keys));
         let mut spans: Vec<Span> = vec![
             (1, 1, pal.key),
+            (3, GROUP_W, pal.dim),
             (key_at, dwidth(&keys), pal.key),
-            (
-                key_at + dwidth(&keys) + 2,
-                GROUP_W,
-                if on { Style::new() } else { pal.dim },
-            ),
         ];
         let hl = pal.key.add_modifier(Modifier::UNDERLINED);
         for c in hit_chars(label, &query) {
-            let col = 3 + dwidth(&label.chars().take(c).collect::<String>());
+            let col = label_at + dwidth(&label.chars().take(c).collect::<String>());
             spans.push((col, 1, hl));
         }
-        let base = if on { pal.sel } else { Style::new() };
+        let base = if on { pal.sel } else { pal.pop };
         line(buf, x + 1, 4 + i, iw, &text, base, &spans);
     }
+    let hint = " \u{2191}\u{2193} move  \u{21b5} run  esc close ";
+    put(buf, x + 2, 4 + rows, hint, pal.dim.patch(pal.pop));
     let count = format!(" {}/{} ", items.len(), total);
-    if dwidth(&count) + 4 <= w {
-        put(buf, x + w - 2 - dwidth(&count), 4 + rows, &count, pal.dim);
+    if dwidth(&count) + dwidth(hint) + 6 <= w {
+        put(
+            buf,
+            x + w - 2 - dwidth(&count),
+            4 + rows,
+            &count,
+            pal.dim.patch(pal.pop),
+        );
     }
     Some(((x + 1 + cur).min(sw - 1) as u16, 2))
 }

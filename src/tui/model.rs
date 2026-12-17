@@ -14,6 +14,8 @@ pub enum Mode {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Sort {
+    /// The order `backlog order` would run the tasks in.
+    Run,
     Created,
     Priority,
     Category,
@@ -23,6 +25,7 @@ pub enum Sort {
 impl Sort {
     pub fn name(self) -> &'static str {
         match self {
+            Sort::Run => "run",
             Sort::Created => "created",
             Sort::Priority => "priority",
             Sort::Category => "category",
@@ -146,6 +149,10 @@ pub struct Model {
     pub msg: Option<String>,
     pub done: Vec<DoneRow>,
     pub steps: HashMap<String, Step>,
+    /// Task id to its place in the execution order, 1 first.
+    pub order: HashMap<String, usize>,
+    /// Per row: the tree guide drawn before a task's title, and the task it hangs under.
+    pub tree: Vec<(String, Option<usize>)>,
     /// Every epic, including one with no task yet, with the csv of epics it depends on.
     pub epics: Vec<(String, String)>,
     pub extra: Extra,
@@ -180,7 +187,7 @@ impl Model {
             top: 0,
             mode: Mode::List,
             overlay: Overlay::None,
-            sort: Sort::Created,
+            sort: Sort::Run,
             det_view: DetView::Body,
             det_top: 0,
             session: None,
@@ -189,6 +196,8 @@ impl Model {
             msg: None,
             done: Vec::new(),
             steps: HashMap::new(),
+            order: HashMap::new(),
+            tree: Vec::new(),
             epics: Vec::new(),
             extra: Extra::default(),
             done_sel: 0,
@@ -217,6 +226,11 @@ impl Model {
         self.tasks.sort_by(|a, b| {
             let ord = match by {
                 Sort::Created => std::cmp::Ordering::Equal,
+                Sort::Run => self
+                    .order
+                    .get(&a.id)
+                    .unwrap_or(&usize::MAX)
+                    .cmp(self.order.get(&b.id).unwrap_or(&usize::MAX)),
                 Sort::Priority => {
                     let (x, y) = (!a.prio.is_empty(), !b.prio.is_empty());
                     y.cmp(&x).then_with(|| match x {
@@ -234,7 +248,7 @@ impl Model {
         });
     }
 
-    /// Ungrouped tasks first, then one collapsible header per epic in name order followed by its children; an empty epic still gets its header.
+    /// Ungrouped tasks first, then one collapsible header per epic in name order followed by its children; an empty epic keeps its header, after every epic that holds a task, so `epic-remove` and the description editor can still reach it.
     /// A filter keeps only matching tasks and the epics that hold one, expanded, so every row on screen is a hit.
     pub fn build_rows(&mut self) {
         let filtering = !self.search.trim().is_empty();
@@ -243,10 +257,15 @@ impl Model {
             .iter()
             .map(|t| !filtering || self.search_hit(t))
             .collect();
-        let mut rows: Vec<Row> = (0..self.tasks.len())
+        let mut rows: Vec<Row> = Vec::new();
+        let mut tree: Vec<(String, Option<usize>)> = Vec::new();
+        let loose: Vec<usize> = (0..self.tasks.len())
             .filter(|&i| shown[i] && self.tasks[i].epic.is_empty())
-            .map(Row::Task)
             .collect();
+        for (i, guide, parent) in self.tree_of(&loose) {
+            rows.push(Row::Task(i));
+            tree.push((guide, parent));
+        }
         let mut epics: Vec<&str> = self
             .tasks
             .iter()
@@ -256,6 +275,22 @@ impl Model {
             .collect();
         epics.sort_unstable();
         epics.dedup();
+        // The first task an epic runs sets its place; an empty epic goes last. A stable sort keeps name order on ties.
+        let first = |e: &str| {
+            self.tasks
+                .iter()
+                .filter(|t| t.epic == e)
+                .filter_map(|t| self.order.get(&t.id))
+                .min()
+                .copied()
+        };
+        let run = self.sort == Sort::Run;
+        epics.sort_by_key(|e| {
+            (
+                self.kids(e) == 0,
+                if run { first(e) } else { None }.unwrap_or(usize::MAX),
+            )
+        });
         for e in epics {
             let kids: Vec<usize> = (0..self.tasks.len())
                 .filter(|&i| shown[i] && self.tasks[i].epic == e)
@@ -264,13 +299,83 @@ impl Model {
                 continue;
             }
             rows.push(Row::Epic(e.to_string()));
+            tree.push((String::new(), None));
             if filtering || !self.collapsed.iter().any(|c| c == e) {
-                rows.extend(kids.into_iter().map(Row::Task));
+                for (i, guide, parent) in self.tree_of(&kids) {
+                    rows.push(Row::Task(i));
+                    tree.push((guide, parent));
+                }
             }
         }
+        self.tree = tree;
         self.rows = rows;
         self.sel = self.sel.min(self.rows.len().saturating_sub(1));
         self.det_row = None;
+    }
+
+    /// `kids` in dependency-tree order: a task hangs under the dependency that runs last among the ones in `kids`, so it follows it with a guide (`├─ `, `└─ `, `│  `). A task with no such dependency is a root.
+    fn tree_of(&self, kids: &[usize]) -> Vec<(usize, String, Option<usize>)> {
+        let place = |i: usize| self.order.get(&self.tasks[i].id).copied().unwrap_or(0);
+        let parent: Vec<Option<usize>> = kids
+            .iter()
+            .map(|&k| {
+                kids.iter()
+                    .copied()
+                    .filter(|&p| {
+                        p != k
+                            && self.tasks[k]
+                                .deps
+                                .split([',', ' '])
+                                .any(|d| d == self.tasks[p].id)
+                    })
+                    .max_by_key(|&p| place(p))
+            })
+            .collect();
+        let mut out = Vec::with_capacity(kids.len());
+        let roots: Vec<usize> = kids
+            .iter()
+            .zip(&parent)
+            .filter(|(_, p)| p.is_none())
+            .map(|(&k, _)| k)
+            .collect();
+        for r in roots {
+            self.walk(r, None, "", kids, &parent, &mut out);
+        }
+        out
+    }
+
+    fn walk(
+        &self,
+        node: usize,
+        up: Option<usize>,
+        guide: &str,
+        kids: &[usize],
+        parent: &[Option<usize>],
+        out: &mut Vec<(usize, String, Option<usize>)>,
+    ) {
+        out.push((node, guide.to_string(), up));
+        let below: Vec<usize> = kids
+            .iter()
+            .zip(parent)
+            .filter(|(_, p)| **p == Some(node))
+            .map(|(&k, _)| k)
+            .collect();
+        // A root's children start at column 0; a child's continue its own guide.
+        let base = guide
+            .replace("\u{251c}\u{2500} ", "\u{2502}  ")
+            .replace("\u{2514}\u{2500} ", "   ");
+        for (j, c) in below.iter().enumerate() {
+            let last = j + 1 == below.len();
+            let g = format!(
+                "{base}{}",
+                if last {
+                    "\u{2514}\u{2500} "
+                } else {
+                    "\u{251c}\u{2500} "
+                }
+            );
+            self.walk(*c, Some(node), &g, kids, parent, out);
+        }
     }
 
     pub fn cur_task(&self) -> Option<usize> {

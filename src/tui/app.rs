@@ -10,6 +10,7 @@ use crate::paths::Namespace;
 use crate::state::Ctx;
 use crate::Out;
 use crossterm::event::KeyEvent;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
@@ -157,6 +158,18 @@ impl<'a> App<'a> {
                 })
                 .collect(),
             _ => Default::default(),
+        };
+        let (code, out_order, _) = self.bl(&["order", "--steps"], "");
+        self.m.order = if code == 0 {
+            out_order
+                .lines()
+                .filter_map(|l| {
+                    let mut f = l.split('\t');
+                    Some((f.next()?.to_string(), f.next()?.parse().ok()?))
+                })
+                .collect()
+        } else {
+            HashMap::new()
         };
         let (_, out_epics, _) = self.bl(&["epics", "--deps"], "");
         self.m.epics = out_epics
@@ -943,8 +956,9 @@ impl<'a> App<'a> {
             }
             "epic-new" => self.input("new epic id (slug, empty cancels): ", InputThen::NewEpic),
             "parallel" => self.toggle_parallel(),
-            "sort-created" | "sort-priority" | "sort-category" | "sort-title" => {
+            "sort-run" | "sort-created" | "sort-priority" | "sort-category" | "sort-title" => {
                 self.m.sort = match id {
+                    "sort-run" => Sort::Run,
                     "sort-priority" => Sort::Priority,
                     "sort-category" => Sort::Category,
                     "sort-title" => Sort::Title,

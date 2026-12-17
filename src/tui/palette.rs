@@ -11,6 +11,14 @@ pub struct Palette {
     pub border: Style,
     pub dim: Style,
     pub epic: Style,
+    /// A task's title at the top of the pane.
+    pub strong: Style,
+    /// Overlay surface: a shade off the frame, so a popup reads as a layer.
+    pub pop: Style,
+    /// Status glyph and age heat: running, warn, bad.
+    pub ok: Style,
+    pub warn: Style,
+    pub bad: Style,
     /// 21/13, 8/5, 3/2/1.
     pub prio: [Style; 3],
     /// feat, fix, chore, refactor, then an unknown category.
@@ -26,6 +34,8 @@ impl Palette {
         let set = |k: &str| env(k).filter(|v| !v.is_empty());
         if set("NO_COLOR").is_some() {
             Palette::none()
+        } else if set("COLORTERM").is_some_and(|c| c == "truecolor" || c == "24bit") {
+            Palette::github_dark()
         } else if set("TERM").is_some_and(|t| t.contains("256")) || set("COLORTERM").is_some() {
             Palette::p256()
         } else {
@@ -33,16 +43,55 @@ impl Palette {
         }
     }
 
+    /// GitHub's `dark_default` Primer colours, for a terminal that takes 24-bit colour.
+    pub fn github_dark() -> Palette {
+        let rgb = |r: u8, g: u8, b: u8| Color::Rgb(r, g, b);
+        let f = |r, g, b| Style::new().fg(rgb(r, g, b));
+        let muted = f(0x7d, 0x85, 0x90);
+        let blue = f(0x58, 0xa6, 0xff);
+        let red = f(0xf8, 0x51, 0x49);
+        let yellow = f(0xd2, 0x99, 0x22);
+        let green = f(0x3f, 0xb9, 0x50);
+        Palette {
+            color: true,
+            sel: f(0xe6, 0xed, 0xf3).bg(rgb(0x1c, 0x2b, 0x44)).bold(),
+            bar: f(0x7d, 0x85, 0x90).bg(rgb(0x16, 0x1b, 0x22)),
+            key: yellow.bold(),
+            title: blue.bold(),
+            border: f(0x30, 0x36, 0x3d),
+            dim: muted,
+            epic: f(0x79, 0xc0, 0xff).bold(),
+            strong: f(0xe6, 0xed, 0xf3).bold(),
+            pop: Style::new().bg(rgb(0x16, 0x1b, 0x22)),
+            ok: green,
+            warn: yellow,
+            bad: red,
+            prio: [red, yellow, green],
+            cat: [
+                blue,
+                f(0xf7, 0x78, 0xba),
+                muted,
+                f(0xbc, 0x8c, 0xff),
+                Style::new(),
+            ],
+        }
+    }
+
     pub fn p256() -> Palette {
         Palette {
             color: true,
-            sel: fg(231).bg(Color::Indexed(25)).bold(),
+            sel: fg(231).bg(Color::Indexed(237)).bold(),
             bar: fg(252).bg(Color::Indexed(236)),
             key: fg(214).bold(),
             title: fg(117).bold(),
             border: fg(240),
             dim: fg(244),
             epic: fg(117).bold(),
+            strong: fg(231).bold(),
+            pop: Style::new().bg(Color::Indexed(235)),
+            ok: fg(114),
+            warn: fg(221),
+            bad: fg(203),
             prio: [fg(203), fg(221), fg(114)],
             cat: [fg(75), fg(211), fg(246), fg(141), Style::new()],
         }
@@ -59,6 +108,11 @@ impl Palette {
             border: c(Color::DarkGray),
             dim: Style::new().add_modifier(Modifier::DIM),
             epic: c(Color::Cyan).bold(),
+            strong: c(Color::White).bold(),
+            pop: Style::new(),
+            ok: c(Color::Green),
+            warn: c(Color::Yellow),
+            bad: c(Color::Red),
             prio: [c(Color::Red), c(Color::Yellow), c(Color::Green)],
             cat: [
                 c(Color::Blue),
@@ -82,6 +136,11 @@ impl Palette {
             border: Style::new(),
             dim: m(Modifier::DIM),
             epic: m(Modifier::BOLD),
+            strong: m(Modifier::BOLD),
+            pop: Style::new(),
+            ok: Style::new(),
+            warn: Style::new(),
+            bad: Style::new(),
             prio: [Style::new(); 3],
             cat: [Style::new(); 5],
         }
@@ -89,11 +148,16 @@ impl Palette {
 
     /// A fixed map over the Fibonacci scale, so an unrelated task's number cannot move this one's colour.
     pub fn prio_style(&self, prio: &str) -> Style {
+        Self::prio_band(prio).map_or(Style::new(), |b| self.prio[b])
+    }
+
+    /// Index into `prio`: 0 for 13 and 21, 1 for 5 and 8, 2 for 1 to 3.
+    pub fn prio_band(prio: &str) -> Option<usize> {
         match prio {
-            "13" | "21" => self.prio[0],
-            "5" | "8" => self.prio[1],
-            "1" | "2" | "3" => self.prio[2],
-            _ => Style::new(),
+            "13" | "21" => Some(0),
+            "5" | "8" => Some(1),
+            "1" | "2" | "3" => Some(2),
+            _ => None,
         }
     }
 }
@@ -132,8 +196,15 @@ mod tests {
             fg(240)
         );
         assert_eq!(
-            Palette::from_env(&env(&[("COLORTERM", "truecolor")])).border,
+            Palette::from_env(&env(&[("COLORTERM", "yes")])).border,
             fg(240)
+        );
+        let gh = Palette::github_dark().border;
+        let tc = env(&[("COLORTERM", "truecolor"), ("TERM", "xterm-256color")]);
+        assert_eq!(Palette::from_env(&tc).border, gh);
+        assert_eq!(
+            Palette::from_env(&env(&[("COLORTERM", "24bit")])).border,
+            gh
         );
         assert_eq!(
             Palette::from_env(&env(&[("TERM", "xterm")])).border,

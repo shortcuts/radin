@@ -337,7 +337,7 @@ fn arrow_keys_move_and_switch_the_detail_view() {
 }
 
 #[test]
-fn no_color_drops_the_priority_colours_and_colour_keeps_them() {
+fn no_color_drops_every_colour_and_colour_keeps_them() {
     let fx = Fx::new();
     fx.add("feat", "low one");
     fx.bl(&["set-priority", "low-one", "1"], "");
@@ -348,7 +348,7 @@ fn no_color_drops_the_priority_colours_and_colour_keeps_them() {
     drop(t);
     let mut t = fx.tui(&[]);
     let cells = t.cells();
-    assert!(cells.contains(&vt100::Color::Idx(1)) && cells.contains(&vt100::Color::Idx(2)));
+    assert!(cells.contains(&vt100::Color::Idx(11)));
 }
 
 #[test]

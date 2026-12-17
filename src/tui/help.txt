@@ -1,13 +1,16 @@
 legend
-  The priority column is coloured by a fixed map: 21/13 red, 8/5 yellow,
-  3/2/1 green, nothing when unset or off the scale. Each category has its
-  own badge colour; an epic header row is bold cyan. 256 colours when TERM
-  or COLORTERM says so, else 16. NO_COLOR (non-empty) keeps bold, dim and
-  reverse video only.
+  Rows are a dependency tree in execution order. The number is a task's
+  place in the order. A task hangs under the dependency that runs last in
+  its epic, and "<- 3 7" lists the other places it waits on. An epic header
+  names the epics it runs after, and an empty epic sits last. ● running,
+  x failed or blocked. Type, priority, plan state and age live in the
+  detail pane. COLORTERM=truecolor gives the GitHub dark palette, else 256
+  colours when TERM says so, else 16. NO_COLOR keeps bold, dim and reverse.
   / filters the list as you type: every word must appear in the id, title
   or epic. esc at the prompt restores the last filter; esc in the list
   clears it.
-  Creation order is the default sort every start returns to.
+  Execution order is the default sort every start returns to; A returns
+  to creation order, which a mutation never moves.
   par in the header is the parallel switch radin-batch reads at its start
   (? = unreadable).
   At 100 columns or more the detail is the right-hand 60% of the screen;

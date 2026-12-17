@@ -49,6 +49,8 @@ pub enum MdStyle {
     Plain,
     Bold,
     Dim,
+    /// The task or epic name at the top of the pane.
+    Title,
 }
 
 /// One markdown source line as `(text, style, wrap indent)`; stateless, so a `#` inside a fence still renders bold.
@@ -85,6 +87,14 @@ pub fn md_line(src: &str) -> (String, MdStyle, usize) {
     (text.replace("**", ""), style, indent)
 }
 
+/// Display width of a leading `**label**`, so the pane can colour it; 0 when the line does not open with one.
+pub fn md_lead(src: &str) -> usize {
+    src.strip_prefix("**")
+        .and_then(|r| r.split_once("**"))
+        .filter(|(inner, _)| !inner.is_empty())
+        .map_or(0, |(inner, _)| dwidth(&inner.replace("**", "")))
+}
+
 fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
@@ -92,6 +102,11 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + d - 1;
     let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
     era * 146097 + doe - 719468
+}
+
+/// Whole days since the stamp; `None` when it is missing or unparsable.
+pub fn age_days(iso: &str, now: i64) -> Option<i64> {
+    parse_iso(iso).map(|e| ((now - e) / 86400).max(0))
 }
 
 /// Task age as a short cell ("5d", "3w", "8mo", "2y"); empty when the stamp is missing or unparsable.
@@ -168,6 +183,14 @@ mod tests {
             md_line("  - item"),
             ("    \u{2022} item".to_string(), MdStyle::Plain, 6)
         );
+    }
+
+    #[test]
+    fn md_lead_measures_only_a_label_that_opens_the_line() {
+        assert_eq!(md_lead("**Decision:** keep it"), 9);
+        assert_eq!(md_lead("see **Decision:** here"), 0);
+        assert_eq!(md_lead("**** x"), 0);
+        assert_eq!(md_lead("**\u{3042}**"), 2);
     }
 
     #[test]

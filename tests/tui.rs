@@ -322,7 +322,7 @@ fn slash_filters_the_list_as_typed_and_escape_restores_it() {
 }
 
 #[test]
-fn an_epics_children_render_as_a_tree() {
+fn an_epics_children_render_flat_under_their_header() {
     let fx = Fx::new();
     assert_eq!(fx.bl(&["epic-add", "ui-polish"], "ctx\n").0, 0);
     for t in ["first child", "second child", "third child"] {
@@ -332,11 +332,16 @@ fn an_epics_children_render_as_a_tree() {
     fx.add("feat", "loose task", "body");
     fx.with(|a| {
         let s = render(a, 80, 24);
-        assert_eq!(s.count("\u{251c}\u{2500}\u{2500} "), 2);
-        assert_eq!(s.count("\u{2514}\u{2500}\u{2500} "), 1);
-        let loose = s.rows.iter().find(|r| r.contains("loose task")).unwrap();
-        assert!(!loose.contains('\u{251c}') && !loose.contains('\u{2514}'));
-        assert!(s.has("epic: ui-polish") && s.has("first child"));
+        assert_eq!(
+            s.count("\u{251c}\u{2500}\u{2500} ") + s.count("\u{2514}\u{2500}\u{2500} "),
+            0
+        );
+        let col = |needle: &str| {
+            let row = s.rows.iter().find(|r| r.contains(needle)).unwrap();
+            row[..row.find(needle).unwrap()].chars().count()
+        };
+        assert_eq!(col("first child"), col("loose task"));
+        assert!(s.has("\u{25be} ui-polish  3") && s.has("first child"));
     });
 }
 
@@ -420,7 +425,7 @@ fn shift_p_sorts_by_priority_and_shift_a_returns() {
     fx.with(|a| {
         press(a, "P");
         let s = render(a, 80, 24);
-        assert!(s.has("sort:priority") && s.has("sort:priority"));
+        assert!(s.has("sort:priority"));
         let (d, b) = order(&s);
         assert!(b < d);
         press(a, "A");
@@ -432,7 +437,7 @@ fn shift_p_sorts_by_priority_and_shift_a_returns() {
     fx.with(|a| {
         let s = render(a, 80, 24);
         let (d, b) = order(&s);
-        assert!(s.has("sort:created") && d < b);
+        assert!(s.has("sort:run") && b < d);
     });
 }
 
@@ -649,9 +654,9 @@ fn a_collapsed_epic_hides_its_children_and_keeps_its_marker() {
     fx.with(|a| {
         press(a, "g\r");
         let s = render(a, 80, 24);
-        assert!(!s.has("\u{2514}\u{2500}\u{2500} ") && s.has("\u{25b8} epic: ui-polish  (1)"));
+        assert!(!s.has("nested task") && s.has("\u{25b8} ui-polish  1"));
         press(a, "\r");
-        assert!(render(a, 80, 24).has("\u{25be} epic: ui-polish"));
+        assert!(render(a, 80, 24).has("\u{25be} ui-polish"));
     });
 }
 
@@ -813,14 +818,14 @@ fn a_rejected_set_deps_cycle_shows_a_message_and_changes_nothing() {
     fx.bl(&["set-deps", "dark-mode", "broken-auth"], "");
     let before = fx.index();
     fx.with(|a| {
-        press(a, "jD \r");
+        press(a, "AD \r");
         assert!(render(a, 80, 24).has("cycle"));
     });
     assert_eq!(fx.index(), before);
 }
 
 #[test]
-fn no_color_drops_every_priority_colour() {
+fn no_color_drops_every_colour() {
     let fx = Fx::new();
     fx.add("feat", "low one", "b");
     fx.bl(&["set-priority", "low-one", "1"], "");
@@ -838,7 +843,7 @@ fn no_color_drops_every_priority_colour() {
     let none = colours(Palette::none());
     assert!(none.iter().all(|c| *c == Color::Reset));
     let p16 = colours(Palette::p16());
-    assert!(p16.contains(&Color::Red) && p16.contains(&Color::Green));
+    assert!(p16.contains(&Color::LightYellow));
 }
 
 #[test]
@@ -913,9 +918,9 @@ fn ctrl_d_scrolls_the_detail_and_leaves_the_selection_alone() {
         wide(a);
         press(a, "\u{4}");
         let s = wide(a);
-        assert!(s.has("line 20") && !s.has("planned ") && s.has("[1/2]"));
+        assert!(s.has("line 20") && !s.has("id         dark-mode") && s.has("[1/2]"));
         press(a, "\u{15}");
-        assert!(wide(a).has("planned "));
+        assert!(wide(a).has("id         dark-mode"));
     });
 }
 
@@ -1053,12 +1058,13 @@ fn a_mutation_leaves_the_row_where_it_was_and_a_creates_at_the_bottom() {
             .collect::<Vec<_>>()
     };
     fx.with(|a| {
-        press(a, "j\u{10}priority\r\r");
+        press(a, "Aj\u{10}priority\r\r");
         assert_eq!(a.m.sel, 1);
         press(a, "q");
     });
     assert!(fx.entry("broken-auth").contains("\"priority\":21"));
     fx.with(|a| {
+        press(a, "A");
         assert_eq!(titles(a), ["dark mode", "broken auth"]);
         press(a, "cj");
         assert_eq!(a.m.sel, 1);
@@ -1108,7 +1114,7 @@ fn capital_d_clears_depends_on_when_nothing_stays_marked() {
     fx.bl(&["set-deps", "dark-mode", "broken-auth"], "");
     fx.with(|a| {
         let s = {
-            press(a, "D");
+            press(a, "AjD");
             render(a, 80, 24)
         };
         assert!(
@@ -1188,11 +1194,11 @@ fn help_shows_the_key_list_and_any_key_closes_it() {
     let fx = Fx::new();
     fx.with(|a| {
         press(a, "?");
-        let s = render(a, 80, 60);
+        let s = render(a, 80, 70);
         assert_eq!(s.rows[0], "radin tui keys");
         assert!(s.has("command palette"));
         press(a, "j");
-        assert_ne!(render(a, 80, 60).rows[0], "radin tui keys");
+        assert_ne!(render(a, 80, 70).rows[0], "radin tui keys");
         press(a, "x");
         assert!(render(a, 80, 24).has("radin backlog"));
     });
@@ -1247,7 +1253,7 @@ fn the_palette_filters_actions_and_enter_runs_the_highlighted_one() {
         let s = render(a, 120, 24);
         assert!(s.has("set priority") && s.has("sort by priority") && !s.has("retitle task"));
         assert!(s.has(" 2/"));
-        assert_eq!(s.cursor, Some((31, 2)));
+        assert_eq!(s.cursor, Some((32, 2)));
         press(a, "\u{e}\u{e}\r");
         assert!(render(a, 120, 24).has("sort:priority"));
         press(a, "\u{10}pri\u{e}\u{10}\r");
@@ -1311,7 +1317,7 @@ fn the_task_pane_shows_meta_dependency_titles_dependents_and_open_decisions() {
         press(a, "j");
         let s = render(a, 140, 40);
         assert!(s.has("depends    base-thing -- base thing"), "{}", s.text());
-        assert!(s.has("planned    no -- planning needed"));
+        assert!(s.has("needs plan"));
         assert!(s.has("accept     it works") && s.has("           it is fast"));
         assert!(s.has("location   src/a.rs:3"));
         assert!(s.has("decide     ? Which cache?"));
@@ -1351,6 +1357,11 @@ fn run_status_reads_in_the_pane_and_the_header() {
             s.text()
         );
         assert!(s.has("note       needs a call"));
+        assert!(s.has("\u{2715} blocked"), "chip line: {}", s.text());
+        assert!(s
+            .rows
+            .iter()
+            .any(|r| r.contains("\u{2715}") && r.contains("dark mode")));
     });
 }
 
@@ -1368,13 +1379,61 @@ fn the_epic_pane_shows_description_epic_deps_and_children_and_an_empty_epic_gets
             s.text()
         );
         assert!(
-            s.has("tasks      1 (0 planned)") && s.has("  \u{b7}  feat      aaa child"),
+            s.has("tasks      1 (0 planned)") && s.has("  1  aaa child"),
             "{}",
             s.text()
         );
-        assert!(s.has("\u{25be} epic: ccc-epic  (0)") && s.has("epics:3"));
+        assert!(s.has("\u{25be} ccc-epic  empty") && s.has("epics:3"));
         press(a, "jj");
         assert!(render(a, 140, 30).has("depends    aaa-epic"));
+    });
+}
+
+#[test]
+fn an_empty_epic_header_sorts_after_every_epic_that_holds_a_task() {
+    let fx = Fx::new();
+    fx.two_epics();
+    assert_eq!(fx.bl(&["epic-add", "aaa-empty"], "").0, 0);
+    fx.with(|a| {
+        let text = render(a, 140, 30).text();
+        let at = |needle: &str| {
+            text.find(needle)
+                .unwrap_or_else(|| panic!("{needle}\n{text}"))
+        };
+        assert!(at("\u{25be} bbb-epic") < at("\u{25be} aaa-empty"), "{text}");
+    });
+}
+
+#[test]
+fn a_task_hangs_under_its_last_running_dependency_and_lists_the_others_as_numbers() {
+    let fx = Fx::new();
+    fx.bl(&["epic-add", "e1"], "ctx\n");
+    let ids: Vec<String> = ["base one", "base two", "joined"]
+        .iter()
+        .map(|t| {
+            let id = fx.add("feat", t, "b");
+            assert_eq!(fx.bl(&["epic-move", &id, "e1"], "").0, 0);
+            id
+        })
+        .collect();
+    assert_eq!(
+        fx.bl(
+            &["set-deps", &ids[2], &format!("{},{}", ids[0], ids[1])],
+            ""
+        )
+        .0,
+        0
+    );
+    fx.with(|a| {
+        let s = render(a, 140, 24);
+        let row = |t: &str| s.rows.iter().find(|r| r.contains(t)).unwrap().clone();
+        assert!(
+            row("joined").contains("\u{2514}\u{2500} joined"),
+            "{}",
+            s.text()
+        );
+        assert!(row("joined").contains("\u{2190} 1"), "{}", s.text());
+        assert!(!row("base two").contains('\u{2190}'));
     });
 }
 

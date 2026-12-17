@@ -1,10 +1,54 @@
 use super::model::{DetView, Mode, Model};
-use super::text::{clean, fit, md_line, wrap_at, MdStyle};
+use super::palette::Palette;
+use super::text::{age_cell, clean, dwidth, fit, md_lead, md_line, wrap_at, MdStyle};
 use crate::Out;
 use std::fs;
 
 const MAX_LINES: usize = 1024;
 const LABEL: usize = 10;
+/// Prose past this many columns reads badly, so a wide pane keeps its text in a column.
+const MEASURE: usize = 92;
+
+/// A colour role a detail span asks for; the view maps it onto the palette.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tone {
+    Dim,
+    Key,
+    Ok,
+    Warn,
+    Bad,
+    Cat(usize),
+    Prio(usize),
+}
+
+/// Status glyph, its word and its tone: running, failed or blocked, planned and ready, else waiting.
+pub fn status_of(m: &Model, t: &super::task::Task) -> (char, &'static str, Tone) {
+    match m.steps.get(&t.id).map(|s| s.status.as_str()) {
+        Some("in_progress") => ('\u{25cf}', "running", Tone::Ok),
+        Some("failed") => ('\u{2715}', "failed", Tone::Bad),
+        Some("blocked") => ('\u{2715}', "blocked", Tone::Bad),
+        _ if t.planned => ('\u{25d0}', "planned", Tone::Warn),
+        _ => ('\u{25cb}', "backlog", Tone::Dim),
+    }
+}
+
+/// Only a run state earns a glyph in a list; planning and priority stay in the pane.
+pub fn run_glyph(m: &Model, t: &super::task::Task) -> (char, Tone) {
+    match m.steps.get(&t.id).map(|s| s.status.as_str()) {
+        Some("in_progress") => ('\u{25cf}', Tone::Ok),
+        Some("failed" | "blocked") => ('\u{2715}', Tone::Bad),
+        _ => (' ', Tone::Dim),
+    }
+}
+
+/// Grey while fresh, yellow past a month, red past a quarter.
+pub fn age_tone(created: &str, now: i64) -> Tone {
+    match super::text::age_days(created, now) {
+        Some(d) if d >= 90 => Tone::Bad,
+        Some(d) if d >= 30 => Tone::Warn,
+        _ => Tone::Dim,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct DetLine {
@@ -15,6 +59,8 @@ pub struct DetLine {
     pub label: usize,
     /// Column of the active name in the `body  plan` marker line.
     pub mark: Option<usize>,
+    /// `(column, width, tone)` runs painted over the line.
+    pub spans: Vec<(usize, usize, Tone)>,
 }
 
 struct Doc {
@@ -35,13 +81,20 @@ impl Doc {
                 style: MdStyle::Plain,
                 label: 0,
                 mark: None,
+                spans: Vec::new(),
             });
         }
     }
 
     /// One markdown source line, wrapped at the pane width; each continuation indents to the content column.
     fn line(&mut self, src: &str, indent_override: Option<usize>) {
-        let (text, style, indent) = md_line(&clean(src));
+        let src = clean(src);
+        let (text, style, indent) = md_line(&src);
+        let lead = if indent_override.is_none() {
+            md_lead(&src)
+        } else {
+            0
+        };
         let indent = indent_override.unwrap_or(indent);
         let avail = self.width.saturating_sub(indent).max(8);
         let mut t = text.as_str();
@@ -63,6 +116,11 @@ impl Doc {
                 style,
                 label: 0,
                 mark: None,
+                spans: if first && lead > 0 {
+                    vec![(0, lead.min(cut), Tone::Key)]
+                } else {
+                    Vec::new()
+                },
             });
             first = false;
             t = t[cut..].trim_start_matches(' ');
@@ -70,6 +128,64 @@ impl Doc {
                 return;
             }
         }
+    }
+
+    /// The name at the top of the pane, wrapped whole.
+    fn title(&mut self, text: &str) {
+        let text = clean(text);
+        let mut rest = text.as_str();
+        while !rest.is_empty() && !self.full() {
+            let cut = wrap_at(rest, self.width);
+            self.lines.push(DetLine {
+                text: rest[..cut].to_string(),
+                rule: false,
+                style: MdStyle::Title,
+                label: 0,
+                mark: None,
+                spans: Vec::new(),
+            });
+            rest = rest[cut..].trim_start_matches(' ');
+        }
+    }
+
+    /// One line of coloured facts: status, priority, category, planning need and age.
+    fn chips(&mut self, m: &Model, t: &super::task::Task, needs_plan: bool) {
+        let (glyph, word, tone) = status_of(m, t);
+        let mut items = Vec::new();
+        if let Some(n) = m.order.get(&t.id) {
+            items.push((format!("run #{n}"), Tone::Key));
+        }
+        items.push((format!("{glyph} {word}"), tone));
+        if !t.prio.is_empty() {
+            let band = Palette::prio_band(&t.prio).map_or(Tone::Dim, Tone::Prio);
+            items.push((format!("P{}", t.prio), band));
+        }
+        let cat = super::model::CATEGORIES.iter().position(|c| *c == t.cat);
+        items.push((t.cat.clone(), Tone::Cat(cat.unwrap_or(4))));
+        if needs_plan && !t.planned {
+            items.push(("needs plan".to_string(), Tone::Warn));
+        }
+        let age = age_cell(&t.created, m.now);
+        if !age.is_empty() {
+            items.push((format!("{age} old"), age_tone(&t.created, m.now)));
+        }
+        let (mut text, mut spans) = (String::new(), Vec::new());
+        for (i, (s, tone)) in items.into_iter().enumerate() {
+            if i > 0 {
+                spans.push((dwidth(&text) + 2, 1, Tone::Dim));
+                text.push_str("  \u{b7}  ");
+            }
+            spans.push((dwidth(&text), dwidth(&s), tone));
+            text.push_str(&s);
+        }
+        self.lines.push(DetLine {
+            text,
+            rule: false,
+            style: MdStyle::Plain,
+            label: 0,
+            mark: None,
+            spans,
+        });
     }
 
     fn field(&mut self, label: &str, val: &str) {
@@ -146,23 +262,10 @@ fn task_doc(d: &mut Doc, m: &Model, ti: usize) {
             .map(|(_, v)| v.to_string())
             .collect()
     };
-    d.line(&format!("# {}", t.title), None);
+    d.title(&t.title);
+    d.chips(m, t, meta("planning").iter().any(|v| v == "needed"));
     d.rule();
-    d.field("category", &t.cat);
     d.field("id", &t.id);
-    d.field(
-        "priority",
-        if t.prio.is_empty() { "unset" } else { &t.prio },
-    );
-    let needed = meta("planning").iter().any(|v| v == "needed");
-    d.field(
-        "planned",
-        match (t.planned, needed) {
-            (true, _) => "yes",
-            (false, true) => "no -- planning needed",
-            (false, false) => "no",
-        },
-    );
     if let Some(s) = m.steps.get(&t.id) {
         d.field(
             "run",
@@ -252,7 +355,7 @@ fn task_doc(d: &mut Doc, m: &Model, ti: usize) {
 
 fn epic_doc(d: &mut Doc, m: &Model, e: &str) {
     let kids: Vec<&super::task::Task> = m.tasks.iter().filter(|t| t.epic == e).collect();
-    d.line(&format!("# epic: {e}"), None);
+    d.title(&format!("epic: {e}"));
     d.rule();
     let planned = kids.iter().filter(|t| t.planned).count();
     d.field("tasks", &format!("{} ({planned} planned)", kids.len()));
@@ -283,15 +386,16 @@ fn epic_doc(d: &mut Doc, m: &Model, e: &str) {
         d.line("(no task yet -- press m on a task to move it here)", None);
     }
     for t in kids {
-        let status = m
-            .steps
+        let (glyph, tone) = run_glyph(m, t);
+        let num = m
+            .order
             .get(&t.id)
-            .map_or(String::new(), |s| format!("  [{}]", s.status));
-        let prio = if t.prio.is_empty() { "\u{b7}" } else { &t.prio };
-        d.line(
-            &format!("{prio:>3}  {:<9} {}{status}", t.cat, t.title),
-            Some(15),
-        );
+            .map_or("\u{b7}".to_string(), |o| o.to_string());
+        let at = d.lines.len();
+        d.line(&format!("{glyph} {num:>3}  {}", t.title), Some(7));
+        if let Some(l) = d.lines.get_mut(at) {
+            l.spans = vec![(0, 1, tone), (2, 3, Tone::Dim)];
+        }
     }
 }
 
@@ -299,10 +403,7 @@ fn done_doc(d: &mut Doc, m: &Model) {
     let Some(r) = m.done.get(m.done_sel) else {
         return;
     };
-    d.line(
-        &format!("# {}", if r.title.is_empty() { &r.id } else { &r.title }),
-        None,
-    );
+    d.title(if r.title.is_empty() { &r.id } else { &r.title });
     d.rule();
     if m.extra.key != format!("done:{}", r.id) {
         return;
@@ -317,7 +418,7 @@ fn done_doc(d: &mut Doc, m: &Model) {
 
 pub fn build(m: &Model, width: usize) -> Vec<DetLine> {
     let mut d = Doc {
-        width,
+        width: width.min(MEASURE),
         lines: Vec::new(),
     };
     if m.mode == Mode::Done {
