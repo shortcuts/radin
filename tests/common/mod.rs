@@ -46,7 +46,7 @@ fn seed() -> &'static PathBuf {
         let proj = dir.join("proj");
         fs::create_dir_all(&proj).unwrap();
         for args in [
-            &["init", "-q"][..],
+            &["init", "-q", "-b", "main"][..],
             &["config", "user.email", "t@t"],
             &["config", "user.name", "t"],
             &["commit", "-q", "--allow-empty", "-m", "init"],
