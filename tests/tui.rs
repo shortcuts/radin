@@ -76,10 +76,6 @@ impl Screen {
     fn has(&self, s: &str) -> bool {
         self.text().contains(s)
     }
-
-    fn count(&self, s: &str) -> usize {
-        self.rows.iter().filter(|r| r.contains(s)).count()
-    }
 }
 
 fn render(app: &mut App, w: u16, h: u16) -> Screen {
@@ -322,7 +318,7 @@ fn slash_filters_the_list_as_typed_and_escape_restores_it() {
 }
 
 #[test]
-fn an_epics_children_render_flat_under_their_header() {
+fn an_epics_children_hang_in_a_tree_under_their_header() {
     let fx = Fx::new();
     assert_eq!(fx.bl(&["epic-add", "ui-polish"], "ctx\n").0, 0);
     for t in ["first child", "second child", "third child"] {
@@ -332,15 +328,12 @@ fn an_epics_children_render_flat_under_their_header() {
     fx.add("feat", "loose task", "body");
     fx.with(|a| {
         let s = render(a, 80, 24);
-        assert_eq!(
-            s.count("\u{251c}\u{2500}\u{2500} ") + s.count("\u{2514}\u{2500}\u{2500} "),
-            0
-        );
         let col = |needle: &str| {
             let row = s.rows.iter().find(|r| r.contains(needle)).unwrap();
             row[..row.find(needle).unwrap()].chars().count()
         };
-        assert_eq!(col("first child"), col("loose task"));
+        assert!(col("first child") > col("loose task"));
+        assert!(s.has("\u{251c}\u{2500} first child") && s.has("\u{2514}\u{2500} third child"));
         assert!(s.has("\u{25be} ui-polish  3") && s.has("first child"));
     });
 }
@@ -981,11 +974,11 @@ fn an_over_wide_token_is_cut_at_the_panes_edge_and_continues() {
     fx.seed();
     fx.write(
         "dark-mode.md",
-        &format!("{}{}\n", "A".repeat(196), "\u{e9}".repeat(5)),
+        &format!("{}{}\n", "A".repeat(190), "\u{e9}".repeat(5)),
     );
     fx.with(|a| {
         let s = wide(a);
-        assert!(s.has(&"A".repeat(68)) && !s.has(&"A".repeat(69)));
+        assert!(s.has(&"A".repeat(50)) && !s.has(&"A".repeat(51)));
         assert!(s.has(&"\u{e9}".repeat(5)));
     });
 }
@@ -1405,7 +1398,7 @@ fn an_empty_epic_header_sorts_after_every_epic_that_holds_a_task() {
 }
 
 #[test]
-fn a_task_hangs_under_its_last_running_dependency_and_lists_the_others_as_numbers() {
+fn a_task_hangs_under_its_last_running_dependency() {
     let fx = Fx::new();
     fx.bl(&["epic-add", "e1"], "ctx\n");
     let ids: Vec<String> = ["base one", "base two", "joined"]
@@ -1432,8 +1425,13 @@ fn a_task_hangs_under_its_last_running_dependency_and_lists_the_others_as_number
             "{}",
             s.text()
         );
-        assert!(row("joined").contains("\u{2190} 1"), "{}", s.text());
-        assert!(!row("base two").contains('\u{2190}'));
+        assert!(!s.text().contains('\u{2190}'), "{}", s.text());
+        assert!(
+            row("base one").contains("\u{251c}\u{2500} base one"),
+            "{}",
+            s.text()
+        );
+        assert!(row("base two").contains("\u{2502}"), "{}", s.text());
     });
 }
 

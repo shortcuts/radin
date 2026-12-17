@@ -44,6 +44,14 @@ pub fn fit(text: &str, width: usize) -> &str {
     text
 }
 
+/// `text` cut to `width` columns with a trailing `\u{2026}` when it does not fit.
+pub fn ellipsize(text: &str, width: usize) -> String {
+    if dwidth(text) <= width {
+        return text.to_string();
+    }
+    format!("{}\u{2026}", fit(text, width.saturating_sub(1)))
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MdStyle {
     Plain,
@@ -149,6 +157,13 @@ mod tests {
     fn wrap_cuts_one_long_word_mid_word() {
         assert_eq!(wrap_at("abcdefgh", 3), 3);
         assert_eq!(wrap_at("\u{3042}\u{3042}", 1), 3);
+    }
+
+    #[test]
+    fn ellipsize_keeps_what_fits_and_ends_a_cut_title_with_an_ellipsis() {
+        assert_eq!(ellipsize("abc", 3), "abc");
+        assert_eq!(ellipsize("abcd", 3), "ab\u{2026}");
+        assert_eq!(ellipsize("\u{3042}\u{3042}\u{3042}", 4), "\u{3042}\u{2026}");
     }
 
     #[test]

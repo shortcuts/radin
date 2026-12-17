@@ -301,7 +301,7 @@ impl Model {
             rows.push(Row::Epic(e.to_string()));
             tree.push((String::new(), None));
             if filtering || !self.collapsed.iter().any(|c| c == e) {
-                for (i, guide, parent) in self.tree_of(&kids) {
+                for (i, guide, parent) in epic_tree(self.tree_of(&kids)) {
                     rows.push(Row::Task(i));
                     tree.push((guide, parent));
                 }
@@ -519,4 +519,27 @@ impl Model {
             self.sel = i;
         }
     }
+}
+
+/// Hangs a whole epic's tasks under its header: each root gets `\u{251c}\u{2500} ` or `\u{2514}\u{2500} `, and its subtree carries the root's line down as `\u{2502}  `.
+fn epic_tree(rows: Vec<(usize, String, Option<usize>)>) -> Vec<(usize, String, Option<usize>)> {
+    let last_root = rows.iter().rposition(|(_, g, _)| g.is_empty());
+    let mut lead = "";
+    rows.into_iter()
+        .enumerate()
+        .map(|(n, (i, g, up))| {
+            if g.is_empty() {
+                let last = Some(n) == last_root;
+                lead = if last { "   " } else { "\u{2502}  " };
+                let own = if last {
+                    "\u{2514}\u{2500} "
+                } else {
+                    "\u{251c}\u{2500} "
+                };
+                (i, own.to_string(), up)
+            } else {
+                (i, format!("{lead}{g}"), up)
+            }
+        })
+        .collect()
 }

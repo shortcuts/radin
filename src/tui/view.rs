@@ -2,13 +2,11 @@ use super::actions::{self, Scope};
 use super::app::App;
 use super::detail::{run_glyph, Tone};
 use super::model::{DoneRow, Mode, Overlay, Row};
-use super::text::{clean, dwidth, fit, wrap_at, MdStyle};
+use super::text::{clean, dwidth, ellipsize, fit, MdStyle};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::Frame;
-
-const ROW_MAX_LINES: usize = 3;
 
 type Span = (usize, usize, Style);
 
@@ -41,6 +39,15 @@ fn line(buf: &mut Buffer, x: usize, y: usize, w: usize, text: &str, base: Style,
                 st,
             );
         }
+    }
+}
+
+/// The list gets 55% so wrapped titles stay readable; detail prose wraps cheaply.
+fn list_width(w: usize, split: bool) -> usize {
+    if split {
+        w * 11 / 20
+    } else {
+        w
     }
 }
 
@@ -143,60 +150,8 @@ fn header(app: &App) -> String {
     h
 }
 
-const DEP_W: usize = 11;
-/// Below this inner width the dependency column goes too.
-const DEP_MIN_IW: usize = 40;
-
-/// Where each column starts and how wide the title between them is.
-struct Cols {
-    /// Cursor bar, glyph and the execution number with its gap.
-    pre: usize,
-    order_w: usize,
-    deps: bool,
-}
-
-impl Cols {
-    fn new(app: &App, iw: usize) -> Cols {
-        let order_w = app.m.order.len().to_string().len().max(2);
-        Cols {
-            pre: 3 + order_w + 2,
-            order_w,
-            deps: iw >= DEP_MIN_IW,
-        }
-    }
-
-    fn suffix(&self) -> usize {
-        usize::from(self.deps) * (1 + DEP_W)
-    }
-
-    /// Room for a title after the tree guide of `guide` columns.
-    fn title_w(&self, iw: usize, guide: usize) -> usize {
-        iw.saturating_sub(self.pre + guide + self.suffix()).max(8)
-    }
-}
-
-/// `\u{2190} 3 7 +2`: the execution numbers of the first two tasks this one waits on besides the one it hangs under, then how many more.
-fn deps_cell(app: &App, t: &super::task::Task, parent: Option<usize>) -> String {
-    let up = parent.map(|p| app.m.tasks[p].id.as_str());
-    let mut nums: Vec<usize> = t
-        .deps
-        .split([',', ' '])
-        .filter(|id| Some(*id) != up)
-        .filter_map(|id| app.m.order.get(id).copied())
-        .collect();
-    nums.sort_unstable();
-    if nums.is_empty() {
-        return String::new();
-    }
-    let mut out = String::from("\u{2190}");
-    for n in nums.iter().take(2) {
-        out += &format!(" {n}");
-    }
-    if nums.len() > 2 {
-        out += &format!(" +{}", nums.len() - 2);
-    }
-    out
-}
+/// Cursor bar, glyph and a gap come before the tree guide.
+const PRE: usize = 3;
 
 fn tone(pal: &super::palette::Palette, t: Tone) -> Style {
     match t {
@@ -215,45 +170,15 @@ fn status_glyph(app: &App, t: &super::task::Task) -> (char, Style) {
     (g, tone(&app.pal, t))
 }
 
-fn row_lines(app: &App, i: usize, iw: usize) -> usize {
-    let Row::Task(ti) = app.m.rows[i] else {
-        return 1;
-    };
-    let avail = Cols::new(app, iw).title_w(iw, dwidth(&app.m.tree[i].0));
-    let title = clean(&app.m.tasks[ti].title);
-    let mut t = title.as_str();
-    let mut n = 0;
-    while !t.is_empty() && n < ROW_MAX_LINES {
-        t = t[wrap_at(t, avail)..].trim_start_matches(' ');
-        n += 1;
-    }
-    n.max(1)
-}
-
-/// Scrolls so every wrapped line of the selected row is on screen.
-fn clamp_top(app: &App, h: usize, iw: usize) -> usize {
+/// Scrolls so the selected row is on screen; every row is one line.
+fn clamp_top(app: &App, h: usize) -> usize {
     let sel = app.m.sel;
-    if app.m.rows.is_empty() {
-        return 0;
-    }
-    let top = app.m.top.min(sel);
-    // Walk up from the selection so a jump costs one screen of rows, not the whole gap.
-    let mut first = sel;
-    let mut used = row_lines(app, sel, iw);
-    while first > top {
-        let n = row_lines(app, first - 1, iw);
-        if used + n > h {
-            break;
-        }
-        used += n;
-        first -= 1;
-    }
-    first
+    app.m.top.min(sel).max((sel + 1).saturating_sub(h))
 }
 
 fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
     let iw = lw.saturating_sub(2);
-    app.m.top = clamp_top(app, list_h, iw);
+    app.m.top = clamp_top(app, list_h);
     let pal = app.pal.clone();
     let mut used = 0;
     if app.m.rows.is_empty() {
@@ -268,7 +193,6 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         line(buf, 1, 2, iw, &empty, pal.dim, &[]);
         return;
     }
-    let cols = Cols::new(app, iw);
     for i in app.m.top..app.m.rows.len() {
         if used >= list_h {
             break;
@@ -329,54 +253,17 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         let (glyph, gstyle) = status_glyph(app, t);
         let guide = app.m.tree[i].0.clone();
         let gw = dwidth(&guide);
-        let avail = cols.title_w(iw, gw);
-        let title = clean(&t.title);
-        let mut rest = title.as_str();
-        let n = row_lines(app, i, iw);
-        let num = app
-            .m
-            .order
-            .get(&t.id)
-            .map_or("\u{b7}".to_string(), |o| o.to_string());
-        for ln in 0..n {
-            if used >= list_h {
-                break;
-            }
-            let cut = wrap_at(rest, avail);
-            let chunk = &rest[..cut];
-            let pad = " ".repeat(avail.saturating_sub(dwidth(chunk)));
-            let y = 2 + used;
-            if ln == 0 {
-                let dep = if cols.deps {
-                    let cell = deps_cell(app, t, app.m.tree[i].1);
-                    format!(" {:<DEP_W$}", fit(&cell, DEP_W))
-                } else {
-                    String::new()
-                };
-                let text = format!(
-                    "{cursor}{glyph} {num:>ow$}  {guide}{chunk}{pad}{dep}",
-                    ow = cols.order_w
-                );
-                let mut spans = vec![
-                    (0, 1, pal.key),
-                    (1, 1, gstyle),
-                    (3, cols.order_w, pal.dim),
-                    (cols.pre, gw, pal.dim),
-                ];
-                if cols.deps {
-                    spans.push((cols.pre + gw + avail + 1, DEP_W, pal.dim));
-                }
-                line(buf, 1, y, iw, &text, base, &spans);
-            } else {
-                let cont = guide
-                    .replace('\u{251c}', "\u{2502}")
-                    .replace(['\u{2514}', '\u{2500}'], " ");
-                let text = format!("{}{cont}{chunk}", " ".repeat(cols.pre));
-                line(buf, 1, y, iw, &text, base, &[(cols.pre, gw, pal.dim)]);
-            }
-            rest = rest[cut..].trim_start_matches(' ');
-            used += 1;
+        let avail = iw.saturating_sub(PRE + gw).max(8);
+        let title = ellipsize(&clean(&t.title), avail);
+        let pad = " ".repeat(avail.saturating_sub(dwidth(&title)));
+        let text = format!("{cursor}{glyph} {guide}{title}{pad}");
+        let mut spans = vec![(0, 1, pal.key), (1, 1, gstyle), (PRE, gw, pal.dim)];
+        // "Reco:" repeats down a column; dimming it lets the part that differs read first.
+        if let Some(n) = title.find(": ").filter(|&n| dwidth(&title[..n]) <= 20) {
+            spans.push((PRE + gw, dwidth(&title[..=n]), pal.dim));
         }
+        line(buf, 1, 2 + used, iw, &text, base, &spans);
+        used += 1;
     }
 }
 
@@ -715,7 +602,7 @@ impl App<'_> {
             footer(self, buf, "^d/^u scroll  q/esc close");
         } else if self.m.mode == Mode::Done {
             let split = self.split_on();
-            let lw = if split { w * 2 / 5 } else { w };
+            let lw = list_width(w, split);
             draw_done(buf, self, lw, list_h);
             if split && !self.m.done.is_empty() {
                 detail_pane(buf, self, lw + 1, w.saturating_sub(lw + 2), list_h);
@@ -724,7 +611,7 @@ impl App<'_> {
             footer(self, buf, &actions::footer(Scope::Done, w));
         } else {
             let split = self.split_on();
-            let lw = if split { w * 2 / 5 } else { w };
+            let lw = list_width(w, split);
             bar(buf, self, 0, &header(self), Bar::Head);
             draw_list(buf, self, lw, list_h);
             if split && !self.m.rows.is_empty() {
