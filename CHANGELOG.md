@@ -1,5 +1,33 @@
 # Changelog
 
+## [4.0.0](https://github.com/shortcuts/radin/compare/v3.5.0...v4.0.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* **install:** --refresh is removed; its behavior is now the default.
+
+### Features
+
+* **companions:** add pstack sharpen and reframe, invoked by radin-record ([bbbab1e](https://github.com/shortcuts/radin/commit/bbbab1e2fc261c9a8c014458bf72c775aba5af07))
+* display running state tui ([df92877](https://github.com/shortcuts/radin/commit/df92877d9e9c1b18bba41a7b5d8c948808338ea9))
+* **install:** fetch the latest companions on every install ([96082c5](https://github.com/shortcuts/radin/commit/96082c5be2601181913135a07c1074af559f73e0))
+* **lanes:** merge every task to main and fix main inside the batch ([e94101e](https://github.com/shortcuts/radin/commit/e94101ec7145c5bd6acc02074a3b2224f4a8b2ad))
+* **state:** file a check entry on a pattern's second finding ([9cad9e4](https://github.com/shortcuts/radin/commit/9cad9e43beb2487ad8a47076082a8428ba5428fd))
+* **state:** run the lane loop through one step verb ([3e02847](https://github.com/shortcuts/radin/commit/3e02847ccbd60666a50d7560f1a7d762b8e0517e))
+* **tui:** show the backlog as a dependency tree in execution order ([e617998](https://github.com/shortcuts/radin/commit/e617998fb9d5b1c003320f47fecdee52463b35a6))
+
+
+### Bug Fixes
+
+* **host:** keep the caller's --host in nested calls ([953ce30](https://github.com/shortcuts/radin/commit/953ce30e02f42a87539e0b29331c62f7e098492b))
+* **install:** name opencode.jsonc in the merge warning ([fc14aea](https://github.com/shortcuts/radin/commit/fc14aea9d0666319d3165944ac214fa9dbfa7995))
+* **install:** skip opencode merge warnings when the jsonc already holds the entry ([4641b2f](https://github.com/shortcuts/radin/commit/4641b2f7330bfea0497909d7fe08e9fc50b263da))
+* **install:** tick every detected host by default ([28eb845](https://github.com/shortcuts/radin/commit/28eb845a07e5406a96d1f093039895c123251c3c))
+* **lanes:** resolve wip conflicts in the merge leaf and gate the session once ([f40ccab](https://github.com/shortcuts/radin/commit/f40ccab4d6b3afe4d9205ba997799d9579f2a0a7))
+* **lints:** fail when an agent doc cites a missing test or file ([bf74431](https://github.com/shortcuts/radin/commit/bf74431edddb3efe03baaaae4ac351c980a94e17))
+* rebase ([0a5fdb6](https://github.com/shortcuts/radin/commit/0a5fdb6233f7eed0cfe8c5bad3a15df38533f43e))
+
 ## [3.5.0](https://github.com/shortcuts/radin/compare/v3.4.0...v3.5.0) (2026-12-11)
 
 
