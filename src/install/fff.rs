@@ -8,7 +8,7 @@ pub(crate) const NAME: &str = "fff";
 pub(crate) const BIN: &str = "fff-mcp";
 pub(super) const CURL: &str =
     "curl -fsSL https://raw.githubusercontent.com/dmtrKovalenko/fff/main/install-mcp.sh | bash";
-/// radin upgrades the binary on `--refresh`, so the server's own startup check only adds latency.
+/// radin upgrades the binary on every install, so the server's own startup check only adds latency.
 pub(super) const ARG: &str = "--no-update-check";
 
 /// The args that add or remove radin's `fff` server through a host CLI.

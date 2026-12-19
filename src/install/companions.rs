@@ -46,10 +46,7 @@ enum Line {
 type Report = Vec<Line>;
 
 struct ToolCfg {
-    refresh: bool,
     verbose: bool,
-    path: String,
-    local_bin: PathBuf,
 }
 
 /// Runs a shell command with stdin closed. Returns whether it succeeded and its combined output.
@@ -80,13 +77,6 @@ fn tail20(log: &str) -> String {
 }
 
 fn install_tool_job(cfg: &ToolCfg, name: &str, cmd: &str, cbm_bin: Option<&Path>) -> Report {
-    let present = which_in(&cfg.path, name).is_some() || {
-        let p = cfg.local_bin.join(name);
-        fs::metadata(&p).is_ok_and(|m| m.permissions().mode() & 0o111 != 0)
-    };
-    if !cfg.refresh && present {
-        return vec![Line::Ok(format!("{name} already installed."))];
-    }
     let (ok, log) = sh(cmd, cfg.verbose, cbm_bin);
     if ok {
         return vec![Line::Ok(format!("{name} installed."))];
@@ -124,10 +114,7 @@ fn starts_with_frontmatter(p: &Path) -> bool {
 impl Session<'_> {
     fn cfg(&self) -> ToolCfg {
         ToolCfg {
-            refresh: self.o.refresh,
             verbose: self.o.verbose,
-            path: (self.c.env)("PATH").unwrap_or_default(),
-            local_bin: self.home.join(".local/bin"),
         }
     }
 
@@ -315,37 +302,34 @@ impl Session<'_> {
             return;
         }
         let state = self.plugin_state(id);
-        if !self.o.refresh && state.is_some() {
-            self.ui.ok(&format!("{name} already installed."));
+        let (cmds, done, fail) = if state.is_some() {
+            (
+                vec![
+                    "claude plugin marketplace update".to_string(),
+                    format!("claude plugin update {id}"),
+                ],
+                "updated",
+                "update",
+            )
         } else {
-            let (cmds, done, fail) = if state.is_some() {
-                (
-                    vec![
-                        "claude plugin marketplace update".to_string(),
-                        format!("claude plugin update {id}"),
-                    ],
-                    "updated",
-                    "update",
-                )
-            } else {
-                (
-                    vec![
-                        format!("claude plugin marketplace add {source}"),
-                        format!("claude plugin install {id}"),
-                    ],
-                    "installed",
-                    "install",
-                )
-            };
-            if self.run_plugin_cmds(&cmds) {
-                self.ui.ok(&format!("{name} {done}."));
-            } else {
-                self.ui.warn(&format!(
-                    "{name} {fail} failed -- radin itself is unaffected."
-                ));
-            }
-            self.plugin_list = None;
+            (
+                vec![
+                    format!("claude plugin marketplace add {source}"),
+                    format!("claude plugin install {id}"),
+                ],
+                "installed",
+                "install",
+            )
+        };
+        if self.run_plugin_cmds(&cmds) {
+            self.ui.ok(&format!("{name} {done}."));
+        } else {
+            self.ui.warn(&format!(
+                "{name} {fail} failed -- radin itself is unaffected."
+            ));
         }
+        self.plugin_list = None;
+
         if self.plugin_state(id) != Some("disabled") {
             return;
         }
@@ -366,29 +350,28 @@ impl Session<'_> {
     fn thermo(&self) -> Result<(), Stop> {
         let skills = self.claude.join("skills");
         let skill = skills.join("thermo-nuclear/SKILL.md");
-        if !self.o.refresh && skill.is_file() {
-            self.ui.ok("thermo-nuclear already installed.");
-        } else {
-            if self.which("npx").is_some() {
-                let (ok, log) = sh(THERMO_INSTALL, false, None);
-                if !ok {
-                    eprint!("{log}");
-                    return Err(Stop::Fail(1));
-                }
-                let src = skills.join("thermo-nuclear-code-quality-review");
-                if src.is_dir() {
-                    let _ = fs::remove_dir_all(skills.join("thermo-nuclear"));
-                    fs::rename(src, skills.join("thermo-nuclear"))?;
-                }
-            } else {
-                self.ui.warn("npx not found -- falling back to a direct SKILL.md download for thermo-nuclear.");
-                fs::create_dir_all(skill.parent().unwrap())?;
-                if !curl_to(THERMO_RAW, &skill) {
-                    return Err(Stop::Fail(1));
-                }
+        if self.which("npx").is_some() {
+            let (ok, log) = sh(THERMO_INSTALL, false, None);
+            if !ok {
+                eprint!("{log}");
+                return Err(Stop::Fail(1));
             }
-            self.ui.ok("thermo-nuclear installed.");
+            let src = skills.join("thermo-nuclear-code-quality-review");
+            if src.is_dir() {
+                let _ = fs::remove_dir_all(skills.join("thermo-nuclear"));
+                fs::rename(src, skills.join("thermo-nuclear"))?;
+            }
+        } else {
+            self.ui.warn(
+                "npx not found -- falling back to a direct SKILL.md download for thermo-nuclear.",
+            );
+            fs::create_dir_all(skill.parent().unwrap())?;
+            if !curl_to(THERMO_RAW, &skill) {
+                return Err(Stop::Fail(1));
+            }
         }
+        self.ui.ok("thermo-nuclear installed.");
+
         if let Ok(t) = fs::read_to_string(&skill) {
             fs::write(&skill, strip_invocation(&t))?;
         }

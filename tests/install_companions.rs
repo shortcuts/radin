@@ -124,11 +124,7 @@ fn a_failing_codex_companion_warns_exits_zero_and_still_writes_the_block() {
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.all().contains("ponytail-codex install failed"));
     assert!(s.read(".codex/AGENTS.md").contains("radin:begin"));
-    let r = run(
-        &s,
-        &["--only", "codex", "--refresh"],
-        &[("MOCK_CURL_FAIL", "caveman")],
-    );
+    let r = run(&s, &["--only", "codex"], &[("MOCK_CURL_FAIL", "caveman")]);
     assert_eq!(r.code, 0);
     assert!(r.all().contains("caveman-codex install failed"));
     assert!(has_line(&s, "rtk", "init -g --codex"));
@@ -391,7 +387,7 @@ fn a_failing_opencode_companion_warns_exits_zero_and_still_writes_the_files() {
     assert!(s.read(".config/opencode/AGENTS.md").contains("radin:begin"));
     let r = run(
         &s,
-        &["--only", "opencode", "--refresh"],
+        &["--only", "opencode"],
         &[("MOCK_CURL_FAIL", "caveman")],
     );
     assert!(r.all().contains("caveman-opencode install failed"));

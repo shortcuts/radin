@@ -75,8 +75,7 @@ impl Session<'_> {
         if ui.loud {
             print!("{out}");
         }
-        let current = !self.o.refresh
-            && !ver.is_empty()
+        let current = !ver.is_empty()
             && fs::read_to_string(&stamp).is_ok_and(|s| s == ver)
             && jsonedit::wired(&settings, &claude_json, cbm::NAME).0 == 0;
         if current {

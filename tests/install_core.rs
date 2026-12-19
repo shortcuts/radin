@@ -479,7 +479,7 @@ fn a_skill_radin_did_not_install_is_never_overwritten() {
 }
 
 #[test]
-fn update_keeps_present_companions_and_reinstalls_only_the_missing() {
+fn update_upgrades_present_companions() {
     let s = Sandbox::new();
     assert_eq!(s.install(&["--yes"]).code, 0);
     s.add("rtk");
@@ -503,26 +503,20 @@ fn update_keeps_present_companions_and_reinstalls_only_the_missing() {
     );
     let o = r.all();
     assert_eq!(r.code, 0, "{o}");
-    assert!(
-        o.contains("rtk already installed.") && o.contains("caveman already installed."),
-        "{o}"
-    );
-    assert!(!s.log("brew").contains("install rtk"));
+    assert!(!o.contains("already installed"), "{o}");
+    assert!(s.log("brew").contains("install rtk"));
+    assert!(s.log("claude").contains("plugin update caveman@caveman"));
     assert!(!s.log("claude").contains("plugin install"));
-    assert!(o.contains("thermo-nuclear already installed."));
+    assert!(s.log("npx").contains("skills@latest add"));
 }
 
 #[test]
-fn a_foreign_cli_link_stays_and_refresh_reinstalls_present_tools() {
+fn a_foreign_cli_link_stays_and_present_tools_reinstall() {
     let s = Sandbox::new();
     s.put(".local/bin/radin", "someone else's");
     s.add("rtk");
     s.add("codebase-memory-mcp");
-    let r = s.run_env(
-        &["install", "--yes", "--refresh"],
-        "",
-        &[("MOCK_CBM", "fail-install")],
-    );
+    let r = s.run_env(&["install", "--yes"], "", &[("MOCK_CBM", "fail-install")]);
     let o = r.all();
     assert_eq!(r.code, 0, "{o}");
     assert_eq!(s.read(".local/bin/radin"), "someone else's");

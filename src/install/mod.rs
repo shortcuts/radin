@@ -27,7 +27,7 @@ use ui::Ui;
 
 const STEP_TOTAL: usize = 6;
 
-const USAGE: &str = "usage: radin install [--yes] [--verbose] [--details] [--update] [--refresh] [--list] [--dry-run] [--force] [--lane-cap N] [--only ID[,ID...]]\nhosts: claude codex opencode\n";
+const USAGE: &str = "usage: radin install [--yes] [--verbose] [--details] [--update] [--list] [--dry-run] [--force] [--lane-cap N] [--only ID[,ID...]]\nhosts: claude codex opencode\n";
 
 /// Why a run stopped. `Done` and `Abort` are quiet; `Fail` and `Err` leave a partial install behind.
 pub(crate) enum Stop {
@@ -55,7 +55,6 @@ struct Opts {
     verbose: bool,
     details: bool,
     update: bool,
-    refresh: bool,
     list: bool,
     dry: bool,
     force: bool,
@@ -78,7 +77,6 @@ fn parse(args: &[String], update: bool, details: bool) -> Result<Opts, ()> {
             "--yes" => o.yes = true,
             "--verbose" => o.verbose = true,
             "--update" => o.update = true,
-            "--refresh" => o.refresh = true,
             "--details" => o.details = true,
             "--list" => o.list = true,
             "--dry-run" => o.dry = true,
