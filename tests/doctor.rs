@@ -653,6 +653,21 @@ fn the_opencode_external_directory_rule_is_required() {
     assert!(r
         .out
         .contains("  MISSING  opencode external_directory rule"));
+    fs::remove_file(w.p(".config/opencode/opencode.json")).unwrap();
+    put(
+        &w.p(".config/opencode/opencode.jsonc"),
+        &format!(
+            "{{\"mcp\":{{\"fff\":{{}}}},\"permission\":{{\"external_directory\":{{\"{}/.radin/**\":\"allow\"}}}}}}\n",
+            w.home.display()
+        ),
+    );
+    let r = w.doctor();
+    assert_eq!(r.code, 0, "{}", r.out);
+    assert!(
+        r.out.contains("\n  fff server (opencode) found\n"),
+        "{}",
+        r.out
+    );
     put(
         &w.p("custom.json"),
         &format!(

@@ -309,6 +309,19 @@ fn a_jsonc_config_or_a_string_external_directory_stays_byte_identical_and_the_ru
         "{}",
         r.all()
     );
+    s.add("fff-mcp");
+    let done = format!(
+        "{{\"mcp\":{{\"fff\":{{\"type\":\"local\",\"command\":[\"{}\",\"--no-update-check\"]}}}},\
+         \"permission\":{{\"external_directory\":{{\"{}/.radin/**\":\"allow\"}}}}}}\n",
+        s.bin.join("fff-mcp").display(),
+        s.home.display()
+    );
+    s.put(".config/opencode/opencode.jsonc", &done);
+    let r = run(&s, &["--only", "opencode"], &[("MOCK_FAIL", "brew")]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert!(!r.all().contains("could not edit"), "{}", r.all());
+    assert_eq!(s.read(".config/opencode/opencode.jsonc"), done);
+    fs::remove_file(s.bin.join("fff-mcp")).unwrap();
     s.put(
         ".config/opencode/opencode.json",
         "{\"permission\":{\"external_directory\":\"ask\"}}\n",

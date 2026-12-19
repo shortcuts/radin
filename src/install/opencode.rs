@@ -2,7 +2,7 @@ use super::plan::St;
 use super::{Session, Stop};
 use crate::jsonedit;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// (kind, description), one agent file each. No ":" or "#", so the YAML value stays plain.
 pub const KINDS: [(&str, &str); 6] = [
@@ -65,6 +65,14 @@ impl Session<'_> {
         (!self.opencode_config.exists() && jsonc.exists()).then_some(jsonc)
     }
 
+    /// The value at `keys` in the user's `.jsonc`, when it parses as plain JSON; radin only reads it.
+    pub(super) fn jsonc_value(jsonc: &Path, keys: &[&str]) -> Option<serde_json::Value> {
+        match jsonedit::parse_file(&jsonc.to_string_lossy()) {
+            jsonedit::Parsed::Ok(v) => keys.iter().try_fold(v, |v, k| v.get(k).cloned()),
+            _ => None,
+        }
+    }
+
     /// Goes in after the companions: plugin add and cbm both write opencode's global config.
     pub(super) fn opencode_allow_rule(&mut self) -> Result<(), Stop> {
         let f = self.opencode_config.clone();
@@ -76,6 +84,16 @@ impl Session<'_> {
         }
         let refs: Vec<&str> = globs.iter().map(String::as_str).collect();
         let jsonc = self.opencode_jsonc_only();
+        if let Some(j) = &jsonc {
+            let dir = Self::jsonc_value(j, &["permission", "external_directory"]);
+            // The user wrote the rule, so the manifest does not own it and uninstall leaves it.
+            if globs
+                .iter()
+                .all(|g| dir.as_ref().and_then(|d| d.get(g)) == Some(&"allow".into()))
+            {
+                return Ok(());
+            }
+        }
         let ok = if jsonc.is_some() {
             false
         } else {

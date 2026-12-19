@@ -370,8 +370,7 @@ impl Doctor<'_, '_> {
         };
         let claude_dir = env_dir(self.c, "CLAUDE_CONFIG_DIR", self.home.clone());
         let codex = env_dir(self.c, "CODEX_HOME", self.home.join(".codex"));
-        let opencode = env_dir(self.c, "XDG_CONFIG_HOME", self.home.join(".config"))
-            .join("opencode/opencode.json");
+        let opencode = env_dir(self.c, "XDG_CONFIG_HOME", self.home.join(".config"));
         for (h, yes) in [
             (
                 "claude",
@@ -382,7 +381,12 @@ impl Doctor<'_, '_> {
                 fs::read_to_string(codex.join("config.toml"))
                     .is_ok_and(|t| t.contains("[mcp_servers.fff]")),
             ),
-            ("opencode", json_has(opencode, ["mcp", "fff"])),
+            (
+                "opencode",
+                ["opencode.json", "opencode.jsonc"]
+                    .iter()
+                    .any(|n| json_has(opencode.join("opencode").join(n), ["mcp", "fff"])),
+            ),
         ] {
             if self.host_installed(h) {
                 self.found(&format!("fff server ({h})"), yes);

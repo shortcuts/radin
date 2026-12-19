@@ -72,8 +72,12 @@ impl Session<'_> {
             let edited = (jsonc.is_none()
                 && f.parent().is_some_and(|d| fs::create_dir_all(d).is_ok()))
             .then(|| jsonedit::opencode_mcp(&f.to_string_lossy(), NAME, &[&bin, ARG], true));
+            let present = jsonc
+                .as_ref()
+                .is_some_and(|j| Self::jsonc_value(j, &["mcp", NAME]).is_some());
             match edited {
                 Some((0, out, _)) => Some(out.starts_with("ADDED")),
+                _ if present => Some(false),
                 _ => {
                     self.ui.warn(&format!(
                         "could not edit the opencode config safely: merge this server into {}:",

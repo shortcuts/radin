@@ -40,7 +40,7 @@ A new rule goes here as one bullet: the rule, then `**Why:**`. It follows `lib/r
 - **radin edits no Codex config and only backs up `hooks.json`.** **Why:** the Codex `hooks.json` shape is unverified, and no Codex binary was available to test the codebase-memory-mcp step against #1200. The backup is the only guard.
 - **Trusting new Codex hooks is the user's step.** **Why:** Codex asks the user to review new hooks once in `/hooks`.
 - **opencode agent files come from their own template, with no tools array, and deny `question` and `task`.** **Why:** Claude's tools array stops opencode 1.x booting ([caveman #386](https://github.com/JuliusBrussee/caveman/issues/386)), and a leaf that cannot ask or spawn cannot hang the router.
-- **The opencode allow rule goes in last, and an unsafe config gets the rule printed instead.** **Why:** other installers write that config too, so the last write is the restore. A JSONC or hand-shaped config is the user's.
+- **The opencode allow rule goes in last, and an unsafe config gets the rule printed instead, unless the config already holds it.** **Why:** other installers write that config too, so the last write is the restore. A JSONC or hand-shaped config is the user's.
 - **A selected host whose CLI is missing fails open.** **Why:** the user chose the host, and a missing CLI is a setup gap, not a reason to stop.
 - **Codex and opencode share one agents render.** **Why:** both read `~/.agents/skills`, so a copy per host would load twice.
 - **The agents render passes `--host agents` on every CLI call.** **Why:** Codex sets no marker radin can check.
