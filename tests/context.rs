@@ -40,7 +40,7 @@ fn context_reports_every_host_and_passes_its_own_ceiling() {
         r.out.contains("== claude: lib files")
             && r.out
                 .lines()
-                .any(|l| l.starts_with("radin-run.md") && l.ends_with("3 of 9")),
+                .any(|l| l.starts_with("radin-run.md") && l.ends_with("3 of 10")),
         "{}",
         r.out
     );

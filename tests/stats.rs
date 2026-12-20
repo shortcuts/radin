@@ -474,6 +474,20 @@ fn repo_tables_count_journal_events_and_refixed_tasks() {
             row(&["all", "1850", "529", "0", "0", "0"]),
         ]
     );
+    let sig = go(
+        &w,
+        &["--signals", "--repos-root", &rs, "--since", "2024-01-01"],
+        &stub,
+    );
+    assert_eq!(
+        table(&sig.1, "Failure notes under"),
+        vec![
+            row(&["repo", "event", "day", "task", "detail"]),
+            row(&["r1", "gate-red", "2025-01-02", "ea fix-1"]),
+            row(&["r1", "weakened", "2025-01-02", "t1", "a.rs (skip added)"]),
+        ]
+    );
+    assert!(!sig.1.contains("radin repos under"), "{}", sig.1);
 }
 
 #[test]

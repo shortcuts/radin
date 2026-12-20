@@ -1,5 +1,6 @@
 mod context;
 mod repos;
+mod signals;
 mod transcripts;
 
 use crate::{Ctx, Out};
@@ -10,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use transcripts::{scan_transcripts, tables_of};
 
-const USAGE: &str = "usage: radin stats [--since YYYY-MM-DD] [--repos-root DIR] [--no-transcripts] [--no-repos] [--no-companions]\n";
+const USAGE: &str = "usage: radin stats [--since YYYY-MM-DD] [--repos-root DIR] [--no-transcripts] [--no-repos] [--no-companions] [--signals]\n--signals prints only the user turns that redirect an agent and the newest failure notes per repo, for /radin-learn.\n";
 
 pub(crate) type Rows = Vec<Vec<String>>;
 
@@ -155,7 +156,7 @@ fn arg_err(m: &str) -> Out {
 pub fn run(c: &Ctx, args: &[String]) -> Out {
     let mut since = String::new();
     let mut repos_root = c.home.join("Documents");
-    let (mut do_tx, mut do_repos, mut do_comp) = (true, true, true);
+    let (mut do_tx, mut do_repos, mut do_comp, mut do_sig) = (true, true, true, false);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -170,8 +171,22 @@ pub fn run(c: &Ctx, args: &[String]) -> Out {
             "--no-transcripts" => do_tx = false,
             "--no-repos" => do_repos = false,
             "--no-companions" => do_comp = false,
+            "--signals" => do_sig = true,
             _ => return (1, String::new(), USAGE.into()),
         }
+    }
+    if do_sig {
+        let base = (c.env)("CLAUDE_CONFIG_DIR")
+            .filter(|d| !d.is_empty())
+            .map_or_else(|| c.home.join(".claude"), PathBuf::from);
+        let out = table(
+            "User turns that redirect an agent (newest 40 per repo; each session's opening turn skipped)",
+            &signals::corrections(&base.join("projects"), &since, 40),
+        ) + &table(
+            &format!("Failure notes under {} (newest 10 per repo and event)", repos_root.display()),
+            &signals::failures(c, &repos_root, &since, 10),
+        );
+        return (0, out, String::new());
     }
     let (mut out, mut err) = (String::new(), String::new());
     let mut roles = None;

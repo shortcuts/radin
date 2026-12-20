@@ -2,6 +2,7 @@
 # kind  name  (lib: host-neutral .txt; hostlib: rendered .md, installed per host)
 skill radin-batch
 skill radin-do
+skill radin-learn
 skill radin-plan
 skill radin-prompt-audit
 skill radin-record

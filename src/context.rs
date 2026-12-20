@@ -11,7 +11,7 @@ const USAGE: &str = "usage: radin context [--check | --repo | --refs | --signals
 
 /// Ceilings in estimated tokens per host. **Why:** the description of every skill and the radin
 /// block sit in every session, and a route is what one skill pulls in when it runs.
-const ALWAYS_CEILING: usize = 750;
+const ALWAYS_CEILING: usize = 780;
 const ROUTE_CEILING: usize = 10_200;
 
 /// Four bytes a token, a rough rule that needs no tokenizer and moves with the text.

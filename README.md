@@ -91,6 +91,7 @@ Record, plan, execute, review. Each skill runs in your own conversation, so it c
 | `/radin-do` | Record one ad-hoc prompt as a task, then execute only that task |
 | `/radin-review` | Review a commit, PR or directory. Kept findings go to the backlog |
 | `/radin-prompt-audit` | Measure the context an agent loads in this repo and audit it for dated or redundant text |
+| `/radin-learn` | Find the corrections you repeat across every radin repo on this machine, and turn them into rules or checks |
 | `/radin-stats` | Show every companion tool's savings report |
 | `/radin-teardown` | Stop a running batch: finish the current task, gate and merge, start nothing new |
 | `/radin-uninstall` | Remove what the installer put in every host's skills dir |
