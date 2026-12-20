@@ -371,12 +371,25 @@ fn commit_with_trailer(w: &W, files: &[&str], trailer: &str) {
 const JOURNAL: &str = ".radin/state/journal.jsonl";
 
 #[test]
-fn task_report_journals_a_verification_file_edit_and_a_commit_with_no_trailer() {
+fn task_report_journals_a_verification_file_edit_a_weakened_check_and_a_commit_with_no_trailer() {
     let w = W::new();
     w.plan_with(&["lib/a.sh"]);
     w.commit_files(&["lib/a.sh", "Makefile"]);
+    w.write("lib/a.sh", "# shellcheck disable=SC2086\n");
+    w.git(&["commit", "-qam", "c", "--amend"]);
+    *w.hash.borrow_mut() = w.git(&["rev-parse", "--short=12", "HEAD"]);
     assert_eq!(w.report_success().code, 0);
     let j = w.read(JOURNAL);
+    assert!(
+        j.contains(
+            "\"event\":\"weakened\",\"id\":\"t-one\",\"detail\":\"lib/a.sh (suppression added)\""
+        ),
+        "{j}"
+    );
+    assert!(w
+        .state(&["report"])
+        .out
+        .contains("Checks weakened (tests or asserts removed, skips or lint suppressions added):\n- t-one — lib/a.sh (suppression added)"));
     assert!(
         j.contains("\"event\":\"verify-edit\"") && j.contains("Makefile"),
         "{j}"

@@ -1361,15 +1361,25 @@ fn lanes_view_derives_sync_from_the_lane_worktree() {
 }
 
 #[test]
-fn a_lane_map_prints_risk_high_only_after_a_lane_task_reported_high_risk() {
+fn a_lane_map_prints_risk_high_after_a_high_risk_trailer_or_a_skip_but_not_a_suppression() {
     let w = W::new();
     merged_ea(&w);
-    assert!(!w.state(&["lane-gate", "ea", "--map"]).out.contains("risk"));
     let j = ".radin/state/journal.jsonl";
-    let line = "{\"ts\":\"2026-01-01T00:00:00Z\",\"event\":\"risk\",\"id\":\"a-two\",\"detail\":\"high\"}\n";
-    w.write(j, &format!("{}{line}", w.read(j)));
-    let map = w.state(&["lane-gate", "ea", "--map"]).out;
-    assert!(map.ends_with("\nrisk\thigh\n"), "{map}");
+    let add = |ev: &str, detail: &str| {
+        let line = format!("{{\"ts\":\"2026-01-01T00:00:00Z\",\"event\":\"{ev}\",\"id\":\"a-two\",\"detail\":\"{detail}\"}}\n");
+        w.write(j, &format!("{}{line}", w.read(j)));
+        w.state(&["lane-gate", "ea", "--map"]).out
+    };
+    assert!(!add("weakened", "src/a.rs (suppression added)").contains("risk"));
+    assert!(add("weakened", "tests/a.rs (skip added)").ends_with("\nrisk\thigh\n"));
+    let kept: String = w
+        .read(j)
+        .lines()
+        .filter(|l| !l.contains("weakened"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    w.write(j, &kept);
+    assert!(add("risk", "high").ends_with("\nrisk\thigh\n"));
 }
 
 #[test]

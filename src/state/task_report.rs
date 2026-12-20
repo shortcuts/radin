@@ -1,6 +1,6 @@
 use super::done::{record_done, task_done};
 use super::git::{dirty_files, ok, wip_commit};
-use super::plan_cover::verify_edits;
+use super::plan_cover::{verify_edits, weakened};
 use super::store::{get, num, MAX_ATTEMPTS};
 use super::{arg, die, S};
 use crate::backlog::{Fail, Io, R};
@@ -523,6 +523,18 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
                         format!("task={id}"),
                         format!("commit={hash}"),
                         format!("files={edits}"),
+                    ],
+                );
+            }
+            let weak = weakened(&s.task_dir(id), &hash);
+            if !weak.is_empty() {
+                s.journal("weakened", id, &weak);
+                s.telemetry(
+                    "weakened",
+                    &[
+                        format!("task={id}"),
+                        format!("commit={hash}"),
+                        format!("what={weak}"),
                     ],
                 );
             }

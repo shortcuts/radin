@@ -106,12 +106,16 @@ fn lane_tasks(s: &S, epic: &str, merge: &str) -> Vec<String> {
     ids
 }
 
-/// True when a task of the merged lane reported `risk=high` in its commit trailer or edited a verification file.
+/// True when a task of the merged lane reported `risk=high` in its commit trailer, edited a verification file, or removed tests or asserts or added a skip. A lint suppression alone is routine.
 fn lane_high(s: &S, epic: &str, merge: &str) -> bool {
     let ids = lane_tasks(s, epic, merge);
     s.journal_lines().iter().any(|l| {
         ids.contains(&get(l, "id"))
             && (get(l, "event") == "verify-edit"
+                || (get(l, "event") == "weakened"
+                    && ["removed)", "skip added)"]
+                        .iter()
+                        .any(|k| get(l, "detail").contains(k)))
                 || (get(l, "event") == "risk" && get(l, "detail") == "high"))
     })
 }

@@ -141,6 +141,17 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
             .map(|(i, d)| format!("- {i} — {d}"))
             .collect(),
     );
+    let mut weakened_block: Vec<String> = pick("weakened", true)
+        .iter()
+        .map(|(i, d)| format!("- {i} — {d}"))
+        .collect();
+    for h in s.read("gate-fixes").split_whitespace() {
+        let w = super::plan_cover::weakened(&s.root, h);
+        if !w.is_empty() {
+            weakened_block.push(format!("- gate fix {h} — {w}"));
+        }
+    }
+    let weakened_block = dedupe(weakened_block);
     let unstamped_block = dedupe(
         pick("unstamped", true)
             .iter()
@@ -303,6 +314,10 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
         (
             "Verification files edited (the files that judge a change; the gate rates it high risk):",
             &verify_block,
+        ),
+        (
+            "Checks weakened (tests or asserts removed, skips or lint suppressions added):",
+            &weakened_block,
         ),
         (
             "Commits with no Verified trailer (nothing records how they were checked):",

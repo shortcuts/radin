@@ -55,6 +55,126 @@ pub fn verify_edits(dir: &Path, hash: &str, plan: &[String]) -> String {
         .join(",")
 }
 
+const TEST_DEFS: &[&str] = &[
+    "def test_",
+    "async def test_",
+    "func Test",
+    "it(",
+    "test(",
+    "it.each",
+    "test.each",
+    "@Test",
+    "@test ",
+];
+const RUST_TEST_DEFS: &[&str] = &["#[test]", "#[tokio::test", "#[rstest"];
+const SKIPS: &[&str] = &[
+    "#[ignore",
+    ".skip(",
+    "xit(",
+    "xtest(",
+    "xdescribe(",
+    "@pytest.mark.skip",
+    "@unittest.skip",
+    "pytest.skip(",
+    "t.Skip(",
+    "@Disabled",
+    "@Ignore",
+];
+const SUPPRESSIONS: &[&str] = &[
+    "#[allow(",
+    "#![allow(",
+    "eslint-disable",
+    "@ts-ignore",
+    "@ts-expect-error",
+    "@ts-nocheck",
+    "# noqa",
+    "//nolint",
+    "# type: ignore",
+    "rubocop:disable",
+    "pylint: disable",
+    "@SuppressWarnings",
+    "shellcheck disable",
+];
+
+/// True when `line` holds a marker outside a string literal: a quote right before it marks a literal.
+fn marks(line: &str, markers: &[&str]) -> bool {
+    markers.iter().any(|m| {
+        line.match_indices(m)
+            .any(|(i, _)| !line[..i].ends_with(['"', '\'']))
+    })
+}
+
+/// How a unified diff weakens a check: tests or asserts removed on net, skips or lint suppressions added.
+pub fn weakened_in(diff: &str) -> Vec<String> {
+    #[derive(Default)]
+    struct F {
+        path: String,
+        tests: (usize, usize),
+        asserts: (usize, usize),
+        skip: bool,
+        suppress: bool,
+    }
+    let mut files: Vec<F> = Vec::new();
+    for l in diff.lines() {
+        if let Some(rest) = l.strip_prefix("diff --git ") {
+            let path = rest.rsplit_once(" b/").map_or(rest, |(_, b)| b);
+            files.push(F {
+                path: path.to_string(),
+                ..F::default()
+            });
+            continue;
+        }
+        let Some(f) = files.last_mut() else { continue };
+        if l.starts_with("+++") || l.starts_with("---") {
+            continue;
+        }
+        let (added, body) = match (l.strip_prefix('+'), l.strip_prefix('-')) {
+            (Some(b), _) => (true, b),
+            (_, Some(b)) => (false, b),
+            _ => continue,
+        };
+        let t = body.trim_start();
+        let in_test = is_test_path(&f.path);
+        let side = |c: &mut (usize, usize)| if added { c.0 += 1 } else { c.1 += 1 };
+        if RUST_TEST_DEFS.iter().any(|m| t.starts_with(m))
+            || (in_test && TEST_DEFS.iter().any(|m| t.starts_with(m)))
+        {
+            side(&mut f.tests);
+        }
+        if in_test && (t.contains("assert") || t.contains("expect(")) {
+            side(&mut f.asserts);
+        }
+        if added {
+            f.skip |= marks(t, SKIPS);
+            f.suppress |= marks(t, SUPPRESSIONS);
+        }
+    }
+    let mut out = Vec::new();
+    for f in files {
+        for (what, (add, del)) in [("tests", f.tests), ("asserts", f.asserts)] {
+            if del > add {
+                out.push(format!("{} ({} {what} removed)", f.path, del - add));
+            }
+        }
+        if f.skip {
+            out.push(format!("{} (skip added)", f.path));
+        }
+        if f.suppress {
+            out.push(format!("{} (suppression added)", f.path));
+        }
+    }
+    out
+}
+
+/// `weakened_in` over commit `hash`, joined with "; ".
+pub fn weakened(dir: &Path, hash: &str) -> String {
+    if hash.is_empty() {
+        return String::new();
+    }
+    let diff = g(dir, &["show", "--format=", "-U0", "--no-color", hash]).unwrap_or_default();
+    weakened_in(&diff).join("; ")
+}
+
 /// True when `file` is a plan path, or sits under a plan directory (trailing slash, or a directory in `tree`).
 pub fn plan_covers_file(tree: &Path, file: &str, plan: &[String]) -> bool {
     plan.iter().any(|p| {
@@ -109,6 +229,74 @@ mod tests {
         for p in ["src/Makefile.rs", "docs/REVIEW.md", "lib/a.sh"] {
             assert!(!is_verify_path(p), "{p}");
         }
+    }
+
+    #[test]
+    fn a_diff_that_weakens_a_check_names_each_file_and_how() {
+        let diff = r##"diff --git a/tests/a.rs b/tests/a.rs
+--- a/tests/a.rs
++++ b/tests/a.rs
+@@ -1,9 +1,2 @@
+-#[test]
+-fn one() {
+-    assert_eq!(f(), 1);
+-}
+-#[test]
+-fn two() {
+-    assert!(g());
+-}
++#[ignore]
+diff --git a/src/b.ts b/src/b.ts
+--- a/src/b.ts
++++ b/src/b.ts
+@@ -1 +1,2 @@
++// eslint-disable-next-line no-explicit-any
+ const x: any = 1;
+diff --git a/tests/c.py b/tests/c.py
+--- a/tests/c.py
++++ b/tests/c.py
+@@ -1,3 +1,3 @@
+-def test_old():
+-    assert old()
++def test_new():
++    assert new()
+diff --git a/src/m.rs b/src/m.rs
+--- a/src/m.rs
++++ b/src/m.rs
+@@ -1 +1,2 @@
++    "#[allow(", ".skip(",
+"##;
+        assert_eq!(
+            weakened_in(diff),
+            v(&[
+                "tests/a.rs (2 tests removed)",
+                "tests/a.rs (2 asserts removed)",
+                "tests/a.rs (skip added)",
+                "src/b.ts (suppression added)",
+            ])
+        );
+    }
+
+    #[test]
+    fn a_deleted_test_file_counts_and_an_empty_diff_is_clean() {
+        let diff = "\
+diff --git a/a_test.go b/a_test.go
+deleted file mode 100644
+--- a/a_test.go
++++ /dev/null
+@@ -1,3 +0,0 @@
+-func TestA(t *testing.T) {
+-\tassert.Equal(t, 1, a())
+-}
+";
+        assert_eq!(
+            weakened_in(diff),
+            v(&[
+                "a_test.go (1 tests removed)",
+                "a_test.go (1 asserts removed)"
+            ])
+        );
+        assert!(weakened_in("").is_empty());
     }
 
     #[test]
