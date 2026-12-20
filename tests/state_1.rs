@@ -386,6 +386,12 @@ fn task_report_journals_a_verification_file_edit_a_weakened_check_and_a_commit_w
         ),
         "{j}"
     );
+    let fixture = w.read(".radin/state/fixtures/t-one.json");
+    let h = w.hash.borrow().clone();
+    assert!(
+        fixture.contains(&format!("\"commit\":\"{h}\"")) && fixture.contains("\"category\":"),
+        "{fixture}"
+    );
     assert!(w
         .state(&["report"])
         .out

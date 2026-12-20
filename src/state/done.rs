@@ -300,6 +300,13 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
                 .join(" | ")
         };
         let entry = s.entry(id).unwrap_or_default();
+        if !hash.is_empty() {
+            let body = s.field(id, "TASK_BODY").unwrap_or_default();
+            let f = crate::eval::fixture(id, hash, &col(1), &title, &body, &meta);
+            let dir = s.state.join("fixtures");
+            let _ = std::fs::create_dir_all(&dir);
+            let _ = std::fs::write(dir.join(format!("{id}.json")), f);
+        }
         let claimed = s
             .dispatches(id)
             .first()

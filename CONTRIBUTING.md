@@ -51,6 +51,23 @@ candidate, which `/skill-creator` leaves open:
 Keep the edit only when the comparison favours it. A tie means the edit fails
 the no-op test in AGENTS.md: delete it.
 
+### Replay real tasks
+
+An edit to a leaf prompt (`lib/radin-prompt-*.md`, `lib/radin-leaf-contract.md`
+or a rule it includes) also replays real tasks. Each task that lands with a
+commit leaves a fixture under `.radin/state/fixtures/`, and `radin eval list`
+prints them.
+
+1. Render the candidate: `RADIN_ASSETS=$PWD ./target/debug/radin eval render /tmp/cand`.
+   The baseline is your installed `~/.radin`, or another rendered home given with `--baseline`.
+2. In a repo with fixtures, run `radin eval run --candidate /tmp/cand --check '<the repo test command>'`.
+   It prints the number of `claude -p` runs it would spend.
+3. Add `--yes` to spend them. Each trial runs in a worktree at the task's
+   parent commit, and the default is `-k 3` over the 5 newest fixtures.
+
+A fixture passes when all k trials report `SUCCESS` and pass `--check`. Keep
+the edit only when the candidate's pass^k count is at least the baseline's.
+
 ## Tune the plan review from recurring findings
 
 Run `radin state finding-classes` and read its `recurring` line. It lists the plan
