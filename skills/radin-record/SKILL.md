@@ -63,15 +63,17 @@ Settle judgment calls here, while the user is present.
 **Sharpen a vague item first.** Invoke `@@skill:reframe@@` once per epic or stub to
 name its problem and terms, then `@@skill:sharpen@@` on each of its items. Keep each
 rewrite for Step 5's body. A preference choice that sharpen leaves open is a Decision.
+Grill a stub until it splits into entries that leave no Decision open.
 
 **The test:** could the item's words name two different pieces of work, or does no
 check outside the agent show it is done? Yes: sharpen it.
 
 Apply `RADIN_LIB/radin-open-decisions.md` to each item. Look up every Fact first, in the
-repo, its docs or the API, and keep each answer for Step 5's body. Then settle the
-item's remaining Decisions now, before the next item and before Step 5's list. Keep
-every settled answer for Step 5's body. An item with no Decision asks nothing, and so
-does a stub, one deliberately deferred whole.
+repo, its docs or the API, and keep each answer for Step 5's body. Then read the code
+the item will change and tag each choice the edit forces that the entry's words do not
+show, such as a name, a scope edge, a compatibility path or an error behavior. Settle
+the item's remaining Decisions now, before the next item and before Step 5's list. Keep
+every settled answer for Step 5's body. An item with no Decision asks nothing.
 
 **Why:** `radin-batch` cannot ask mid-run, so every question left in an entry stalls
 that run. The user is present now and the batch is not.
@@ -97,8 +99,11 @@ Pick the channel for the remaining Decisions. Take the first match:
 belongs here. Step 5 asks only whether the split, the dependencies and the plan
 verdicts are right.
 
-A Decision stays open only when the user says "later" or does not answer, or when
-no user is present to ask (a sub-agent runs this skill). Then record it as one body line,
+**Never defer a Decision.** After "later", "not sure" or an unrelated reply, ask it
+again with your recommendation first. The user may instead drop the item.
+
+**The exception:** no user is present to ask (a sub-agent runs this skill). Record the
+Decision as one body line,
 `**Open decision:** <question>, <options>, <your recommendation>`, so
 `radin-batch` asks it before execution instead of guessing.
 
@@ -174,7 +179,7 @@ dependencies, the split or the plan verdicts. Step 6 reports them, and
 **Why:** a confirmation gate stalls a capture the user already asked for, and a
 user who closes the window logs nothing.
 
-An entry carries its decisions, or names what stays open. Literal content in the
+An entry carries every decision it needs. Literal content in the
 ask, such as an error string, a path, a snippet or an explicit constraint, belongs
 in the `**Raised as:**` quote before anything is appended.
 
@@ -210,8 +215,8 @@ error string, path or snippet they pasted.>
 <**Sharpened:** and Step 2's sharpen rewrite, when the item had one.>
 
 <one **Decision:** <question -- settled answer> line per Step 2 answer, one
-**Fact:** line per Step 2 lookup, then any deferred decision as an **Open decision:**
-line.>
+**Fact:** line per Step 2 lookup, then, in a sub-agent run only, each unanswered
+Decision as an **Open decision:** line.>
 EOF
 ```
 
@@ -278,6 +283,6 @@ a wrong join must lose nothing the user cared about.
 **Reply:** how many entries were logged and which items joined an open entry,
 with titles, categories, plan flags, priority and epic; each epic dependency added;
 each existing entry whose priority or deps changed, old and new value; and the
-backlog path the CLI printed; the decisions grilling settled and the questions
-left open, per entry. When nothing in scope rose to a loggable item, say so
+backlog path the CLI printed; the decisions settled, per entry, and in a
+sub-agent run the questions left open. When nothing in scope rose to a loggable item, say so
 plainly and write no vague entry to prove the skill ran.
