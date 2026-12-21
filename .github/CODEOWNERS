@@ -1,0 +1,7 @@
+# Files that decide what passes.
+/.github/             @shortcuts
+/.claude/             @shortcuts
+/Makefile             @shortcuts
+/REVIEW.md            @shortcuts
+/tests/               @shortcuts
+/Cargo.toml           @shortcuts

@@ -1,4 +1,4 @@
-.PHONY: install update run trace-batch test golden verify-hosts real-setup-sum bench-tui screenshot lint check diagrams serve-diagrams clean
+.PHONY: install update run trace-batch test golden verify-hosts real-setup-sum bench-tui screenshot lint check stop-gate diagrams serve-diagrams clean
 
 install:
 	cargo run -q -- install
@@ -26,6 +26,22 @@ test:
 			printf "before:\n%s\nafter:\n%s\n" "$$before" "$$after"; status=1; \
 		fi; \
 		exit $$status
+
+# The Claude Code Stop hook. Hooks run outside the sandbox, so the gate runs only
+# on a disposable cloud machine. Exit 2 sends Claude back with the failure on
+# stderr; after three failed tries it lets Claude stop and says why.
+stop-gate:
+	@[ "$$CLAUDE_CODE_REMOTE" = true ] || exit 0; \
+		if $(MAKE) -s -k check test >/tmp/check.log 2>&1 </dev/null; then rm -f /tmp/check.tries; exit 0; fi; \
+		echo try >>/tmp/check.tries; \
+		if [ "$$(wc -l </tmp/check.tries)" -gt 3 ]; then \
+			rm -f /tmp/check.tries; \
+			echo '{"systemMessage": "make check test still fails after three tries"}'; exit 0; \
+		fi; \
+		echo "make check test failed:" >&2; \
+		tail -n 80 /tmp/check.log | tail -c 8000 >&2; \
+		echo "If a check is wrong or you can't reach something, don't work around it. Say what's blocking you." >&2; \
+		echo "Checks failed"; exit 2
 
 # One checksum line per real device-setup file, or "absent".
 real-setup-sum:

@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(git * --hard*)",
+      "Bash(git checkout -- *)",
+      "Bash(git stash drop *)",
+      "Bash(git clean *)",
+      "Bash(git restore *)",
+      "Bash(gh pr merge *)",
+      "Bash(gh api *merge*)",
+      "Bash(cargo publish *)",
+      "Edit(/.radin/backlog/**)",
+      "Write(/.radin/backlog/**)",
+      "Edit(/.claude/settings*.json)",
+      "Edit(/REVIEW.md)",
+      "Edit(/Makefile)"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "make",
+            "args": [
+              "-s",
+              "-C",
+              "${CLAUDE_PROJECT_DIR}",
+              "stop-gate"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
