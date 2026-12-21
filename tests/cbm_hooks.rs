@@ -100,7 +100,7 @@ fn claude_md_appends_once_preserving_content() {
     );
     let text = fs::read_to_string(&md).unwrap();
     assert!(text.starts_with("user content stays\n\n<!-- codebase-memory-mcp MCP tools -->\n## MCP Tools: codebase-memory-mcp\n"));
-    assert!(text.ends_with("parameters and use.\n"));
+    assert!(text.ends_with("confirms the path is indexed.\n"));
     assert_eq!(text.matches("## MCP Tools: codebase-memory-mcp").count(), 1);
 }
 

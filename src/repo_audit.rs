@@ -151,7 +151,8 @@ fn patterns(line: &str) -> Vec<&'static str> {
     }
     if has(&[
         "think step by step",
-        "think harder",
+        "think hard",
+        "be thorough",
         "plan before acting",
         "scratchpad",
     ]) {

@@ -19,7 +19,7 @@ Source: Anthropic's `prompt-audit`, `prompt-caching` and `token-counting` notes 
 | --- | --- | --- |
 | P1 | Pressure language: dense uppercase `MUST`, `NEVER`, `ALWAYS`, `CRITICAL`, `IMPORTANT`, or `!!`. Lowercase `never` is not a hit. | State the rule plainly. Keep the stress only on a hard guardrail. |
 | P2 | Hedged requirement: `try to`, `if possible`, `ideally` on a real requirement. | Write the imperative. |
-| P3 | Scaffold a model feature replaced: `think step by step`, a scratchpad tag, `plan before acting`, `think harder`. | Delete. Control depth through the effort setting. |
+| P3 | Scaffold a model feature replaced: `think step by step`, a scratchpad tag, `plan before acting`, `think hard`, `be thorough`. | Delete. Control depth through the effort setting. |
 | P4 | Output ceiling or cadence: `under 120 words`, `summarize every N tool calls`, `no interim updates`. | State the audience and goal. Keep a number only where the format needs it. |
 | P5 | Choreography for a judgment task: numbered steps where order does not matter. | State outcome, constraints and the check. |
 | P6 | Prohibition list: 3 or more `Do not` or `Never` in a row. | Keep the ones that still fail. Rewrite the rest as the target behavior. |
@@ -28,9 +28,9 @@ Source: Anthropic's `prompt-audit`, `prompt-caching` and `token-counting` notes 
 | P9 | Strategy coaching: `it is usually best to`. | Delete unless it changes what is legal or how success is measured. |
 | P10 | Fossil: a workaround for a retired model, a `known issue` note, a `before` or `after` date, a retired model name. | Trace it to the model it patched. Remove it when that model is gone. |
 | P11 | Tool discouragement: `only use tools when necessary`, `minimize tool calls`. | Delete. Say when a source should be checked first. |
-| P12 | Unreasoned style ban: `never use bullets`, `do not start with "Certainly"`. | Add the reason, or write the wanted style as a conditional rule. |
+| P12 | Unreasoned rule: `never use bullets`, `always use the auth helper`, with no reason. | Add the reason. It also tells the model where the rule does not apply. |
 | P13 | History narrative: an incident id, a PR number, a pinned model name. | State the current rule. Drop the story. |
-| P14 | Unenforced rule: nothing checks it and transcripts show it broken. | Enforce it in code or delete it. |
+| P14 | Unenforced rule: nothing checks it and transcripts show it broken, or breaking it once cannot be undone. | Enforce it with a deny rule, a hook or a CI check, and keep one plain sentence. Else delete it. |
 | P15 | Patch accretion: many narrow conditionals, each from one incident. | Write the one principle. |
 | P16 | Verbose skill or rule file. | Apply the test paragraph by paragraph. |
 | P17 | Wrong degrees of freedom: prose where a fragile command needs the exact text, or an exact script where judgment fits. | Match the form to the risk. |
