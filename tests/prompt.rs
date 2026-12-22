@@ -136,12 +136,6 @@ impl E {
                     "t-one\x1ffix\x1ft\x1ftasks/ea/t-one.md\n".into(),
                     String::new(),
                 ),
-                ("backlog", "overlap") if a[5] == "gap" => (
-                    2,
-                    "gap\tgraph missing\n".into(),
-                    String::new(),
-                ),
-                ("backlog", "overlap") => (0, "file\tsrc/x.rs\n".into(), String::new()),
                 ("state", "deps-check") => {
                     match fs::read_to_string(self.ns.join("state/deps-fixture")) {
                         Ok(t) => (0, t, String::new()),
@@ -406,7 +400,19 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
     );
     assert!(!text.contains("Review: once"), "{text}");
     assert!(text.contains("also fails at fedcba987654"), "{text}");
-    for token in ["GATE_MAP", "GATE_PREVIOUS", "GATE_REVIEW", "GATE_FROM"] {
+    assert!(
+        text.contains("git diff --name-only fedcba987654 abc123def456"),
+        "{text}"
+    );
+    assert!(!text.contains("full test suite, lint"), "{text}");
+    for token in [
+        "GATE_MAP",
+        "GATE_PREVIOUS",
+        "GATE_REVIEW",
+        "GATE_FROM",
+        "GATE_LANE",
+        "GATE_TIP",
+    ] {
         assert!(!text.contains(token), "{token} left in {text}");
     }
     assert!(
@@ -416,6 +422,8 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
     let session = e.prompt_of(&e.go(&["gate"]));
     assert!(!session.contains("An earlier run"));
     assert!(!session.contains("also fails at"), "{session}");
+    assert!(session.contains("full test suite, lint"), "{session}");
+    assert!(!session.contains("git diff --name-only"), "{session}");
     assert!(
         session.contains("File each red check you could not fix"),
         "{session}"

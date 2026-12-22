@@ -2,7 +2,7 @@
 
 Rendered by `radin prompt gate`. `src/prompt.rs` holds the format. The
 `GATE_REVIEW` block drops once `radin state gate-filed` marks the session's
-one review round used. `gate --lane <epic>` keeps it on only when the lane is
+one review round used. `gate --lane <epic>` turns on `GATE_LANE`, keeps the review only when the lane is
 high risk (`lane-gate --map` prints a `risk<TAB>high` line) and fills
 `GATE_PREVIOUS` from the lane's failed attempts.
 
@@ -13,8 +13,19 @@ high risk (`lane-gate --map` prints a `risk<TAB>high` line) and fills
 <!-- /host -->
 
 ```
+<!-- if:GATE_SESSION -->
 Run this repo's full test suite, lint and format checks, as its own docs or CI
-config define them, `rtk`-wrapped. Run the checks once at the tip of each
+config define them, `rtk`-wrapped.
+<!-- end -->
+<!-- if:GATE_LANE -->
+Run the tests, lint and format checks that the merged files reach, `rtk`-wrapped.
+`git diff --name-only GATE_FROM GATE_TIP` lists those files. When the repo has a
+command that picks checks from changed files, pass it this list: the merge is
+committed, so its own diff is wrong. Leave the full suite and every browser,
+end-to-end and render suite to the session gate, whatever the repo's docs ask
+before a commit.
+<!-- end -->
+Run the checks once at the tip of each
 branch listed below, in the worktree on its line. Write nothing under `.radin/` by hand, and
 leave each checkout on the branch it started on.
 LEAF_CONTRACT

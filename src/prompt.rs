@@ -232,18 +232,29 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         } else {
             " GATE_SESSION GATE_REVIEW "
         };
-        let active = if from.is_empty() {
-            active.to_string()
-        } else {
-            format!("{active}GATE_FROM ")
-        };
+        let mut active = active.to_string();
+        if !from.is_empty() {
+            active += "GATE_FROM ";
+        }
+        if lane {
+            active += "GATE_LANE ";
+        }
         body = strip_guards(&body, &active);
         sub(&mut body, "LEAF_CONTRACT", &leaf);
         sub(&mut body, "PLANNING_RULE", &planning);
         sub(&mut body, "COMPLEXITY_RULE", &complexity);
         sub(&mut body, "GATE_MAP", map_line);
         sub(&mut body, "GATE_PREVIOUS", &previous);
-        sub(&mut body, "GATE_FROM", from);
+        let mut cols = map_line.split('\t').skip(1);
+        let (tip, merged) = (cols.next().unwrap_or(""), cols.nth(1).unwrap_or(""));
+        // A merge recorded before `from` existed still names its commit.
+        let first = format!("{merged}^");
+        sub(
+            &mut body,
+            "GATE_FROM",
+            if from.is_empty() { &first } else { from },
+        );
+        sub(&mut body, "GATE_TIP", tip);
         let file = if lane {
             format!("session-gate-lane-{extra}.md")
         } else {
