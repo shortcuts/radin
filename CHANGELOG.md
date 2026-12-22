@@ -1,5 +1,31 @@
 # Changelog
 
+## [4.1.0](https://github.com/shortcuts/radin/compare/v4.0.0...v4.1.0) (2026-12-22)
+
+
+### Features
+
+* **audit:** flag unreasoned and irreversible rules, trim the cbm CLAUDE.md block ([af95185](https://github.com/shortcuts/radin/commit/af95185d9c7e89333e5650f0103648dfb62792a1))
+* **eval:** replay landed tasks under two prompt renders ([2ebcf16](https://github.com/shortcuts/radin/commit/2ebcf168bd4ca1049bc49fe42587f26350a8ef9d))
+* **learn:** mine repeated corrections across radin repos ([f45d1ca](https://github.com/shortcuts/radin/commit/f45d1cab3f015201a9aed7974cda8e50d9abc47a))
+* **record:** settle every decision before logging ([149a607](https://github.com/shortcuts/radin/commit/149a6073cfd5134fa55448c1694ec9be100f7c81))
+* **state:** flag commits that weaken a check ([cd00b97](https://github.com/shortcuts/radin/commit/cd00b971df59602447db0e6bcb67229d8f827a66))
+* **state:** set the lane cap per repo from the CLI and the palette ([65fd061](https://github.com/shortcuts/radin/commit/65fd0610c7a1ad7dd35e427f81bd0ee64968a0c3))
+
+
+### Bug Fixes
+
+* **backlog:** ignore .radin in git on the run that creates it ([bdb5465](https://github.com/shortcuts/radin/commit/bdb54651bcdc1cd61d2e53b09f3b24b8eb16efa9))
+* **install:** keep earlier hosts on --only and restore a deleted skill ([e3ce195](https://github.com/shortcuts/radin/commit/e3ce1958346ab6423b5322e94173174e6b99af1e))
+* **update:** print usage on --help instead of running an update ([5abf877](https://github.com/shortcuts/radin/commit/5abf8777fe183c9ea141e764e9a374e19dfa7f06))
+
+
+### Performance Improvements
+
+* **cli:** read the repo from its files and batch git calls ([270a7e8](https://github.com/shortcuts/radin/commit/270a7e8cd6ba8325512045f475d6827a39c9fa0a))
+* **gate:** run only the checks a merge reaches in the lane gate ([8983b7d](https://github.com/shortcuts/radin/commit/8983b7db7e4fd78dd104a3df2da3f1ed284ae0bc))
+* **lanes:** compare the open tasks of two lanes, without the code graph ([f246ab0](https://github.com/shortcuts/radin/commit/f246ab03e692311f1c60e9b1d65f2590a0b414c0))
+
 ## [4.0.0](https://github.com/shortcuts/radin/compare/v3.5.0...v4.0.0) (2026-12-19)
 
 
