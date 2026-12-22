@@ -52,6 +52,17 @@ impl Session<'_> {
 
     pub(super) fn write_manifest(&mut self) -> Result<(), Stop> {
         self.plugin_list = None;
+        // `--only` adds hosts: a host installed earlier and not picked now keeps its files and entries.
+        let before: Vec<String> = self
+            .prev
+            .as_ref()
+            .map(|p| p.hosts.clone())
+            .unwrap_or_default();
+        for id in host_ids() {
+            if before.iter().any(|h| h == id) && !self.is_selected(id) && !self.held.contains(&id) {
+                self.held.push(id);
+            }
+        }
         let s = crate::shipped::shipped();
         let held_ids = self.held.clone();
         let held = |id: &str| held_ids.contains(&id);

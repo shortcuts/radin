@@ -805,6 +805,40 @@ fn a_claude_render_that_fails_leaves_claude_out_and_keeps_codex() {
 }
 
 #[test]
+fn only_one_host_adds_to_an_install_and_uninstall_removes_both() {
+    let s = Sandbox::new();
+    s.add("codex");
+    assert_eq!(s.install(&["--yes", "--only", "claude"]).code, 0);
+    let r = s.install(&["--yes", "--only", "codex"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    let m = s.manifest();
+    assert_eq!(strs(&m, "hosts"), ["claude", "codex"]);
+    assert!(files(&m)
+        .iter()
+        .any(|(k, _)| k == ".claude/skills/radin-do/SKILL.md"));
+    let r = s.run_env(&["uninstall"], "", &[]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    let left: Vec<String> = files_under(&s.p(".claude/skills"))
+        .into_iter()
+        .filter(|f| f.contains("/radin-"))
+        .collect();
+    assert_eq!(left, Vec::<String>::new());
+}
+
+#[test]
+fn install_and_update_restore_a_deleted_skill() {
+    let s = Sandbox::new();
+    assert_eq!(s.install(&["--yes"]).code, 0);
+    let skill = s.p(".claude/skills/radin-do/SKILL.md");
+    for args in [&["--yes"][..], &["--update"][..]] {
+        fs::remove_file(&skill).unwrap();
+        let r = s.install(args);
+        assert_eq!(r.code, 0, "{args:?}: {}", r.all());
+        assert!(skill.is_file(), "{args:?} left it missing: {}", r.all());
+    }
+}
+
+#[test]
 fn update_leaves_a_host_whose_render_fails_untouched_and_retries_it_next_time() {
     let s = Sandbox::new();
     s.add("codex");

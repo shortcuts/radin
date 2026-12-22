@@ -156,7 +156,7 @@ impl Session<'_> {
         None
     }
 
-    /// One row per host-specific target. A skill directory with no owned SKILL.md is unowned as a whole.
+    /// One row per host-specific target. A skill directory whose SKILL.md radin never owned is unowned as a whole.
     pub(super) fn preflight(&mut self) {
         let mut plan = vec![];
         for r in self.renders() {
@@ -164,7 +164,14 @@ impl Session<'_> {
                 let mut st = self.classify(&p);
                 let mut unit = Some(p.clone());
                 if let Some(d) = self.skill_dir_of(&p).filter(|d| d.is_dir()) {
-                    if matches!(self.classify(&d.join("SKILL.md")), St::Free | St::Unowned) {
+                    let sk = d.join("SKILL.md");
+                    // A deleted SKILL.md the manifest still records is radin's to restore.
+                    let foreign = match self.classify(&sk) {
+                        St::Unowned => true,
+                        St::Free => self.owned_digest(&sk).is_none(),
+                        _ => false,
+                    };
+                    if foreign {
                         st = St::Unowned;
                         unit = Some(d);
                     }

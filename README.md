@@ -68,7 +68,7 @@ Pick hosts with `--only`. Each row installs one host:
 
 | Flag | What it does |
 | --- | --- |
-| `--only ID[,ID...]` | Installs the listed hosts. IDs: `claude`, `codex`, `opencode` |
+| `--only ID[,ID...]` | Installs the listed hosts and keeps the hosts installed before. IDs: `claude`, `codex`, `opencode` |
 | `--list` | Prints each host ID, its label and whether it is detected. Changes nothing |
 | `--dry-run` | Prints every write and command. Writes nothing |
 | `--force` | Moves a conflicting file to `~/.radin/backups/` and installs radin's file |
