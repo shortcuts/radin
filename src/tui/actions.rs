@@ -314,6 +314,13 @@ pub const ACTIONS: &[Action] = &[
     Action::new("done", &[Key::Tab], "toggle the Done view", "view", Any).hint("done"),
     Action::new("parallel", &[ch('p')], "toggle parallel lanes", "run", List),
     Action::new(
+        "lane-cap",
+        &[],
+        "set the lane cap of this repo",
+        "run",
+        List,
+    ),
+    Action::new(
         "run-status",
         &[],
         "page the run's steps and status",

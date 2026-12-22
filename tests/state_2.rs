@@ -159,7 +159,8 @@ fn steps_init_clears_gate_done_so_the_next_session_prints_the_unverified_line_ag
 }
 
 #[test]
-fn the_lane_cap_comes_from_radin_lane_cap_else_the_install_manifest_and_must_be_positive() {
+fn the_lane_cap_comes_from_radin_lane_cap_else_the_repo_else_the_install_manifest_and_must_be_positive(
+) {
     let w = W::new();
     w.cap.set(None);
     assert_eq!(w.state(&["lane-cap"]).out, "2\n");
@@ -170,7 +171,13 @@ fn the_lane_cap_comes_from_radin_lane_cap_else_the_install_manifest_and_must_be_
     )
     .unwrap();
     assert_eq!(w.state(&["lane-cap"]).out, "3\n");
+    assert_eq!(w.state(&["lane-cap", "8"]).code, 0);
+    assert_eq!(w.state(&["lane-cap"]).out, "8\n");
     assert_eq!(w.state_cap(&["lane-cap"], "", Some("4")).out, "4\n");
+    assert_ne!(w.state(&["lane-cap", "0"]).code, 0);
+    assert_eq!(w.state(&["lane-cap"]).out, "8\n");
+    assert_eq!(w.state(&["lane-cap", "--none"]).code, 0);
+    assert_eq!(w.state(&["lane-cap"]).out, "3\n");
     let r = w.state_cap(&["lane-cap"], "", Some("0"));
     assert_ne!(r.code, 0);
     assert_eq!(

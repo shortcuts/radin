@@ -1,5 +1,5 @@
 use super::store::{self, entry_json, get, num, read_lines};
-use super::{arg, die, S};
+use super::{arg, die, positive, write, S};
 use crate::backlog::{Io, R};
 use serde_json::json;
 use std::fmt::Write;
@@ -374,8 +374,21 @@ pub fn set_status(s: &S, a: &[String]) -> R {
     Ok(0)
 }
 
-pub fn lane_cap(s: &S, io: &mut Io) -> R {
-    let _ = writeln!(io.out, "{}", s.lane_cap()?);
+pub fn lane_cap(s: &S, a: &[String], io: &mut Io) -> R {
+    match arg(a, 0) {
+        "" => {
+            let _ = writeln!(io.out, "{}", s.lane_cap()?);
+            return Ok(0);
+        }
+        _ if a.len() > 1 => return Err(die("usage: lane-cap [<n>|--none]")),
+        _ if !s.state.is_dir() => {
+            return Err(die(format!("no state dir: {}", s.state.display())));
+        }
+        "--none" => s.rm("lane-cap"),
+        n if positive(n) => write(s, "lane-cap", &format!("{n}\n")),
+        n => return Err(die(format!("lane cap needs a positive integer, got: {n}"))),
+    }
+    s.journal("lane-cap", "", arg(a, 0));
     Ok(0)
 }
 

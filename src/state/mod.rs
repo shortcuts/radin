@@ -205,6 +205,7 @@ impl<'a> S<'a> {
     pub fn lane_cap(&self) -> Result<u64, Fail> {
         let cap = (self.c.env)("RADIN_LANE_CAP")
             .filter(|v| !v.is_empty())
+            .or_else(|| Some(self.read("lane-cap").trim().to_string()).filter(|v| !v.is_empty()))
             .or_else(|| {
                 Manifest::read(&self.c.home.join(".radin/manifest.json"))
                     .ok()
@@ -366,7 +367,7 @@ fn dispatch(c: &Ctx, args: &[String], io: &mut Io) -> R {
         "dep-owed" => queue::dep_owed(&s, a, io),
         "retry" => queue::retry(&s, a),
         "set-status" => queue::set_status(&s, a),
-        "lane-cap" => queue::lane_cap(&s, io),
+        "lane-cap" => queue::lane_cap(&s, a, io),
         "lanes-init" => lanes::lanes_init(&s, io),
         "lane-next" => lanes::lane_next(&s, a, io),
         "lane-done" => lanes::lane_done(&s, a, io),

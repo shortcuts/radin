@@ -1183,6 +1183,26 @@ fn p_toggles_the_parallel_switch_and_persists_it() {
 }
 
 #[test]
+fn the_palette_sets_and_clears_the_lane_cap_of_the_repo() {
+    let fx = Fx::new();
+    fx.seed();
+    let cap = fx.ns().join("state/lane-cap");
+    fx.with(|a| {
+        press(a, "\u{10}lane cap\r");
+        assert!(render(a, 80, 24).has("lanes in this repo (now 2)"));
+        press(a, "G\r");
+        assert!(render(a, 80, 24).has("lanes: 8"));
+    });
+    assert_eq!(fs::read_to_string(&cap).unwrap(), "8\n");
+    fx.with(|a| {
+        press(a, "\u{10}lane cap\r");
+        press(a, "g\r");
+        assert!(render(a, 80, 24).has("lanes: 2"));
+    });
+    assert!(!cap.exists());
+}
+
+#[test]
 fn help_shows_the_key_list_and_any_key_closes_it() {
     let fx = Fx::new();
     fx.with(|a| {

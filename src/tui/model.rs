@@ -69,6 +69,7 @@ pub enum PickThen {
     MetaField(String),
     MetaValue(String, String),
     EpicDeps(String),
+    LaneCap,
 }
 
 #[derive(Clone, Debug)]

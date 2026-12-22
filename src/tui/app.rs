@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use std::time::UNIX_EPOCH;
 
 const BODY_HINT: &str = "# describe the task: what changes, why, which files, how to verify";
+const LANE_CAPS: [&str; 6] = ["1", "2", "3", "4", "6", "8"];
 const PRIORITIES: [&str; 7] = ["21", "13", "8", "5", "3", "2", "1"];
 /// `set-meta` field, then the key `backlog meta` prints it under.
 const META_FIELDS: [(&str, &str); 8] = [
@@ -285,6 +286,31 @@ impl<'a> App<'a> {
         }
     }
 
+    fn pick_lane_cap(&mut self) {
+        let now = Self::text(&self.call(&["state", "lane-cap"], ""));
+        let mut items = vec![(
+            "--none".to_string(),
+            "(none) -- use the cap set at install".to_string(),
+        )];
+        items.extend(LANE_CAPS.map(|n| (n.to_string(), n.to_string())));
+        self.pick(
+            format!("lanes in this repo (now {now})"),
+            false,
+            items,
+            vec![],
+            PickThen::LaneCap,
+        );
+    }
+
+    fn set_lane_cap(&mut self, v: &str) {
+        let mut out = self.call(&["state", "lane-cap", v], "");
+        if out.0 == 0 {
+            out = self.call(&["state", "lane-cap"], "");
+            out.1.insert_str(0, "lanes: ");
+        }
+        self.msg(Self::text(&out));
+    }
+
     fn editor_run(&self, path: PathBuf, then: Then) -> Effect {
         Effect::Run {
             program: self.env("EDITOR", "vi"),
@@ -548,6 +574,7 @@ impl<'a> App<'a> {
                     PickThen::Epic(_) => "epic move cancelled",
                     PickThen::MetaField(_) | PickThen::MetaValue(..) => "meta cancelled",
                     PickThen::EpicDeps(_) => "epic deps cancelled",
+                    PickThen::LaneCap => "lane cap cancelled",
                 });
             }
             _ => {}
@@ -558,6 +585,7 @@ impl<'a> App<'a> {
         match then {
             PickThen::Priority(id) => self.mutate("set-priority", &[&id, &result[0]], ""),
             PickThen::Epic(id) => self.mutate("epic-move", &[&id, &result[0]], ""),
+            PickThen::LaneCap => self.set_lane_cap(&result[0]),
             PickThen::MetaField(id) => self.meta_value(id, &result[0]),
             PickThen::MetaValue(id, field) => {
                 self.mutate("set-meta", &[&id, &field, &result[0]], "")
@@ -956,6 +984,7 @@ impl<'a> App<'a> {
             }
             "epic-new" => self.input("new epic id (slug, empty cancels): ", InputThen::NewEpic),
             "parallel" => self.toggle_parallel(),
+            "lane-cap" => self.pick_lane_cap(),
             "sort-run" | "sort-created" | "sort-priority" | "sort-category" | "sort-title" => {
                 self.m.sort = match id {
                     "sort-run" => Sort::Run,
