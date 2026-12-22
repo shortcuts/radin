@@ -110,6 +110,7 @@ Every `SKILL.md`, lib file and rendered prompt spends the context of the agent t
   - While iterating, run `cargo test --test <file>` (one integration binary per file in `tests/`). The full `make test` stays the gate before a commit and in CI.
   - Install tests run the `radin` binary under an isolated `HOME` with a stub `PATH` (`tests/common/stubs.rs`).
   - No test makes a network request.
+- Run the change the way a user does with the `verify` skill (`.claude/skills/verify/SKILL.md`). A green suite can still ship a broken install.
 - Optional: `make verify-hosts` runs the real opencode and codex CLIs. With `VERIFY_ARGS=--install-missing`, it installs a missing CLI with npm.
 - Update the docs in the same commit: `docs/agents/DECISIONS.md` (a new constraint or decision, as one rule plus its `**Why:**`), `docs/agents/lifecycle/*.mmd` (a changed skill flow, run-loop phase, leaf step or task status), the README (a new skill or companion).
 
