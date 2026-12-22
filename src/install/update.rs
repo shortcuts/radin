@@ -11,6 +11,13 @@ fn fail(msg: String) -> Out {
 
 /// Fetches the newest release installer, runs it, then runs the new binary's `install --update`.
 pub fn run(c: &Ctx, args: &[String]) -> Out {
+    if args
+        .iter()
+        .any(|a| matches!(a.as_str(), "help" | "--help" | "-h"))
+    {
+        let usage = "usage: radin update [install flags]\nDownloads the newest release, then runs `radin install --update` with the flags.\n";
+        return (0, usage.into(), String::new());
+    }
     let url = (c.env)("RADIN_INSTALLER_URL")
         .filter(|u| !u.is_empty())
         .unwrap_or_else(|| INSTALLER_URL.into());

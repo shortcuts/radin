@@ -307,6 +307,10 @@ fn a_pre_radin_home_updater_reaches_the_migrating_install_through_a_clone_and_th
 fn radin_update_downloads_the_installer_then_runs_the_new_binary_in_update_mode() {
     let s = Sandbox::new();
     route_curl(&s);
+    let r = s.run_env(&["update", "--help"], "", &[]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert!(r.out.contains("usage: radin update"), "{}", r.all());
+    assert!(s.log("fake-radin").is_empty(), "--help ran an update");
     let r = s.run_env(&["update", "--yes"], "", &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert_eq!(s.log("fake-radin").trim(), "install --update --yes");
