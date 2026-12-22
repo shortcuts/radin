@@ -1,7 +1,7 @@
 use super::{commits, digits, exec, ok};
 use crate::paths::{git, Namespace};
 use crate::{Ctx, Out};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 
 fn hashes_of(commits_out: &str) -> Vec<String> {
@@ -13,19 +13,96 @@ fn hashes_of(commits_out: &str) -> Vec<String> {
         .collect()
 }
 
-fn patch_id(c: &Ctx, hash: &str) -> String {
-    let diff = exec(c, "git", &["diff-tree", "-p", hash], None)
+/// `git <args>` with one revision per stdin line, so many commits cost one process.
+fn batch(c: &Ctx, args: &[&str], lines: &[String]) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    exec(c, "git", args, Some(&(lines.join("\n") + "\n")))
         .map(|o| o.1)
-        .unwrap_or_default();
-    exec(c, "git", &["patch-id", "--stable"], Some(&diff))
-        .and_then(|o| o.1.split(' ').next().map(str::to_string))
         .unwrap_or_default()
 }
 
-fn author_key(c: &Ctx, hash: &str) -> String {
-    git(&c.cwd, &["log", "-1", "--format=%at %s", hash])
-        .map(|s| s.trim_end().to_string())
+/// Full hash per revision that names a commit in this repo.
+fn resolve_all(c: &Ctx, revs: &[String]) -> HashMap<String, String> {
+    let asked: Vec<String> = revs.iter().map(|r| format!("{r}^{{commit}}")).collect();
+    let out = batch(
+        c,
+        &["cat-file", "--batch-check=%(objectname) %(objecttype)"],
+        &asked,
+    );
+    revs.iter()
+        .zip(out.lines())
+        .filter_map(|(r, l)| Some((r.clone(), l.strip_suffix(" commit")?.to_string())))
+        .collect()
+}
+
+/// `<author time> <subject>` per full hash.
+fn author_keys(c: &Ctx, hashes: &[String]) -> HashMap<String, String> {
+    let args = ["log", "--no-walk=unsorted", "--stdin", "--format=%H %at %s"];
+    batch(c, &args, hashes)
+        .lines()
+        .filter_map(|l| l.split_once(' '))
+        .map(|(h, k)| (h.to_string(), k.trim_end().to_string()))
+        .collect()
+}
+
+/// Changed paths per full hash; a commit that changes none is absent.
+fn paths_of(c: &Ctx, hashes: &[String]) -> HashMap<String, Vec<String>> {
+    let known: HashSet<&String> = hashes.iter().collect();
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    let mut cur = String::new();
+    for l in batch(c, &["diff-tree", "--stdin", "--name-only", "-r"], hashes).lines() {
+        if known.contains(&l.to_string()) {
+            cur = l.to_string();
+        } else {
+            out.entry(cur.clone()).or_default().push(l.to_string());
+        }
+    }
+    out
+}
+
+/// Stable patch id per full hash; a merge, root or empty commit is absent.
+fn patch_ids(c: &Ctx, hashes: &[String]) -> HashMap<String, String> {
+    let diff = batch(c, &["diff-tree", "--stdin", "-p"], hashes);
+    exec(c, "git", &["patch-id", "--stable"], Some(&diff))
+        .map(|o| o.1)
         .unwrap_or_default()
+        .lines()
+        .filter_map(|l| l.split_once(' '))
+        .map(|(pid, h)| (h.trim().to_string(), pid.to_string()))
+        .collect()
+}
+
+/// The commits of `cands` that carry the same change as a commit of `scope`: same patch, same author time and subject, or same subject.
+fn same_change(c: &Ctx, scope: &[String], cands: &[String]) -> HashSet<String> {
+    let mut all = scope.to_vec();
+    all.extend_from_slice(cands);
+    let subject = |k: &str| k.split_once(' ').map_or("", |x| x.1).to_string();
+    let keys = author_keys(c, &all);
+    let subject_of = |h: &String| keys.get(h).map(|k| subject(k)).unwrap_or_default();
+    let subjects: HashSet<String> = scope.iter().map(subject_of).collect();
+    let (mut hit, rest): (HashSet<String>, HashSet<String>) = cands
+        .iter()
+        .cloned()
+        .partition(|h| subjects.contains(&subject_of(h)));
+    // Equal patches change equal paths, and a path list costs far less than a diff.
+    let paths = paths_of(c, &all);
+    let wanted: HashSet<&Vec<String>> = scope.iter().filter_map(|h| paths.get(h)).collect();
+    let near: Vec<String> = rest
+        .into_iter()
+        .filter(|h| paths.get(h).is_some_and(|p| wanted.contains(p)))
+        .collect();
+    if near.is_empty() {
+        return hit;
+    }
+    let ids = patch_ids(c, &[scope, near.as_slice()].concat());
+    let scope_ids: HashSet<&String> = scope.iter().filter_map(|h| ids.get(h)).collect();
+    hit.extend(
+        near.into_iter()
+            .filter(|h| ids.get(h).is_some_and(|p| scope_ids.contains(p))),
+    );
+    hit
 }
 
 fn role_of(files: &[String], c: &Ctx) -> &'static str {
@@ -80,17 +157,32 @@ pub(super) fn specs(c: &Ctx, arg: &str) -> Out {
     } else {
         git(&c.cwd, &["reflog", "show", "--format=%H", &branch]).unwrap_or_default()
     };
-    let scope_keys: Vec<String> = hashes.iter().map(|h| author_key(c, h)).collect();
-    let scope_pids: Vec<String> = hashes.iter().map(|h| patch_id(c, h)).collect();
-    let subject = |k: &str| k.split_once(' ').map_or(String::new(), |x| x.1.to_string());
     let mut rows: Vec<(String, String)> = Vec::new();
     let mut done: HashSet<String> = HashSet::new();
-    let exists = |h: &str| git(&c.cwd, &["cat-file", "-e", &format!("{h}^{{commit}}")]).is_some();
     let listing = c.nested(&c.cwd, &["state", "completed-list"]);
     let list = if listing.0 == 0 {
         listing.1
     } else {
         String::new()
+    };
+    let in_scope = |commit: &str| {
+        hashes
+            .iter()
+            .any(|h| commit.starts_with(h.as_str()) || h.starts_with(commit))
+    };
+    let in_reflog = |commit: &str| reflog.lines().any(|l| l.starts_with(commit));
+    let loose: Vec<String> = list
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .filter(|(id, h)| !id.is_empty() && h.len() >= 7 && !in_scope(h) && !in_reflog(h))
+        .map(|(_, h)| h.to_string())
+        .collect();
+    let full = resolve_all(c, &loose);
+    let cands: Vec<String> = full.values().cloned().collect();
+    let same = if cands.is_empty() {
+        HashSet::new()
+    } else {
+        same_change(c, &hashes, &cands)
     };
     for line in list.lines() {
         let (id, commit) = line.split_once('\t').unwrap_or((line, ""));
@@ -102,33 +194,23 @@ pub(super) fn specs(c: &Ctx, arg: &str) -> Out {
             continue;
         }
         let mut source = "";
-        if hashes
-            .iter()
-            .any(|h| commit.starts_with(h.as_str()) || h.starts_with(commit))
-        {
+        if in_scope(commit) {
             source = "commit";
         }
         if source.is_empty() {
-            if branch.is_empty() && !exists(commit) {
+            if branch.is_empty() && !full.contains_key(commit) {
                 return (
                     4,
                     String::new(),
                     format!("radin-scope: commit {commit} of task {id} no longer exists and HEAD has no branch to search the reflog of\n"),
                 );
             }
-            if reflog.lines().any(|l| l.starts_with(commit)) {
+            if in_reflog(commit) {
                 source = "reflog";
             }
         }
-        if source.is_empty() && exists(commit) {
-            let pid = patch_id(c, commit);
-            let key = author_key(c, commit);
-            if (!pid.is_empty() && scope_pids.contains(&pid))
-                || scope_keys.contains(&key)
-                || scope_keys.iter().any(|k| subject(k) == subject(&key))
-            {
-                source = "patch";
-            }
+        if source.is_empty() && full.get(commit).is_some_and(|h| same.contains(h)) {
+            source = "patch";
         }
         if source.is_empty() {
             continue;

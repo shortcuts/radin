@@ -1,4 +1,4 @@
-use crate::paths::git;
+use crate::paths::toplevel;
 use crate::{Ctx, Out};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -85,9 +85,7 @@ pub(crate) fn record(cwd: &Path, home: &Path, scope: &str, kind: &str, pairs: &[
         Ok(e) => e,
         Err(o) => return o,
     };
-    let repo = git(cwd, &["rev-parse", "--show-toplevel"])
-        .map(|s| s.trim_end_matches('\n').to_string())
-        .unwrap_or_else(|| cwd.to_string_lossy().into_owned());
+    let repo = toplevel(cwd).unwrap_or_else(|| cwd.to_string_lossy().into_owned());
     let line = format!(
         "{}\n",
         serde_json::json!({"ts": now_utc(), "repo": repo, "scope": scope, "kind": kind, "evidence": ev})

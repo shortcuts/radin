@@ -3,7 +3,7 @@ use crate::backlog::Io;
 use std::path::Path;
 use std::process::Command;
 
-use crate::paths::git as g_raw;
+use crate::paths::{git as g_raw, Repo};
 
 /// Stdout of `git -C dir args` on success, None on a non-zero exit.
 pub fn g(dir: &Path, args: &[&str]) -> Option<String> {
@@ -125,6 +125,9 @@ impl S<'_> {
     }
 
     pub fn branch_exists(&self, branch: &str) -> bool {
+        if let Some(r) = Repo::at(&self.root) {
+            return r.has_branch(branch);
+        }
         self.git_ok(&[
             "rev-parse",
             "--verify",
@@ -134,6 +137,9 @@ impl S<'_> {
     }
 
     fn radin_refs(&self) -> Vec<String> {
+        if let Some(r) = Repo::at(&self.root) {
+            return r.branches("radin/").into_iter().collect();
+        }
         self.gt(&[
             "for-each-ref",
             "--format=%(refname:short)",

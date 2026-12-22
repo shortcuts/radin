@@ -1,5 +1,6 @@
 use super::{die, S};
 use crate::backlog::Fail;
+use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::{json, Map, Value};
 use std::fs;
 use std::io::Write;
@@ -10,10 +11,62 @@ pub const FINDING_SECTIONS: &str = "outcome decisions alternatives changes reach
 
 /// One field of a JSONL line; `Null` when the line is not a JSON object or lacks the key.
 fn field(line: &str, key: &str) -> Value {
-    serde_json::from_str::<Value>(line)
-        .ok()
-        .and_then(|mut v| v.get_mut(key).map(Value::take))
-        .unwrap_or(Value::Null)
+    let mut de = serde_json::Deserializer::from_str(line);
+    match de.deserialize_map(Pick(key)) {
+        Ok(v) if de.end().is_ok() => v,
+        _ => Value::Null,
+    }
+}
+
+/// Reads one key of an object and skips the rest: a run reads tens of thousands of journal lines.
+struct Pick<'k>(&'k str);
+
+impl<'de> Visitor<'de> for Pick<'_> {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<Value, A::Error> {
+        let mut out = Value::Null;
+        while let Some(hit) = m.next_key_seed(IsKey(self.0))? {
+            if hit {
+                out = m.next_value()?;
+            } else {
+                m.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(out)
+    }
+}
+
+struct IsKey<'k>(&'k str);
+
+impl<'de> DeserializeSeed<'de> for IsKey<'_> {
+    type Value = bool;
+
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<bool, D::Error> {
+        d.deserialize_str(self)
+    }
+}
+
+impl Visitor<'_> for IsKey<'_> {
+    type Value = bool;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a key")
+    }
+
+    fn visit_str<E>(self, s: &str) -> Result<bool, E> {
+        Ok(s == self.0)
+    }
+}
+
+/// False when `line` cannot hold the string `v`, without a parse. A `v` that JSON may escape always passes.
+pub fn may_hold(line: &str, v: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-_. ".contains(&b);
+    !v.bytes().all(plain) || line.contains(v)
 }
 
 /// A string field of a JSONL line, empty when absent or not a string.
@@ -84,7 +137,11 @@ pub fn read_lines(p: &Path) -> Vec<String> {
 }
 
 pub fn entry_line(p: &Path, id: &str) -> Option<String> {
-    read_lines(p).into_iter().find(|l| get(l, "id") == id)
+    fs::read_to_string(p)
+        .unwrap_or_default()
+        .lines()
+        .find(|l| may_hold(l, id) && get(l, "id") == id)
+        .map(String::from)
 }
 
 pub fn write_atomic(p: &Path, text: &str) -> std::io::Result<()> {
@@ -401,6 +458,16 @@ mod tests {
         assert_eq!(deps_csv(&l), "x,y");
         assert_eq!(get(&l, "absent"), "");
         assert_eq!(num(&l, "absent"), 0);
+    }
+
+    #[test]
+    fn a_line_that_is_not_one_object_reads_as_empty() {
+        for l in ["", "[1]", "{\"id\":\"a\"} x", "{\"id\":\"a\"", "\"id\""] {
+            assert_eq!(get(l, "id"), "", "{l}");
+        }
+        assert_eq!(get("{\"i\\u0064\":\"a\",\"x\":{\"id\":\"b\"}}", "id"), "a");
+        assert!(may_hold("{\"id\":\"a\\\"b\"}", "a\"b"));
+        assert!(!may_hold("{\"id\":\"ab\"}", "a-b"));
     }
 
     #[test]

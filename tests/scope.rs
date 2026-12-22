@@ -506,8 +506,20 @@ fn specs_join_a_cherry_picked_task_by_patch_identity() {
     assert!(o.status.success());
     let pick = w.head("HEAD");
     assert_ne!(pick, h1);
+    let user = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let commit = |args: &[&str]| git(&w.p, &[&user[..], &["commit", "-q"], args].concat());
+    commit(&["--amend", "--reset-author", "-m", "reworded"]);
+    let reworded = w.head("HEAD");
+    // Same path as the scope commit, other bytes, other subject.
+    git(&w.p, &["checkout", "-q", "-b", "decoy", "HEAD~1"]);
+    fs::write(w.p.join("b.txt"), "other\n").unwrap();
+    git(&w.p, &["add", "b.txt"]);
+    commit(&["-m", "unrelated"]);
+    let decoy = w.head("HEAD");
     git(&w.p, &["checkout", "-q", "main"]);
-    let rows: &'static str = Box::leak(format!("t-pick\t{pick}\n").into_boxed_str());
+    let rows: &'static str = Box::leak(
+        format!("t-pick\t{pick}\nt-reworded\t{reworded}\nt-decoy\t{decoy}\n").into_boxed_str(),
+    );
     let cli = state_cli(
         rows,
         "created\t2020-01-02T00:00:00Z\nbranch\tradin/t-pick\n",
@@ -520,6 +532,8 @@ fn specs_join_a_cherry_picked_task_by_patch_identity() {
         "{}",
         o.1
     );
+    assert!(o.1.contains(&format!("{reworded}\tpatch")), "{}", o.1);
+    assert!(!o.1.contains("t-decoy"), "{}", o.1);
 }
 
 #[test]

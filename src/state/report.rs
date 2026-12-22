@@ -1,4 +1,4 @@
-use super::store::{get, num, read_lines, FINDING_SECTIONS};
+use super::store::{get, may_hold, num, read_lines, FINDING_SECTIONS};
 use super::{arg, die, S};
 use crate::backlog::{Io, R};
 use std::fmt::Write;
@@ -40,7 +40,7 @@ pub fn plan_covers(s: &S, a: &[String], io: &mut Io) -> R {
 
 /// `(id, detail)` of a journal line of `event`; the id must be non-empty when `need_id`.
 fn event(line: &str, ev: &str, need_id: bool) -> Option<(String, String)> {
-    if get(line, "event") != ev {
+    if !may_hold(line, ev) || get(line, "event") != ev {
         return None;
     }
     let id = get(line, "id");

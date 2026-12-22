@@ -193,6 +193,8 @@ What an audit checks prose against:
 - **`install.sh` is a stub that runs the release installer.** **Why:** an old `radin update` fetches `install.sh` from `main`, so an old install reaches the binary only that way.
 - **The manifest is rewritten on every install, and only `--update` reads it.**
 - **`src/` writes JSON with `serde_json`, never with `format!`.** **Why:** the bash port escaped by hand and matched lines by substring, and each new field copied that pattern. A parsed read also ignores key order and a key name inside a value.
+- **radin reads the checkout root and the branch names from the `.git` files, and asks git only for a setup it cannot read (bare, `core.worktree`, reftable, `GIT_*` overrides).** A verb that asks git about many commits sends them to one process. **Why:** a verb calls other verbs in process, and each call asked git for the root. One git process costs 10 to 30 ms, so `scope --specs` started 2,161 of them and took 52 s on a backlog of 485 done tasks.
+- **radin keeps no cache between calls.** **Why:** each call is its own process, so a cache needs a daemon or a file. A read takes about 10 ms, and a stale lane state would start one lane twice.
 
 ## The run loop
 

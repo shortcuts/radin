@@ -1,5 +1,5 @@
 use super::git::{branch_worktree, dirty_files, g};
-use super::store::{self, get, num, read_lines};
+use super::store::{self, get, may_hold, num, read_lines};
 use super::{arg, die, mkdir, write, S};
 use crate::backlog::{Fail, Io, R};
 use std::fmt::Write;
@@ -193,6 +193,25 @@ pub fn session_commits_verb(s: &S, io: &mut Io) -> R {
     }
 }
 
+/// The first branch whose history holds `commit`; each branch's sorted history is read once.
+fn holder(s: &S, history: &mut [(String, Vec<String>)], commit: &str) -> String {
+    for (b, hashes) in history {
+        if hashes.is_empty() {
+            *hashes = s
+                .gt(&["rev-list", &format!("refs/heads/{b}")])
+                .lines()
+                .map(String::from)
+                .collect();
+            hashes.sort();
+        }
+        let i = hashes.partition_point(|h| h.as_str() < commit);
+        if hashes.get(i).is_some_and(|h| h.starts_with(commit)) {
+            return b.clone();
+        }
+    }
+    String::new()
+}
+
 pub fn gate_map(s: &S, io: &mut Io) -> R {
     let Some(commits) = session_commits(s) else {
         return Ok(1);
@@ -205,6 +224,11 @@ pub fn gate_map(s: &S, io: &mut Io) -> R {
     }
     let worktrees = s.gt(&["worktree", "list", "--porcelain"]);
     let mut seen: Vec<String> = Vec::new();
+    let mut history: Vec<(String, Vec<String>)> = s
+        .gt(&["for-each-ref", "--format=%(refname:short)", "refs/heads"])
+        .lines()
+        .map(|b| (b.to_string(), Vec::new()))
+        .collect();
     for chash in commits.lines() {
         let mut branch = map
             .iter()
@@ -214,12 +238,7 @@ pub fn gate_map(s: &S, io: &mut Io) -> R {
             .filter(|b| s.branch_exists(b))
             .unwrap_or_default();
         if branch.is_empty() {
-            let contains = s.gt(&["branch", "--contains", chash, "--format=%(refname:short)"]);
-            branch = contains
-                .lines()
-                .find(|l| !l.starts_with('('))
-                .unwrap_or("")
-                .to_string();
+            branch = holder(s, &mut history, chash);
         }
         if branch.is_empty() {
             branch = "HEAD".into();
@@ -246,7 +265,7 @@ pub fn gate_map(s: &S, io: &mut Io) -> R {
 pub(super) fn last_event(s: &S, id: &str, events: &[&str]) -> Option<String> {
     s.journal_lines()
         .iter()
-        .filter(|l| get(l, "id") == id)
+        .filter(|l| may_hold(l, id) && get(l, "id") == id)
         .map(|l| get(l, "event"))
         .rfind(|e| events.contains(&e.as_str()))
 }
