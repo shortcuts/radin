@@ -249,6 +249,29 @@ fn lane_next_holds_an_epic_whose_tasks_name_a_file_a_running_epic_names() {
 }
 
 #[test]
+fn lane_next_compares_the_open_tasks_of_the_two_lanes_and_skips_shared_docs() {
+    let w = W::new();
+    for (e, t, loc) in [
+        ("ea", "a one", "AGENTS.md"),
+        ("ea", "a two", "src/x.rs"),
+        ("eb", "b one", "src/x.rs"),
+        ("ec", "c one", "AGENTS.md"),
+    ] {
+        w.bl(&["epic-add", e], "");
+        let a = ["add", "fix", t, "--epic", e, "--location", loc];
+        assert_eq!(w.bl(&a, "body\n").code, 0);
+    }
+    w.steps_init(
+        "a-one\t1\t\tpending\nb-one\t2\t\tpending\nc-one\t3\t\tpending\na-two\t4\t\tpending\n",
+    );
+    w.state(&["lanes-init"]);
+    assert_eq!(w.state(&["lane-next"]).out, "start\tea.1\n");
+    // `ea.2` names src/x.rs too, but it does not run.
+    assert_eq!(w.state(&["lane-next"]).out, "start\teb\n");
+    assert_eq!(w.state(&["lane-next"]).out, "start\tec\n");
+}
+
+#[test]
 fn a_lane_of_only_deferred_tasks_is_never_started() {
     let w = W::new();
     epics(&w);

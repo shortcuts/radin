@@ -563,9 +563,10 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
         }
         Next::Start(e) => start(&e, io),
         Next::Check(c) => {
+            let files = lane_files(&r)?;
             let mut held = Vec::new();
             for e in c {
-                match shared_file(s, &e, &running) {
+                match shared_file(s, &e, &running, &files) {
                     None => return start(&e, io),
                     Some(why) => held.push((e, why)),
                 }
@@ -578,20 +579,62 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
     }
 }
 
-/// Why `candidate` waits: a file that a task of it and a task of a running epic both name.
-fn shared_file(s: &S, candidate: &str, running: &[String]) -> Option<String> {
+/// Files nearly every task names: they merge as text or, like `.env`, never reach git.
+const SHARED: [&str; 6] = [
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "CHANGELOG.md",
+    ".env",
+    ".env.example",
+];
+
+/// Lane -> the files its open tasks name, without the `SHARED` ones.
+fn lane_files(r: &Run) -> Result<HashMap<String, BTreeSet<String>>, Fail> {
+    let done = r.done();
+    let lane_of: HashMap<&str, &str> = r
+        .tasks
+        .iter()
+        .filter(|t| !done(&t.id))
+        .map(|t| (t.id.as_str(), t.epic.as_str()))
+        .collect();
+    let mut out: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for l in backlog(r.s, &["named-files"])?.lines() {
+        let Some((id, f)) = l.split_once('\t') else {
+            continue;
+        };
+        if SHARED.contains(&f.rsplit('/').next().unwrap_or(f)) {
+            continue;
+        }
+        if let Some(lane) = lane_of.get(id) {
+            out.entry((*lane).to_string())
+                .or_default()
+                .insert(f.to_string());
+        }
+    }
+    Ok(out)
+}
+
+/// Why `candidate` waits: a file that an open task of it and an open task of a running lane both name.
+fn shared_file(
+    s: &S,
+    candidate: &str,
+    running: &[String],
+    files: &HashMap<String, BTreeSet<String>>,
+) -> Option<String> {
+    let none = BTreeSet::new();
+    let of = |lane: &str| files.get(lane).unwrap_or(&none);
     // A wrong start costs a merge conflict the merge leaf resolves; an LLM judge cost more per call.
     for r in other_epics(candidate, running) {
-        let (_, out, err) = s.bl(&["overlap", lane_epic(candidate), lane_epic(&r)], "");
-        let file = out
-            .lines()
-            .find_map(|l| l.strip_prefix("file\t"))
-            .and_then(|l| l.split('\t').next());
-        let (verdict, reason) = match file {
+        let both: Vec<&str> = of(candidate)
+            .intersection(of(&r))
+            .map(String::as_str)
+            .collect();
+        let (verdict, reason) = match both.first() {
             Some(f) => ("no", format!("shares {f} with lane {r}")),
             None => ("yes", "no shared file".to_string()),
         };
-        record_judged(s, candidate, &r, verdict, &reason, &flatten(&out, &err));
+        record_judged(s, candidate, &r, verdict, &reason, &both.join(","));
         if verdict == "no" {
             return Some(reason);
         }
@@ -604,17 +647,6 @@ fn other_epics(candidate: &str, running: &[String]) -> Vec<String> {
         .iter()
         .filter(|r| lane_epic(r) != lane_epic(candidate))
         .cloned()
-        .collect()
-}
-
-fn flatten(out: &str, err: &str) -> String {
-    format!("{out}{err}")
-        .lines()
-        .filter(|l| !l.is_empty())
-        .collect::<Vec<_>>()
-        .join("; ")
-        .chars()
-        .take(2000)
         .collect()
 }
 

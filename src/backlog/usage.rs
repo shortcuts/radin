@@ -144,8 +144,8 @@ pub const USAGE: &[(&str, &str)] = &[
         r##"epic-remove <epic-id>       # delete an epic that has no child tasks left"##,
     ),
     (
-        "overlap",
-        r##"overlap <epic-a> <epic-b>  # print tiered overlap evidence ("tiers", "known" (files each epic names), "file" (with each side's task ids), "symbol", "directory" TAB lines; symbol evidence is one CALLS hop through `codebase-memory-mcp cli`); exit 2 with "gap" lines and one telemetry setup-issue record when the graph is missing, stale or unindexed for a path; exit 1 on an unknown epic or the same epic twice"##,
+        "named-files",
+        r##"named-files                # print "id<TAB><path>" per file that a task's location, plan Changes or body names"##,
     ),
 ];
 
