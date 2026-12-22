@@ -333,6 +333,10 @@ fn add_rejects_a_moved_label_a_bad_option_and_a_bad_meta_value() {
 fn add_writes_keys_in_a_fixed_order_with_skills_and_a_stamp() {
     let w = W::git_repo();
     w.ok(&["add", "fix", "base"], "b");
+    assert_eq!(
+        fs::read_to_string(w.proj.join(".gitignore")).unwrap(),
+        ".radin/\n"
+    );
     w.ok(
         &[
             "add",

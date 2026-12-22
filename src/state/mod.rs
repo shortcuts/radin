@@ -102,8 +102,12 @@ pub fn arg(a: &[String], i: usize) -> &str {
 
 impl<'a> S<'a> {
     pub fn new(c: &'a Ctx<'a>) -> S<'a> {
-        let n = Namespace::locate(&c.cwd);
-        let _ = n.ensure_dirs();
+        // `open` adds .radin/ to .gitignore when this run creates it; `state` has no stderr here.
+        let n = crate::migrate::open(&c.cwd, &mut String::new()).unwrap_or_else(|_| {
+            let n = Namespace::locate(&c.cwd);
+            let _ = n.ensure_dirs();
+            n
+        });
         S {
             c,
             state: n.namespace_dir.join("state"),

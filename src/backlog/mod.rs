@@ -141,8 +141,7 @@ fn dispatch(args: &[String], env: &Env, io: &mut Io) -> R {
     if !usage::USAGE.iter().any(|(v, _)| *v == verb) {
         return Err(unknown(verb));
     }
-    let ns = Namespace::locate(&env.cwd);
-    ns.ensure_dirs().map_err(|e| die(e.to_string()))?;
+    let ns = crate::migrate::open(&env.cwd, &mut io.err).map_err(|e| die(e.trim_end()))?;
     let cx = Ctx { env, ns: &ns };
     match verb {
         "env" => read::env(&cx, a, io),
