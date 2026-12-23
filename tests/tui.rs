@@ -1584,3 +1584,26 @@ fn run_lanes_pages_the_running_lanes_or_says_there_is_nothing() {
         );
     });
 }
+
+#[test]
+fn a_deep_dependency_chain_keeps_its_titles_readable() {
+    let fx = Fx::new();
+    let mut prev = String::new();
+    for n in 10..34 {
+        let title = format!("link {n} of the chain");
+        let mut args = vec!["add", "feat", &title];
+        if !prev.is_empty() {
+            args.extend(["--deps", &prev]);
+        }
+        let (code, out, err) = fx.bl(&args, "b\n");
+        assert_eq!(code, 0, "{err}");
+        prev = out.trim().to_string();
+    }
+    fx.with(|a| {
+        let s = render(a, 120, 40);
+        for n in 10..34 {
+            assert!(s.has(&format!("link {n} of the chain")), "{}", s.text());
+        }
+        assert!(s.has("\u{2514}\u{2500} link 33"), "{}", s.text());
+    });
+}
