@@ -170,6 +170,17 @@ fn status_glyph(app: &App, t: &super::task::Task) -> (char, Style) {
     (g, tone(&app.pal, t))
 }
 
+/// A tree guide cut to `width` columns, so a long dependency chain leaves room for its titles. The outer levels stay aligned with the rows above, and the row keeps its own branch.
+fn cap_guide(guide: &str, width: usize) -> String {
+    let levels: Vec<char> = guide.chars().collect();
+    let keep = (width / 3).max(1) * 3;
+    if levels.len() <= keep {
+        return guide.to_string();
+    }
+    let (outer, own) = (&levels[..keep - 3], &levels[levels.len() - 3..]);
+    outer.iter().chain(own).collect()
+}
+
 /// Scrolls so the selected row is on screen; every row is one line.
 fn clamp_top(app: &App, h: usize) -> usize {
     let sel = app.m.sel;
@@ -251,7 +262,7 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         };
         let t = &app.m.tasks[ti];
         let (glyph, gstyle) = status_glyph(app, t);
-        let guide = app.m.tree[i].0.clone();
+        let guide = cap_guide(&app.m.tree[i].0, iw / 4);
         let gw = dwidth(&guide);
         let avail = iw.saturating_sub(PRE + gw).max(8);
         let title = ellipsize(&clean(&t.title), avail);
