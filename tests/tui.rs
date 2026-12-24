@@ -1330,7 +1330,7 @@ fn the_task_pane_shows_meta_dependency_titles_dependents_and_open_decisions() {
         press(a, "j");
         let s = render(a, 140, 40);
         assert!(s.has("depends    base-thing -- base thing"), "{}", s.text());
-        assert!(s.has("needs plan"));
+        assert!(s.has("needs plan") && render(a, 100, 40).has("needs plan"));
         assert!(s.has("accept     it works") && s.has("           it is fast"));
         assert!(s.has("location   src/**/a.rs:3"));
         assert!(s.has("decide     ? Which cache?"));

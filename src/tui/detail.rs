@@ -145,7 +145,7 @@ impl Doc {
         }
     }
 
-    /// One line of coloured facts: status, priority, category, planning need and age.
+    /// Coloured facts: status, priority, category, planning need and age. A narrow pane wraps them between two facts.
     fn chips(&mut self, m: &Model, t: &super::task::Task, needs_plan: bool) {
         let (glyph, word, tone) = status_of(m, t);
         let mut items = Vec::new();
@@ -166,23 +166,28 @@ impl Doc {
         if !age.is_empty() {
             items.push((format!("{age} old"), age_tone(&t.created, m.now)));
         }
-        let (mut text, mut spans) = (String::new(), Vec::new());
-        for (i, (s, tone)) in items.into_iter().enumerate() {
-            if i > 0 {
-                spans.push((dwidth(&text) + 2, 1, Tone::Dim));
-                text.push_str("  \u{b7}  ");
-            }
-            spans.push((dwidth(&text), dwidth(&s), tone));
-            text.push_str(&s);
-        }
-        self.lines.push(DetLine {
+        let row = |text, spans| DetLine {
             text,
             rule: false,
             style: MdStyle::Plain,
             label: 0,
             mark: None,
             spans,
-        });
+        };
+        let (mut text, mut spans) = (String::new(), Vec::new());
+        for (s, tone) in items {
+            if !text.is_empty() && dwidth(&text) + 5 + dwidth(&s) > self.width {
+                self.lines
+                    .push(row(std::mem::take(&mut text), std::mem::take(&mut spans)));
+            }
+            if !text.is_empty() {
+                spans.push((dwidth(&text) + 2, 1, Tone::Dim));
+                text.push_str("  \u{b7}  ");
+            }
+            spans.push((dwidth(&text), dwidth(&s), tone));
+            text.push_str(&s);
+        }
+        self.lines.push(row(text, spans));
     }
 
     fn field(&mut self, label: &str, val: &str) {
