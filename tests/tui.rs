@@ -1666,3 +1666,19 @@ fn the_cursor_follows_a_task_its_own_edit_moves() {
         assert_eq!(a.m.sel, 0);
     });
 }
+
+#[test]
+fn a_dependency_cycle_in_the_index_hides_no_task() {
+    let fx = Fx::new();
+    fx.seed();
+    fx.bl(&["set-deps", "dark-mode", "broken-auth"], "");
+    let index = fx.index().replace(
+        "\"id\":\"broken-auth\"",
+        "\"depends_on\":[\"dark-mode\"],\"id\":\"broken-auth\"",
+    );
+    fs::write(fx.ns().join("backlog/index.jsonl"), index).unwrap();
+    fx.with(|a| {
+        let s = render(a, 80, 24);
+        assert!(s.has("dark mode") && s.has("broken auth"), "{}", s.text());
+    });
+}
