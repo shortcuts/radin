@@ -4,7 +4,6 @@ use super::text::{age_cell, clean, dwidth, fit, md_lead, md_line, wrap_at, MdSty
 use crate::Out;
 use std::fs;
 
-const MAX_LINES: usize = 1024;
 const LABEL: usize = 10;
 /// Prose past this many columns reads badly, so a wide pane keeps its text in a column.
 const MEASURE: usize = 92;
@@ -69,21 +68,15 @@ struct Doc {
 }
 
 impl Doc {
-    fn full(&self) -> bool {
-        self.lines.len() >= MAX_LINES
-    }
-
     fn rule(&mut self) {
-        if !self.full() {
-            self.lines.push(DetLine {
-                text: String::new(),
-                rule: true,
-                style: MdStyle::Plain,
-                label: 0,
-                mark: None,
-                spans: Vec::new(),
-            });
-        }
+        self.lines.push(DetLine {
+            text: String::new(),
+            rule: true,
+            style: MdStyle::Plain,
+            label: 0,
+            mark: None,
+            spans: Vec::new(),
+        });
     }
 
     /// One source line, wrapped at the pane width; each continuation indents to the content column. An `indent_override` marks a field, whose value is not markdown.
@@ -96,7 +89,7 @@ impl Doc {
         let avail = self.width.saturating_sub(indent).max(8);
         let mut t = text.as_str();
         let mut first = true;
-        while !self.full() {
+        loop {
             let mut cut = wrap_at(t, if first { self.width } else { avail });
             // A field's first break must fall after its label, or a long unbroken value leaves the label alone.
             if first && indent_override.is_some_and(|i| i > 0) && cut <= indent {
@@ -131,7 +124,7 @@ impl Doc {
     fn title(&mut self, text: &str) {
         let text = clean(text);
         let mut rest = text.as_str();
-        while !rest.is_empty() && !self.full() {
+        while !rest.is_empty() {
             let cut = wrap_at(rest, self.width);
             self.lines.push(DetLine {
                 text: rest[..cut].to_string(),

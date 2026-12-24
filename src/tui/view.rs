@@ -294,10 +294,8 @@ fn detail_pane(buf: &mut Buffer, app: &mut App, x: usize, width: usize, h: usize
         app.m.det_top = app.m.det_top.min(n.saturating_sub(h));
         app.m.det_top
     };
-    let doc = app.m.detail(width).to_vec();
-    for i in 0..h {
+    for (i, l) in app.m.detail(width)[top..].iter().take(h).enumerate() {
         let y = 2 + i;
-        let Some(l) = doc.get(top + i) else { continue };
         if l.rule {
             put(buf, x, y, &"\u{2500}".repeat(width), pal.border);
             continue;

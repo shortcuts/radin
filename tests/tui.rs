@@ -909,7 +909,7 @@ fn ctrl_d_scrolls_the_detail_and_leaves_the_selection_alone() {
     fx.seed();
     fx.write(
         "dark-mode.md",
-        &(1..=60)
+        &(1..=1500)
             .map(|i| format!("line {i:02}\n"))
             .collect::<String>(),
     );
@@ -920,6 +920,8 @@ fn ctrl_d_scrolls_the_detail_and_leaves_the_selection_alone() {
         assert!(s.has("line 20") && !s.has("id         dark-mode") && s.has("[1/2]"));
         press(a, "\u{15}");
         assert!(wide(a).has("id         dark-mode"));
+        press(a, &"\u{4}".repeat(200));
+        assert!(wide(a).has("line 1500"));
     });
 }
 
