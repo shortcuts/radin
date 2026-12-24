@@ -4,7 +4,6 @@ use super::text::{age_cell, clean, dwidth, fit, md_lead, md_line, wrap_at, MdSty
 use crate::Out;
 use std::fs;
 
-const MAX_LINES: usize = 1024;
 const LABEL: usize = 10;
 /// Prose past this many columns reads badly, so a wide pane keeps its text in a column.
 const MEASURE: usize = 92;
@@ -69,37 +68,28 @@ struct Doc {
 }
 
 impl Doc {
-    fn full(&self) -> bool {
-        self.lines.len() >= MAX_LINES
-    }
-
     fn rule(&mut self) {
-        if !self.full() {
-            self.lines.push(DetLine {
-                text: String::new(),
-                rule: true,
-                style: MdStyle::Plain,
-                label: 0,
-                mark: None,
-                spans: Vec::new(),
-            });
-        }
+        self.lines.push(DetLine {
+            text: String::new(),
+            rule: true,
+            style: MdStyle::Plain,
+            label: 0,
+            mark: None,
+            spans: Vec::new(),
+        });
     }
 
-    /// One markdown source line, wrapped at the pane width; each continuation indents to the content column.
+    /// One source line, wrapped at the pane width; each continuation indents to the content column. An `indent_override` marks a field, whose value is not markdown.
     fn line(&mut self, src: &str, indent_override: Option<usize>) {
         let src = clean(src);
-        let (text, style, indent) = md_line(&src);
-        let lead = if indent_override.is_none() {
-            md_lead(&src)
-        } else {
-            0
+        let ((text, style, indent), lead) = match indent_override {
+            Some(indent) => ((src, MdStyle::Plain, indent), 0),
+            None => (md_line(&src), md_lead(&src)),
         };
-        let indent = indent_override.unwrap_or(indent);
         let avail = self.width.saturating_sub(indent).max(8);
         let mut t = text.as_str();
         let mut first = true;
-        while !self.full() {
+        loop {
             let mut cut = wrap_at(t, if first { self.width } else { avail });
             // A field's first break must fall after its label, or a long unbroken value leaves the label alone.
             if first && indent_override.is_some_and(|i| i > 0) && cut <= indent {
@@ -134,7 +124,7 @@ impl Doc {
     fn title(&mut self, text: &str) {
         let text = clean(text);
         let mut rest = text.as_str();
-        while !rest.is_empty() && !self.full() {
+        while !rest.is_empty() {
             let cut = wrap_at(rest, self.width);
             self.lines.push(DetLine {
                 text: rest[..cut].to_string(),
@@ -148,7 +138,7 @@ impl Doc {
         }
     }
 
-    /// One line of coloured facts: status, priority, category, planning need and age.
+    /// Coloured facts: status, priority, category, planning need and age. A narrow pane wraps them between two facts.
     fn chips(&mut self, m: &Model, t: &super::task::Task, needs_plan: bool) {
         let (glyph, word, tone) = status_of(m, t);
         let mut items = Vec::new();
@@ -169,23 +159,28 @@ impl Doc {
         if !age.is_empty() {
             items.push((format!("{age} old"), age_tone(&t.created, m.now)));
         }
-        let (mut text, mut spans) = (String::new(), Vec::new());
-        for (i, (s, tone)) in items.into_iter().enumerate() {
-            if i > 0 {
-                spans.push((dwidth(&text) + 2, 1, Tone::Dim));
-                text.push_str("  \u{b7}  ");
-            }
-            spans.push((dwidth(&text), dwidth(&s), tone));
-            text.push_str(&s);
-        }
-        self.lines.push(DetLine {
+        let row = |text, spans| DetLine {
             text,
             rule: false,
             style: MdStyle::Plain,
             label: 0,
             mark: None,
             spans,
-        });
+        };
+        let (mut text, mut spans) = (String::new(), Vec::new());
+        for (s, tone) in items {
+            if !text.is_empty() && dwidth(&text) + 5 + dwidth(&s) > self.width {
+                self.lines
+                    .push(row(std::mem::take(&mut text), std::mem::take(&mut spans)));
+            }
+            if !text.is_empty() {
+                spans.push((dwidth(&text) + 2, 1, Tone::Dim));
+                text.push_str("  \u{b7}  ");
+            }
+            spans.push((dwidth(&text), dwidth(&s), tone));
+            text.push_str(&s);
+        }
+        self.lines.push(row(text, spans));
     }
 
     fn field(&mut self, label: &str, val: &str) {

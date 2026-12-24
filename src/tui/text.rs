@@ -1,4 +1,5 @@
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 pub fn dwidth(s: &str) -> usize {
     s.width()
@@ -14,32 +15,31 @@ pub fn clean(s: &str) -> String {
 /// Byte offset where a line of at most `width` columns ends: the last space before the cut, else mid-word.
 pub fn wrap_at(text: &str, width: usize) -> usize {
     let (mut col, mut last_sp) = (0, None);
-    for (off, c) in text.char_indices() {
-        let cw = c.width().unwrap_or(0);
-        if col + cw > width {
+    for (off, g) in text.grapheme_indices(true) {
+        let gw = dwidth(g);
+        if col + gw > width {
             return match last_sp {
                 Some(sp) if sp > 0 => sp,
                 _ if off > 0 => off,
-                _ => c.len_utf8(),
+                _ => g.len(),
             };
         }
-        if c == ' ' {
+        if g == " " {
             last_sp = Some(off);
         }
-        col += cw;
+        col += gw;
     }
     text.len()
 }
 
-/// Truncates to `width` display columns without splitting a wide glyph.
+/// Truncates to `width` display columns without splitting a glyph.
 pub fn fit(text: &str, width: usize) -> &str {
     let mut col = 0;
-    for (off, c) in text.char_indices() {
-        let cw = c.width().unwrap_or(0);
-        if col + cw > width {
+    for (off, g) in text.grapheme_indices(true) {
+        col += dwidth(g);
+        if col > width {
             return &text[..off];
         }
-        col += cw;
     }
     text
 }
@@ -50,6 +50,23 @@ pub fn ellipsize(text: &str, width: usize) -> String {
         return text.to_string();
     }
     format!("{}\u{2026}", fit(text, width.saturating_sub(1)))
+}
+
+/// `text` cut in the middle to `width` columns, so a prompt keeps its verb and what is typed at its end.
+pub fn elide(text: &str, width: usize) -> String {
+    if dwidth(text) <= width {
+        return text.to_string();
+    }
+    let head = fit(text, width / 3);
+    let mut room = width.saturating_sub(dwidth(head) + 1);
+    let mut at = text.len();
+    for (off, g) in text.grapheme_indices(true).rev() {
+        let Some(left) = room.checked_sub(dwidth(g)) else {
+            break;
+        };
+        (room, at) = (left, off);
+    }
+    format!("{head}\u{2026}{}", &text[at..])
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -92,7 +109,18 @@ pub fn md_line(src: &str) -> (String, MdStyle, usize) {
     } else {
         (src.to_string(), MdStyle::Plain, 0)
     };
-    (text.replace("**", ""), style, indent)
+    (unstar(&text), style, indent)
+}
+
+/// Drops the bold marks, and keeps a `**` inside a code span: there it is a glob.
+fn unstar(text: &str) -> String {
+    let parts: Vec<&str> = text.split('`').collect();
+    let last = parts.len() - 1;
+    let shown = parts.iter().enumerate().map(|(i, p)| match i % 2 {
+        1 if i < last => p.to_string(),
+        _ => p.replace("**", ""),
+    });
+    shown.collect::<Vec<_>>().join("`")
 }
 
 /// Display width of a leading `**label**`, so the pane can colour it; 0 when the line does not open with one.
@@ -173,6 +201,20 @@ mod tests {
     }
 
     #[test]
+    fn an_emoji_with_a_variation_selector_counts_two_columns() {
+        let hearts = "\u{2764}\u{fe0f}".repeat(4);
+        assert_eq!(
+            ellipsize(&hearts, 5),
+            "\u{2764}\u{fe0f}\u{2764}\u{fe0f}\u{2026}"
+        );
+        assert_eq!(wrap_at(&hearts, 4), 12);
+        assert_eq!(
+            fit("\u{1f468}\u{200d}\u{1f469}x", 2),
+            "\u{1f468}\u{200d}\u{1f469}"
+        );
+    }
+
+    #[test]
     fn clean_turns_tab_and_control_into_a_space() {
         assert_eq!(clean("X\tY\u{1}Z"), "X Y Z");
     }
@@ -206,6 +248,14 @@ mod tests {
         assert_eq!(md_lead("see **Decision:** here"), 0);
         assert_eq!(md_lead("**** x"), 0);
         assert_eq!(md_lead("**\u{3042}**"), 2);
+    }
+
+    #[test]
+    fn md_keeps_a_double_star_glob_in_a_code_span() {
+        assert_eq!(
+            md_line("**see** `src/**/*.rs` and **`a`**").0,
+            "see `src/**/*.rs` and `a`"
+        );
     }
 
     #[test]

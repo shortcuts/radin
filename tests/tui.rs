@@ -110,7 +110,10 @@ impl Fx {
         let t = tempfile::tempdir().unwrap();
         let root = t.path().canonicalize().unwrap();
         let proj = root.join("proj");
-        fs::create_dir_all(&proj).unwrap();
+        // Without a `.git` to read, each CLI call asks a git process for the repo.
+        fs::create_dir_all(proj.join(".git/objects")).unwrap();
+        fs::write(proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(proj.join(".git/config"), "").unwrap();
         Fx {
             home: root.join("home"),
             proj,
@@ -335,6 +338,8 @@ fn an_epics_children_hang_in_a_tree_under_their_header() {
         assert!(col("first child") > col("loose task"));
         assert!(s.has("\u{251c}\u{2500} first child") && s.has("\u{2514}\u{2500} third child"));
         assert!(s.has("\u{25be} ui-polish  3") && s.has("first child"));
+        let s = render(a, 16, 10);
+        assert!(s.has("\u{25be} ui-poli\u{2026}  3"), "{}", s.text());
     });
 }
 
@@ -648,6 +653,10 @@ fn a_collapsed_epic_hides_its_children_and_keeps_its_marker() {
         press(a, "g\r");
         let s = render(a, 80, 24);
         assert!(!s.has("nested task") && s.has("\u{25b8} ui-polish  1"));
+        press(a, "/nested");
+        let s = render(a, 80, 24);
+        assert!(s.has("nested task") && s.has("\u{25be} ui-polish  1/1"));
+        press(a, "\u{1b}g");
         press(a, "\r");
         assert!(render(a, 80, 24).has("\u{25be} ui-polish"));
     });
@@ -903,7 +912,7 @@ fn ctrl_d_scrolls_the_detail_and_leaves_the_selection_alone() {
     fx.seed();
     fx.write(
         "dark-mode.md",
-        &(1..=60)
+        &(1..=1500)
             .map(|i| format!("line {i:02}\n"))
             .collect::<String>(),
     );
@@ -914,6 +923,8 @@ fn ctrl_d_scrolls_the_detail_and_leaves_the_selection_alone() {
         assert!(s.has("line 20") && !s.has("id         dark-mode") && s.has("[1/2]"));
         press(a, "\u{15}");
         assert!(wide(a).has("id         dark-mode"));
+        press(a, &"\u{4}".repeat(200));
+        assert!(wide(a).has("line 1500"));
     });
 }
 
@@ -959,11 +970,18 @@ fn the_detail_view_sticks_as_the_selection_moves() {
 fn a_wide_glyph_in_a_title_does_not_overflow_the_list_row() {
     let fx = Fx::new();
     fx.seed();
-    fx.add("fix", &format!("cjk {}", "\u{3042}".repeat(60)), "body");
+    fx.add(
+        "fix",
+        &format!("\u{c9}CRAN {}", "\u{3042}".repeat(60)),
+        "body",
+    );
     fx.with(|a| {
         let s = render(a, 80, 24);
         let run = "\u{3042}".repeat(41);
         assert!(!s.has(&run));
+        press(a, "/\u{e9}cran\r");
+        assert!(render(a, 80, 24).has("1 shown"));
+        press(a, "\u{1b}");
         assert!(s.has(&"\u{3042}".repeat(20)));
     });
 }
@@ -1314,7 +1332,7 @@ fn the_task_pane_shows_meta_dependency_titles_dependents_and_open_decisions() {
             "--acceptance",
             "it is fast",
             "--location",
-            "src/a.rs:3",
+            "src/**/a.rs:3",
             "--planning",
             "needed",
             "--deps",
@@ -1330,9 +1348,9 @@ fn the_task_pane_shows_meta_dependency_titles_dependents_and_open_decisions() {
         press(a, "j");
         let s = render(a, 140, 40);
         assert!(s.has("depends    base-thing -- base thing"), "{}", s.text());
-        assert!(s.has("needs plan"));
+        assert!(s.has("needs plan") && render(a, 100, 40).has("needs plan"));
         assert!(s.has("accept     it works") && s.has("           it is fast"));
-        assert!(s.has("location   src/a.rs:3"));
+        assert!(s.has("location   src/**/a.rs:3"));
         assert!(s.has("decide     ? Which cache?"));
     });
 }
@@ -1474,6 +1492,7 @@ fn the_done_view_shows_date_and_title_and_its_pane_the_completion_record() {
         );
         assert!(s.has("branch     radin/shipped-thing"), "{}", s.text());
         assert!(render(a, 80, 24).has("j/k move  enter open"));
+        assert!(render(a, 34, 24).has("2026-11-01 Shippe\u{2026}"));
         press(a, "\r");
         assert!(render(a, 80, 24).has("branch     radin/shipped-thing"));
     });
@@ -1605,5 +1624,64 @@ fn a_deep_dependency_chain_keeps_its_titles_readable() {
             assert!(s.has(&format!("link {n} of the chain")), "{}", s.text());
         }
         assert!(s.has("\u{2514}\u{2500} link 33"), "{}", s.text());
+    });
+}
+
+#[test]
+fn a_popup_hides_the_text_it_covers() {
+    let fx = Fx::new();
+    fx.seed();
+    fx.with(|a| {
+        press(a, "\u{10}zzzz");
+        let s = render(a, 80, 24);
+        assert!(!s.has("dark mode") && !s.has("broken auth"), "{}", s.text());
+        assert_eq!(s.buf[(20, 2)].bg, Color::Reset, "the selected row's colour");
+        press(a, "\u{1b}D");
+        let s = render(a, 80, 24);
+        assert!(s.rows[23].ends_with("esc cancel"), "{}", s.rows[23]);
+    });
+}
+
+#[test]
+fn a_prompt_wider_than_the_screen_keeps_its_question_and_the_typed_text() {
+    let fx = Fx::new();
+    fx.add("feat", &"x".repeat(120), "body");
+    fx.with(|a| {
+        press(a, "d");
+        let s = render(a, 80, 24);
+        assert!(s.rows[23].starts_with("delete \"xxx"), "{}", s.rows[23]);
+        assert!(s.rows[23].ends_with("xxx\"? [y/N]"), "{}", s.rows[23]);
+        press(a, "\u{1b}r");
+        press(a, "new name");
+        let s = render(a, 80, 24);
+        assert!(s.rows[23].ends_with("\"): new name"), "{}", s.rows[23]);
+        assert_eq!(s.cursor, Some((79, 23)));
+    });
+}
+
+#[test]
+fn the_cursor_follows_a_task_its_own_edit_moves() {
+    let fx = Fx::new();
+    fx.seed();
+    fx.with(|a| {
+        press(a, "j\u{10}priority\r\r");
+        assert_eq!(a.m.tasks[a.m.cur_task().unwrap()].id, "broken-auth");
+        assert_eq!(a.m.sel, 0);
+    });
+}
+
+#[test]
+fn a_dependency_cycle_in_the_index_hides_no_task() {
+    let fx = Fx::new();
+    fx.seed();
+    fx.bl(&["set-deps", "dark-mode", "broken-auth"], "");
+    let index = fx.index().replace(
+        "\"id\":\"broken-auth\"",
+        "\"depends_on\":[\"dark-mode\"],\"id\":\"broken-auth\"",
+    );
+    fs::write(fx.ns().join("backlog/index.jsonl"), index).unwrap();
+    fx.with(|a| {
+        let s = render(a, 80, 24);
+        assert!(s.has("dark mode") && s.has("broken auth"), "{}", s.text());
     });
 }

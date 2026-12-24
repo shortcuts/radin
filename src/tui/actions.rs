@@ -495,6 +495,13 @@ mod tests {
     }
 
     #[test]
+    fn every_help_line_fits_80_columns() {
+        for l in help() {
+            assert!(l.chars().count() <= 80, "{l}");
+        }
+    }
+
+    #[test]
     fn substring_hits_hide_subsequence_hits() {
         let ids: Vec<&str> = matches("pri", List).iter().map(|a| a.id).collect();
         assert_eq!(ids[0], "priority");

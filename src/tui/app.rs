@@ -124,8 +124,9 @@ impl<'a> App<'a> {
         Some((secs, md.len()))
     }
 
-    /// Stamps the index before the read, so a write racing it is seen on the next poll.
+    /// Stamps the index before the read, so a write racing it is seen on the next poll. The selected row stays selected by identity.
     fn load(&mut self) {
+        let id = self.m.ident();
         self.stamp = self.index_stamp();
         let (code, out, _) = self.call(&["state", "session-get"], "");
         self.m.session = (code == 0).then(|| out.contains("parallel\tyes"));
@@ -183,6 +184,7 @@ impl<'a> App<'a> {
             .collect();
         self.m.extra.key.clear();
         self.m.set_tasks(parse_list(&out));
+        self.m.reselect(id);
     }
 
     fn load_done(&mut self) {
@@ -231,15 +233,13 @@ impl<'a> App<'a> {
         self.m.clear_cache();
     }
 
-    /// Reloads when another shell wrote the index, keeping the selected row by identity; true when it did.
+    /// Reloads when another shell wrote the index; true when it did.
     pub fn tick(&mut self) -> bool {
         match self.index_stamp() {
             Some(s) if Some(s) != self.stamp => {}
             _ => return false,
         }
-        let id = self.m.ident();
         self.load();
-        self.m.reselect(id);
         self.dirty = true;
         true
     }

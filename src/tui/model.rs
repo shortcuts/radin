@@ -276,26 +276,25 @@ impl Model {
             .collect();
         epics.sort_unstable();
         epics.dedup();
+        let mut by_epic: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (i, t) in self.tasks.iter().enumerate() {
+            by_epic.entry(&t.epic).or_default().push(i);
+        }
         // The first task an epic runs sets its place; an empty epic goes last. A stable sort keeps name order on ties.
-        let first = |e: &str| {
-            self.tasks
-                .iter()
-                .filter(|t| t.epic == e)
-                .filter_map(|t| self.order.get(&t.id))
-                .min()
-                .copied()
-        };
         let run = self.sort == Sort::Run;
-        epics.sort_by_key(|e| {
-            (
-                self.kids(e) == 0,
-                if run { first(e) } else { None }.unwrap_or(usize::MAX),
-            )
+        epics.sort_by_cached_key(|e| {
+            let kids = by_epic.get(e);
+            let first = kids
+                .iter()
+                .flat_map(|k| *k)
+                .filter_map(|&i| self.order.get(&self.tasks[i].id))
+                .min()
+                .filter(|_| run);
+            (kids.is_none(), first.copied().unwrap_or(usize::MAX))
         });
         for e in epics {
-            let kids: Vec<usize> = (0..self.tasks.len())
-                .filter(|&i| shown[i] && self.tasks[i].epic == e)
-                .collect();
+            let mut kids = by_epic.remove(e).unwrap_or_default();
+            kids.retain(|&i| shown[i]);
             if filtering && kids.is_empty() {
                 continue;
             }
@@ -317,30 +316,30 @@ impl Model {
     /// `kids` in dependency-tree order: a task hangs under the dependency that runs last among the ones in `kids`, so it follows it with a guide (`├─ `, `└─ `, `│  `). A task with no such dependency is a root.
     fn tree_of(&self, kids: &[usize]) -> Vec<(usize, String, Option<usize>)> {
         let place = |i: usize| self.order.get(&self.tasks[i].id).copied().unwrap_or(0);
-        let parent: Vec<Option<usize>> = kids
+        let at: HashMap<&str, usize> = kids
             .iter()
-            .map(|&k| {
-                kids.iter()
-                    .copied()
-                    .filter(|&p| {
-                        p != k
-                            && self.tasks[k]
-                                .deps
-                                .split([',', ' '])
-                                .any(|d| d == self.tasks[p].id)
-                    })
-                    .max_by_key(|&p| place(p))
-            })
+            .map(|&k| (self.tasks[k].id.as_str(), k))
             .collect();
+        let mut below: HashMap<Option<usize>, Vec<usize>> = HashMap::new();
+        for &k in kids {
+            let parent = self.tasks[k]
+                .deps
+                .split([',', ' '])
+                .filter_map(|d| at.get(d).copied())
+                .filter(|&p| p != k)
+                .max_by_key(|&p| (place(p), p));
+            below.entry(parent).or_default().push(k);
+        }
         let mut out = Vec::with_capacity(kids.len());
-        let roots: Vec<usize> = kids
-            .iter()
-            .zip(&parent)
-            .filter(|(_, p)| p.is_none())
-            .map(|(&k, _)| k)
-            .collect();
-        for r in roots {
-            self.walk(r, None, "", kids, &parent, &mut out);
+        for r in below.remove(&None).unwrap_or_default() {
+            self.walk(r, None, "", &mut below, &mut out);
+        }
+        // What is left hangs under a dependency cycle, which only a hand edit or a merge writes: its first task becomes a root.
+        for &k in kids {
+            if below.contains_key(&Some(k)) {
+                below.values_mut().for_each(|v| v.retain(|&c| c != k));
+                self.walk(k, None, "", &mut below, &mut out);
+            }
         }
         out
     }
@@ -350,23 +349,19 @@ impl Model {
         node: usize,
         up: Option<usize>,
         guide: &str,
-        kids: &[usize],
-        parent: &[Option<usize>],
+        below: &mut HashMap<Option<usize>, Vec<usize>>,
         out: &mut Vec<(usize, String, Option<usize>)>,
     ) {
         out.push((node, guide.to_string(), up));
-        let below: Vec<usize> = kids
-            .iter()
-            .zip(parent)
-            .filter(|(_, p)| **p == Some(node))
-            .map(|(&k, _)| k)
-            .collect();
+        let Some(kids) = below.remove(&Some(node)) else {
+            return;
+        };
         // A root's children start at column 0; a child's continue its own guide.
         let base = guide
             .replace("\u{251c}\u{2500} ", "\u{2502}  ")
             .replace("\u{2514}\u{2500} ", "   ");
-        for (j, c) in below.iter().enumerate() {
-            let last = j + 1 == below.len();
+        for (j, c) in kids.iter().enumerate() {
+            let last = j + 1 == kids.len();
             let g = format!(
                 "{base}{}",
                 if last {
@@ -375,7 +370,7 @@ impl Model {
                     "\u{251c}\u{2500} "
                 }
             );
-            self.walk(*c, Some(node), &g, kids, parent, out);
+            self.walk(*c, Some(node), &g, below, out);
         }
     }
 
@@ -395,8 +390,8 @@ impl Model {
 
     /// Every space-separated word of the filter appears in the task's id, title or epic, in any order.
     pub fn search_hit(&self, t: &Task) -> bool {
-        let hay = format!("{} {} {}", t.id, t.title, t.epic).to_ascii_lowercase();
-        let q = self.search.to_ascii_lowercase();
+        let hay = format!("{} {} {}", t.id, t.title, t.epic).to_lowercase();
+        let q = self.search.to_lowercase();
         let mut words = q.split_whitespace().peekable();
         words.peek().is_some() && words.all(|w| hay.contains(w))
     }

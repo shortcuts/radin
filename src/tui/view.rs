@@ -2,7 +2,7 @@ use super::actions::{self, Scope};
 use super::app::App;
 use super::detail::{run_glyph, Tone};
 use super::model::{DoneRow, Mode, Overlay, Row};
-use super::text::{clean, dwidth, ellipsize, fit, MdStyle};
+use super::text::{clean, dwidth, elide, ellipsize, MdStyle};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -27,6 +27,9 @@ fn line(buf: &mut Buffer, x: usize, y: usize, w: usize, text: &str, base: Style,
         return;
     }
     let w = w.min(area.width as usize - x);
+    for cx in x..x + w {
+        buf[(cx as u16, y as u16)].reset();
+    }
     buf.set_style(clip(buf, Rect::new(x as u16, y as u16, w as u16, 1)), base);
     buf.set_stringn(x as u16, y as u16, text, w, base);
     for &(at, len, st) in spans {
@@ -52,6 +55,7 @@ fn list_width(w: usize, split: bool) -> usize {
 }
 
 fn bar(buf: &mut Buffer, app: &App, y: usize, text: &str, mode: Bar) {
+    let text = &ellipsize(text, app.size.0 as usize);
     let mut spans: Vec<Span> = Vec::new();
     let col = |byte: usize| dwidth(&text[..byte]);
     match mode {
@@ -213,7 +217,8 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         let cursor = if on { "\u{258c}" } else { " " };
         let ti = match &app.m.rows[i] {
             Row::Epic(e) => {
-                let mark = if app.m.collapsed.contains(e) {
+                let filtering = !app.m.search.trim().is_empty();
+                let mark = if app.m.collapsed.contains(e) && !filtering {
                     "\u{25b8}"
                 } else {
                     "\u{25be}"
@@ -221,7 +226,7 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                 let total = app.m.kids(e);
                 let count = if total == 0 {
                     "empty".to_string()
-                } else if app.m.search.trim().is_empty() {
+                } else if !filtering {
                     total.to_string()
                 } else {
                     let m = &app.m;
@@ -232,14 +237,15 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                         .count();
                     format!("{shown}/{total}")
                 };
-                let name = clean(e);
+                // The count stays on screen: a long name gives way first.
+                let name = ellipsize(&clean(e), iw.saturating_sub(5 + dwidth(&count)));
                 let after = app.m.epic_deps(e);
                 let after = if after.is_empty() {
                     String::new()
                 } else {
                     format!("  after {}", after.replace(',', ", "))
                 };
-                let text = format!("{cursor}{mark} {name}  {count}{after}");
+                let text = ellipsize(&format!("{cursor}{mark} {name}  {count}{after}"), iw);
                 let name_end = dwidth(&format!("{cursor}{mark} {name}"));
                 let head = if total == 0 { pal.dim } else { pal.epic };
                 line(
@@ -252,7 +258,7 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                     &[
                         (0, 1, pal.key),
                         (1, name_end - 1, head),
-                        (name_end, dwidth(&text) - name_end, pal.dim),
+                        (name_end, dwidth(&text).saturating_sub(name_end), pal.dim),
                     ],
                 );
                 used += 1;
@@ -266,8 +272,7 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         let gw = dwidth(&guide);
         let avail = iw.saturating_sub(PRE + gw).max(8);
         let title = ellipsize(&clean(&t.title), avail);
-        let pad = " ".repeat(avail.saturating_sub(dwidth(&title)));
-        let text = format!("{cursor}{glyph} {guide}{title}{pad}");
+        let text = format!("{cursor}{glyph} {guide}{title}");
         let mut spans = vec![(0, 1, pal.key), (1, 1, gstyle), (PRE, gw, pal.dim)];
         // "Reco:" repeats down a column; dimming it lets the part that differs read first.
         if let Some(n) = title.find(": ").filter(|&n| dwidth(&title[..n]) <= 20) {
@@ -289,10 +294,8 @@ fn detail_pane(buf: &mut Buffer, app: &mut App, x: usize, width: usize, h: usize
         app.m.det_top = app.m.det_top.min(n.saturating_sub(h));
         app.m.det_top
     };
-    let doc = app.m.detail(width).to_vec();
-    for i in 0..h {
+    for (i, l) in app.m.detail(width)[top..].iter().take(h).enumerate() {
         let y = 2 + i;
-        let Some(l) = doc.get(top + i) else { continue };
         if l.rule {
             put(buf, x, y, &"\u{2500}".repeat(width), pal.border);
             continue;
@@ -362,7 +365,7 @@ fn draw_done(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
             1,
             2 + i,
             lw.saturating_sub(2),
-            &clean(r),
+            &ellipsize(&clean(r), lw.saturating_sub(2)),
             base,
             &[span],
         );
@@ -421,12 +424,8 @@ fn draw_pick(buf: &mut Buffer, app: &mut App) {
     boxed(buf, app, 1, x, rows, w, &title);
     for (i, (l, on_mark)) in lines.iter().enumerate() {
         let on = top + i == sel;
-        let body = fit(l, iw.saturating_sub(3));
-        let text = format!(
-            " {} {body}{}",
-            if on { "\u{258c}" } else { " " },
-            " ".repeat(iw.saturating_sub(3 + dwidth(body)))
-        );
+        let body = ellipsize(l, iw.saturating_sub(3));
+        let text = format!(" {} {body}", if on { "\u{258c}" } else { " " });
         let mut spans: Vec<Span> = vec![(1, 1, pal.key)];
         if *on_mark {
             spans.push((3, 3, pal.key));
@@ -501,7 +500,6 @@ fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     } else {
         prompt.clone()
     };
-    let text = format!("{text}{}", " ".repeat(iw.saturating_sub(dwidth(&text))));
     let spans = [
         (2, 1, pal.key),
         (
@@ -534,7 +532,7 @@ fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     let room = iw.saturating_sub(3 + GROUP_W + 2 + KEY_W + 2);
     for (i, a) in items.iter().skip(top).take(rows).enumerate() {
         let on = top + i == sel;
-        let label = fit(a.label, room);
+        let label = &ellipsize(a.label, room);
         let keys = a.keys_label();
         let label_at = 3 + GROUP_W + 2;
         let text = format!(
@@ -661,8 +659,9 @@ impl App<'_> {
                 );
             }
             Overlay::Input { label, text, .. } => {
-                let s = clean(&format!("{label}{text}"));
-                let lw = dwidth(&clean(label));
+                // The last column is the cursor's.
+                let s = elide(&clean(&format!("{label}{text}")), w.saturating_sub(1));
+                let lw = dwidth(&s).saturating_sub(dwidth(&clean(text)));
                 line(buf, 0, foot, w, &s, Style::new(), &[(0, lw, self.pal.key)]);
                 return Some((dwidth(&s).min(w.saturating_sub(1)) as u16, foot as u16));
             }
