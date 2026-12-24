@@ -137,28 +137,54 @@ pub fn epic_of(file: &str) -> String {
 pub struct Index {
     pub path: PathBuf,
     pub entries: Vec<Entry>,
+    /// Held from load to drop by a verb that writes, so two writers never start from the same bytes.
+    pub(super) lock: Option<fs::File>,
+}
+
+/// Only a missing file is an empty backlog: a write after any other failure would replace the user's tasks.
+pub(super) fn read_index(path: &Path) -> Result<String, Fail> {
+    match fs::read_to_string(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(die(format!("cannot read {}: {e}", path.display())))
+        }
+        r => Ok(r.unwrap_or_default()),
+    }
 }
 
 impl Index {
+    /// Locks the backlog directory, so no lock file shows up in a repo that tracks `.radin/`.
+    pub fn load_to_write(path: PathBuf) -> Result<Index, Fail> {
+        let dir = path.parent().unwrap_or(Path::new("."));
+        let lock = fs::create_dir_all(dir)
+            .and_then(|()| fs::File::open(dir))
+            .and_then(|f| f.lock().map(|()| f))
+            .map_err(|e| die(format!("cannot lock {}: {e}", path.display())))?;
+        let mut idx = Index::load(path)?;
+        idx.lock = Some(lock);
+        Ok(idx)
+    }
+
     pub fn load(path: PathBuf) -> Result<Index, Fail> {
         let mut entries = vec![];
-        if let Ok(text) = fs::read_to_string(&path) {
-            for (n, line) in text.lines().enumerate() {
-                if line.trim().is_empty() {
-                    continue;
-                }
-                match serde_json::from_str::<Value>(line) {
-                    Ok(Value::Object(obj)) => entries.push(Entry {
-                        obj,
-                        raw: line.to_string(),
-                    }),
-                    _ => {
-                        return Err(die(format!("index line {} is not a JSON object", n + 1)));
-                    }
+        for (n, line) in read_index(&path)?.lines().enumerate() {
+            if line.trim().is_empty() {
+                continue;
+            }
+            match serde_json::from_str::<Value>(line) {
+                Ok(Value::Object(obj)) => entries.push(Entry {
+                    obj,
+                    raw: line.to_string(),
+                }),
+                _ => {
+                    return Err(die(format!("index line {} is not a JSON object", n + 1)));
                 }
             }
         }
-        Ok(Index { path, entries })
+        Ok(Index {
+            path,
+            entries,
+            lock: None,
+        })
     }
 
     pub fn require(path: PathBuf) -> Result<Index, Fail> {
@@ -410,6 +436,7 @@ mod tests {
         };
         let idx = Index {
             path: PathBuf::new(),
+            lock: None,
             entries: vec![mk("a", "Alpha One"), mk("b", "alpha one"), mk("c", "ALPHA")],
         };
         assert_eq!(idx.matches("a"), vec![0]);

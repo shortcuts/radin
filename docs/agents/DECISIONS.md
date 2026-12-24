@@ -141,6 +141,8 @@ What an audit checks prose against:
 
 ## State and data
 
+- **A verb that writes the index holds a lock on `.radin/backlog/` from load to write.** **Why:** leaves, the TUI and `/radin-record` write during a batch. Without the lock, three rounds of 20 `add` calls at once reported 54 tasks and lost 51 of them.
+- **An index that exists and cannot be read is an error, never an empty backlog.** **Why:** the next write replaced the whole index with one entry.
 - **State lives in the consumer repo, shared by every host.** **Why:** a hashed per-user path made the agent trust an opaque mapping, and a per-host directory hid one host's backlog from the other.
 - **Telemetry is global, one record per event, and a failed write never fails its caller.** **Why:** one grep shows patterns across repos, and a record must not block the run that makes it.
 - **All state is JSON Lines.** **Why:** each file is append-friendly, and an edit to one entry never risks another.

@@ -1945,3 +1945,46 @@ fn epics_deps_lists_an_edge_that_comes_from_a_single_task_dependency() {
     );
     assert_eq!(w.ok(&["epics", "--deps"], ""), "big\t\nsmall\tbig\n");
 }
+
+#[test]
+fn writers_that_start_at_once_keep_every_task() {
+    let w = W::git_repo();
+    assert_eq!(
+        w.run_in(&w.proj, &["add", "fix", "seed"], "b\n", &[]).code,
+        0
+    );
+    std::thread::scope(|s| {
+        for n in 0..8 {
+            let w = &w;
+            s.spawn(move || {
+                let r = w.run_in(&w.proj, &["add", "fix", &format!("task {n}")], "b\n", &[]);
+                assert_eq!(r.code, 0, "{}", r.err);
+            });
+        }
+    });
+    let index = fs::read_to_string(w.proj.join(IDX)).unwrap();
+    assert_eq!(index.lines().count(), 9, "{index}");
+}
+
+#[test]
+fn an_index_that_cannot_be_read_fails_every_verb_and_stays_as_it_was() {
+    let w = W::git_repo();
+    assert_eq!(
+        w.run_in(&w.proj, &["add", "fix", "seed"], "b\n", &[]).code,
+        0
+    );
+    let path = w.proj.join(IDX);
+    let mut bytes = fs::read(&path).unwrap();
+    bytes.extend(b"\xe9\n");
+    fs::write(&path, &bytes).unwrap();
+    for args in [&["add", "fix", "new"][..], &["list"], &["count"]] {
+        let r = w.run_in(&w.proj, args, "b\n", &[]);
+        assert!(
+            r.code == 1 && r.err.contains("cannot read"),
+            "{args:?}: {}{}",
+            r.out,
+            r.err
+        );
+    }
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}

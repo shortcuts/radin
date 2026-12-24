@@ -119,7 +119,7 @@ pub fn add(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             require_meta_value(k, v)?;
         }
     }
-    let mut idx = Index::load(cx.ns.backlog_index.clone())?;
+    let mut idx = Index::load_to_write(cx.ns.backlog_index.clone())?;
     let deps = resolve_deps(&idx, deps)?;
     let base = slugify(title);
     if base.is_empty() {
@@ -242,7 +242,7 @@ pub fn fact(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         },
         o => return Err(usage_die("fact", &format!("unknown argument: {o}"))),
     };
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     let text = format!("**Fact:** [{label}] {line}");
     require_no_moved_label(&text)?;
@@ -267,7 +267,7 @@ pub fn add_plan(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "add-plan needs an id or title and a plan path",
         ));
     }
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     require_meta_value("plan", path)?;
     let file = cx.env.cwd.join(path);
@@ -308,7 +308,7 @@ pub fn remove(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     if arg(a, 0).is_empty() {
         return Err(usage_die("remove", "remove needs an id or title"));
     }
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let e = &idx.entries[idx.single(&a[0])?];
     let (id, title) = (e.id(), e.title());
     let files = idx.remove_id(&id);
@@ -320,7 +320,7 @@ pub fn remove(cx: &Ctx, a: &[String], io: &mut Io) -> R {
 }
 
 pub fn reconcile(cx: &Ctx, _a: &[String], io: &mut Io) -> R {
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let Ok(done) = fs::read_to_string(cx.ns.namespace_dir.join("state/completed.json")) else {
         io.out
             .push_str("reconcile: no completed file, nothing to do\n");
@@ -363,7 +363,7 @@ pub fn set_category(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             &format!("category must be feat|fix|chore|refactor, got: {cat}"),
         ));
     }
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     idx.entries[i].set("category", jstr(cat));
     idx.write()?;
@@ -381,7 +381,7 @@ pub fn retitle(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         ));
     }
     require_plain_title(title)?;
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     idx.entries[i].set("title", jstr(title));
     idx.write()?;
@@ -403,7 +403,7 @@ pub fn set_priority(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     if v != "--none" {
         require_priority(v)?;
     }
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     let n = v.parse::<u64>().ok().map(Value::from);
     idx.entries[i].set("priority", n);
@@ -421,7 +421,7 @@ pub fn set_deps(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "set-deps needs an id or title and a csv of ids or --none",
         ));
     }
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     let id = idx.entries[i].id();
     let mut value = None;
@@ -462,7 +462,7 @@ pub fn set_meta(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "set-meta needs at least one value, or --none",
         ));
     }
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     let id = idx.entries[i].id();
     let scalar = matches!(

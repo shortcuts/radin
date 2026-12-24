@@ -193,7 +193,7 @@ pub fn epic_move(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "epic-move needs an id or title and an epic id or --none",
         ));
     }
-    let mut idx = cx.require()?;
+    let mut idx = cx.require_to_write()?;
     let i = idx.single(q)?;
     let id = idx.entries[i].id();
     let old = idx.entries[i].file();
@@ -212,6 +212,7 @@ pub fn epic_move(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     let mut moved = Index {
         path: idx.path.clone(),
         entries: idx.entries.clone(),
+        lock: None,
     };
     moved.entries[i].set("file", Some(Value::String(new.clone())));
     let edeps = epic_deps(&cx.ns.backlog_tasks_dir);

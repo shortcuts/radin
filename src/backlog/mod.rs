@@ -83,6 +83,14 @@ impl Ctx<'_> {
         Index::require(self.ns.backlog_index.clone())
     }
 
+    pub fn require_to_write(&self) -> Result<Index, Fail> {
+        let path = &self.ns.backlog_index;
+        if !path.is_file() {
+            return self.require();
+        }
+        Index::load_to_write(path.clone())
+    }
+
     pub fn body(&self) -> String {
         (self.env.stdin)().unwrap_or_default()
     }

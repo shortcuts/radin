@@ -8,7 +8,7 @@ repository = "https://github.com/shortcuts/radin"
 readme = "README.md"
 keywords = ["agents", "backlog", "claude", "cli"]
 categories = ["command-line-utilities"]
-rust-version = "1.88"
+rust-version = "1.89"
 
 [lib]
 name = "radin"

@@ -46,7 +46,7 @@ Run `/radin-stats` to see what each tool saved on your machine.
 curl -fsSL https://raw.githubusercontent.com/shortcuts/radin/main/install.sh | bash
 ```
 
-With Rust 1.88 or newer, install with cargo instead, then run the installer:
+With Rust 1.89 or newer, install with cargo instead, then run the installer:
 
 ```sh
 cargo install --git https://github.com/shortcuts/radin --locked

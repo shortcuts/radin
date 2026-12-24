@@ -234,7 +234,7 @@ pub fn count(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             &format!("count takes no argument, got: {}", a[0]),
         ));
     }
-    let text = fs::read_to_string(&cx.ns.backlog_index).unwrap_or_default();
+    let text = super::index::read_index(&cx.ns.backlog_index)?;
     let _ = writeln!(io.out, "{}", text.lines().filter(|l| !l.is_empty()).count());
     Ok(0)
 }
