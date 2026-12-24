@@ -15,7 +15,7 @@ Run from the repo root. These outputs are the evidence: quote them, do not re-de
 
 1. `radin context --repo` lists every file a session loads here, with its `@imports`, the name and description of each skill and a subtotal per scope (project, user).
 2. `radin context --refs` lists each path, `make` target and link anchor that a loaded file names and the repo does not hold.
-3. `radin context --signals` lists each line that matches a pattern P1 to P12, with the commit that last touched it, then each sentence that two loaded places repeat.
+3. `radin context --signals` lists each line that matches a pattern P1 to P4 or P7 to P12, with the commit that last touched it, then each line that two loaded places repeat.
 4. In the radin source repo, run `cargo run -q -- context` instead of item 1. It prints the same table plus each host render of radin's skills, with the ceilings in `src/context.rs`. Run `cargo run -q -- stats --no-repos --no-companions --since <date>` too. Read `radin context load` and `radin roles`. Use the date the user names, else omit `--since`. An empty `radin context load` means no transcripts matched: say so and skip it.
 
 The table counts files only. A session also loads plugin skills, MCP server instructions, hook output, the output style and `MEMORY.md`, so the real load runs higher. Say so in the Reply.
@@ -71,9 +71,9 @@ Done when every listed test has a finding or passes all four questions.
 
 ## Step 5: Audit the docs
 
-Apply `RADIN_LIB/radin-doc-rule.md` to each Markdown doc the repo tracks outside `skills/` and `lib/`, paragraph by paragraph. A paragraph that names a symbol, flag or path also present in the source is a P23 candidate. Check it against that source file before you list it.
+Apply `RADIN_LIB/radin-doc-rule.md` to the Markdown docs the repo tracks outside `skills/` and `lib/`, paragraph by paragraph. Start with the docs a loaded file links to, stop at 30,000 words, and name the docs you left out. A paragraph that names a symbol, flag or path also present in the source is a P23 candidate. Check it against that source file before you list it.
 
-Done when every doc has a finding or the line "follows the doc rule", with its word count.
+Done when every doc in that budget has a finding or the line "follows the doc rule", with its word count.
 
 ## Step 6: Classify and enforce
 

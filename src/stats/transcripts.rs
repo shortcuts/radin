@@ -475,7 +475,10 @@ pub(super) fn tables_of(s: &Scan) -> Tables {
         };
         if let Some(nm) = s.name_of.get(&n.tool_use) {
             let role = nm.split('-').nth(1).unwrap_or("").to_string();
-            let task: String = nm.chars().skip(role.chars().count() + 7).collect();
+            let mut task: String = nm.chars().skip(role.chars().count() + 7).collect();
+            if task.is_empty() {
+                task = format!("({role})");
+            }
             let r = roles.entry(role).or_default();
             r.n += 1;
             r.tk += n.tokens;

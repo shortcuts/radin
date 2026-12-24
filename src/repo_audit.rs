@@ -63,6 +63,15 @@ fn resolve(dir: &Path, cwd: &Path, p: &str) -> Option<std::path::PathBuf> {
     [dir.join(p), cwd.join(p)].into_iter().find(|q| q.exists())
 }
 
+/// A git-ignored path exists only on some machines, so its absence is no contradiction.
+fn ignored(cwd: &Path, p: &str) -> bool {
+    Command::new("git")
+        .args(["check-ignore", "-q", "--", p])
+        .current_dir(cwd)
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
 fn broken(c: &Ctx, f: &Loaded, make: &str) -> Vec<(usize, String, &'static str)> {
     let dir = f.path.parent().unwrap_or(Path::new("."));
     let mut v = Vec::new();
@@ -79,7 +88,7 @@ fn broken(c: &Ctx, f: &Loaded, make: &str) -> Vec<(usize, String, &'static str)>
             } else if let Some(p) = span_path(span) {
                 let first = p.split('/').next().unwrap_or("");
                 let rooted = resolve(dir, &c.cwd, first).is_some();
-                if rooted && resolve(dir, &c.cwd, p).is_none() {
+                if rooted && resolve(dir, &c.cwd, p).is_none() && !ignored(&c.cwd, p) {
                     v.push((n, span.to_string(), "missing file"));
                 }
             }
@@ -146,7 +155,10 @@ fn patterns(line: &str) -> Vec<&'static str> {
     if w.iter().any(|x| loud.contains(x)) || line.contains("!!") {
         v.push("P1");
     }
-    if has(&["try to ", "if possible", "ideally"]) {
+    if w.windows(2)
+        .any(|p| p[0].eq_ignore_ascii_case("try") && p[1] == "to")
+        || has(&["if possible", "ideally"])
+    {
         v.push("P2");
     }
     if has(&[
@@ -241,7 +253,7 @@ pub fn signals(c: &Ctx) -> String {
     const BLAME_CAP: usize = 60;
     let files = load(c).1;
     let mut rows = Rows::from([row(["where", "pattern", "commit", "text"])]);
-    let mut seen: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut seen: BTreeMap<String, Vec<(&str, String)>> = BTreeMap::new();
     let mut blamed = 0;
     for f in &files {
         for (n, line) in prose(&f.text) {
@@ -256,19 +268,27 @@ pub fn signals(c: &Ctx) -> String {
             }
             let k = key(line);
             if k.len() >= 60 && !k.starts_with(['|', '#']) {
-                seen.entry(k).or_default().push(format!("{}:{n}", f.label));
+                seen.entry(k)
+                    .or_default()
+                    .push((f.scope, format!("{}:{n}", f.label)));
             }
         }
     }
     let mut dup = Rows::from([row(["where", "text"])]);
-    for (k, at) in seen.iter().filter(|(_, a)| a.len() > 1) {
+    // no session loads both the `user` and the `codex` files
+    let within = |a: &[(&str, String)], other| a.iter().filter(|(s, _)| *s != other).count() > 1;
+    for (k, at) in seen
+        .iter()
+        .filter(|(_, a)| within(a, "codex") || within(a, "user"))
+    {
+        let at: Vec<&str> = at.iter().map(|(_, l)| l.as_str()).collect();
         dup.push(row([&at.join(" = "), &clip(k)]));
     }
     none_row(
-        "repo: dated or loud text (patterns P1-P12; commit is the last to touch the line)",
+        "repo: dated or loud text (patterns P1-P4 and P7-P12; commit is the last to touch the line)",
         rows,
     ) + &none_row(
-        "repo: sentences loaded twice (a file counts once however often it is imported)",
+        "repo: lines loaded twice (a file counts once however often it is imported)",
         dup,
     )
 }

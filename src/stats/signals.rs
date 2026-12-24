@@ -48,6 +48,8 @@ pub(super) fn corrections(root: &Path, since: &str, per_repo: usize) -> Rows {
             if j["isMeta"].as_bool() == Some(true)
                 || j["isSidechain"].as_bool() == Some(true)
                 || msg.trim_start().starts_with('<')
+                || msg.contains("<teammate-message")
+                || msg.contains("<cross-session-message")
             {
                 continue;
             }
@@ -151,6 +153,11 @@ mod tests {
             turn("no side", "2026-12-02T00:00:00Z", r#""isSidechain":true,"#),
             turn(
                 "<command-name>/no</command-name>",
+                "2026-12-02T00:00:00Z",
+                "",
+            ),
+            turn(
+                "Another Claude session sent a message: <teammate-message>no, stop</teammate-message>",
                 "2026-12-02T00:00:00Z",
                 "",
             ),

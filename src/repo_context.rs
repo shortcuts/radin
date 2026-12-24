@@ -63,7 +63,7 @@ struct Walk<'a> {
 
 impl Walk<'_> {
     fn label(&self, p: &Path, scope: &str) -> String {
-        let rel = if scope == "user" {
+        let rel = if scope != "project" {
             p.strip_prefix(self.home)
                 .ok()
                 .map(|r| Path::new("~").join(r))
@@ -184,7 +184,7 @@ pub(crate) fn load(c: &Ctx) -> (Vec<Item>, Vec<Loaded>) {
     w.file(&cfg.join("CLAUDE.md"), "user", "", 0);
     w.rules(&cfg.join("rules"), "user");
     w.skills(&cfg.join("skills"), "user");
-    w.file(&codex.join("AGENTS.md"), "user", "", 0);
+    w.file(&codex.join("AGENTS.md"), "codex", "", 0);
     (w.items, w.files)
 }
 
@@ -198,16 +198,17 @@ pub fn measure(c: &Ctx) -> String {
     let sum = |scope: &str| -> usize {
         items
             .iter()
-            .filter(|i| scope.is_empty() || i.scope == scope)
+            .filter(|i| i.scope == scope)
             .map(|i| i.tokens)
             .sum()
     };
-    for (label, scope) in [
-        ("total project", "project"),
-        ("total user", "user"),
-        ("total", ""),
-    ] {
-        rows.push(row([label, scope, &sum(scope).to_string(), ""]));
+    let (project, user, codex) = (sum("project"), sum("user"), sum("codex"));
+    rows.push(row(["total project", "project", &project.to_string(), ""]));
+    rows.push(row(["total user", "user", &user.to_string(), ""]));
+    rows.push(row(["total", "", &(project + user).to_string(), ""]));
+    if codex > 0 {
+        let note = "Codex loads it in place of user; not in total";
+        rows.push(row(["total codex", "codex", &codex.to_string(), note]));
     }
     table(
         "repo: auto-loaded (est. tokens; every session pays these before the first prompt)",

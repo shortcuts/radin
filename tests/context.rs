@@ -178,9 +178,15 @@ fn repo_reports_a_subtotal_per_scope() {
     write(&repo, "AGENTS.md", &"p\n".repeat(40));
     write(&home, ".claude/CLAUDE.md", &"u\n".repeat(40));
     let r = cli::radin(&repo, &home, &["context", "--repo"]);
+    // a Codex session loads its own user file instead, so a Claude total leaves it out
+    write(&home, ".codex/AGENTS.md", &"u\n".repeat(400));
+    let with = cli::radin(&repo, &home, &["context", "--repo"]);
+    let total = |o: &str, l: &str| o.lines().find(|x| x.starts_with(l)).map(String::from);
     for l in ["total project", "total user", "total  "] {
-        assert!(r.out.lines().any(|x| x.starts_with(l)), "{l}:\n{}", r.out);
+        assert!(total(&r.out, l).is_some(), "{l}:\n{}", r.out);
+        assert_eq!(total(&r.out, l), total(&with.out, l), "{}", with.out);
     }
+    assert!(total(&with.out, "total codex").is_some(), "{}", with.out);
 }
 
 #[test]
@@ -190,10 +196,12 @@ fn refs_names_only_the_references_the_repo_contradicts() {
     write(&repo, "src/ok.rs", "");
     write(&repo, "docs/a.md", "# Real heading\n");
     write(&repo, "Makefile", ".PHONY: build\nbuild:\n\techo\n");
+    write(&repo, ".gitignore", "src/local.conf\n");
+    cli::git(&repo, &["init", "-q"]);
     write(
         &repo,
         "AGENTS.md",
-        "Edit `src/ok.rs`, `src/gone.rs:12`, run `make build` and `make nope`.\n\
+        "Edit `src/ok.rs`, `src/local.conf`, `src/gone.rs:12`, run `make build` and `make nope`.\n\
          See [a](docs/a.md#real-heading), [b](docs/a.md#no-such), [c](docs/zzz.md).\n\
          Skip `~/.claude/x`, `lib/<host>.txt`, `src/*.rs`, `https://x.io/a/b` and `a/b c`.\n\
          ```\n`fenced/gone.rs`\n```\n",
@@ -210,6 +218,7 @@ fn refs_names_only_the_references_the_repo_contradicts() {
     }
     for ok in [
         "src/ok.rs",
+        "src/local.conf",
         "make build",
         "real-heading",
         "~/.claude",
@@ -231,7 +240,7 @@ fn signals_flag_dated_text_and_repeated_lines_with_their_commit() {
         &repo,
         "AGENTS.md",
         &format!(
-            "You MUST run it. Never skip. Try to be brief if possible.\n{dup}\nThink step by step.\nUse claude-3 here. Set `ALWAYS_CEILING`.\n"
+            "You MUST run it. Never skip. Try to be brief if possible.\n{dup}\nThink step by step.\nUse claude-3 here. Set `ALWAYS_CEILING`.\nAn entry to append.\n"
         ),
     );
     write(&repo, ".claude/rules/t.md", &format!("- **{dup}**\n"));
@@ -239,6 +248,9 @@ fn signals_flag_dated_text_and_repeated_lines_with_their_commit() {
     cli::git(&repo, &["add", "-A"]);
     cli::git(&repo, &["commit", "-qm", "x"]);
     let sha = cli::git(&repo, &["rev-parse", "--short=7", "HEAD"]);
+    let both = "Record each follow-up in the backlog before the session ends, never in chat.";
+    write(&home, ".claude/CLAUDE.md", both);
+    write(&home, ".codex/AGENTS.md", both);
     let r = cli::radin(&repo, &home, &["context", "--signals"]);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     for id in ["P1", "P2", "P3", "P10"] {
@@ -251,6 +263,16 @@ fn signals_flag_dated_text_and_repeated_lines_with_their_commit() {
         .filter(|l| l.split_whitespace().nth(1) == Some("P1"))
         .count();
     assert_eq!(p1, 1, "lowercase never is not pressure:\n{}", r.out);
+    assert!(
+        !r.out.contains("entry to"),
+        "a word that ends in try is not a hedge:\n{}",
+        r.out
+    );
+    assert!(
+        !r.out.contains("follow-up in the backlog"),
+        "no session loads both hosts' user files:\n{}",
+        r.out
+    );
     assert!(
         r.out.contains("AGENTS.md:2") && r.out.contains(".claude/rules/t.md:1"),
         "duplicate names both sides:\n{}",
