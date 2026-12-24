@@ -26,7 +26,6 @@ fn key_to_frame_latency() {
     }
     let mut term = Term::spawn(&proj, (200, 50), &[]);
     term.wait_for("radin backlog");
-    term.quiet();
     let mut ms: Vec<f64> = (0..20).map(|_| term.time_to_frame("j")).collect();
     ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
     println!(

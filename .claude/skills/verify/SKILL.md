@@ -20,6 +20,5 @@ Run the checks that cover the change, fastest first. Fix the first failure befor
 - A new, renamed or removed shipped file goes in `SHIPPED`.
 - A test runs under an isolated `HOME` through `Sandbox`, never the real setup.
 - `radin update` installs the release, not your build. Use `radin install --update`.
-- `tests/tui_pty.rs` timing tests can fail under heavy load. Rerun them alone.
 
 **Reply:** each command you ran and whether it passed.
