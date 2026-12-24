@@ -1622,3 +1622,20 @@ fn a_popup_hides_the_text_it_covers() {
         assert!(s.rows[23].ends_with("esc cancel"), "{}", s.rows[23]);
     });
 }
+
+#[test]
+fn a_prompt_wider_than_the_screen_keeps_its_question_and_the_typed_text() {
+    let fx = Fx::new();
+    fx.add("feat", &"x".repeat(120), "body");
+    fx.with(|a| {
+        press(a, "d");
+        let s = render(a, 80, 24);
+        assert!(s.rows[23].starts_with("delete \"xxx"), "{}", s.rows[23]);
+        assert!(s.rows[23].ends_with("xxx\"? [y/N]"), "{}", s.rows[23]);
+        press(a, "\u{1b}r");
+        press(a, "new name");
+        let s = render(a, 80, 24);
+        assert!(s.rows[23].ends_with("\"): new name"), "{}", s.rows[23]);
+        assert_eq!(s.cursor, Some((79, 23)));
+    });
+}

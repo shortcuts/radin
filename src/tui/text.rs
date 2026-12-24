@@ -52,6 +52,23 @@ pub fn ellipsize(text: &str, width: usize) -> String {
     format!("{}\u{2026}", fit(text, width.saturating_sub(1)))
 }
 
+/// `text` cut in the middle to `width` columns, so a prompt keeps its verb and what is typed at its end.
+pub fn elide(text: &str, width: usize) -> String {
+    if dwidth(text) <= width {
+        return text.to_string();
+    }
+    let head = fit(text, width / 3);
+    let mut room = width.saturating_sub(dwidth(head) + 1);
+    let mut at = text.len();
+    for (off, g) in text.grapheme_indices(true).rev() {
+        let Some(left) = room.checked_sub(dwidth(g)) else {
+            break;
+        };
+        (room, at) = (left, off);
+    }
+    format!("{head}\u{2026}{}", &text[at..])
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MdStyle {
     Plain,

@@ -2,7 +2,7 @@ use super::actions::{self, Scope};
 use super::app::App;
 use super::detail::{run_glyph, Tone};
 use super::model::{DoneRow, Mode, Overlay, Row};
-use super::text::{clean, dwidth, ellipsize, fit, MdStyle};
+use super::text::{clean, dwidth, elide, ellipsize, fit, MdStyle};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -658,8 +658,9 @@ impl App<'_> {
                 );
             }
             Overlay::Input { label, text, .. } => {
-                let s = clean(&format!("{label}{text}"));
-                let lw = dwidth(&clean(label));
+                // The last column is the cursor's.
+                let s = elide(&clean(&format!("{label}{text}")), w.saturating_sub(1));
+                let lw = dwidth(&s).saturating_sub(dwidth(&clean(text)));
                 line(buf, 0, foot, w, &s, Style::new(), &[(0, lw, self.pal.key)]);
                 return Some((dwidth(&s).min(w.saturating_sub(1)) as u16, foot as u16));
             }
