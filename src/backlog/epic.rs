@@ -193,7 +193,6 @@ pub fn epic_move(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "epic-move needs an id or title and an epic id or --none",
         ));
     }
-    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     let id = idx.entries[i].id();
@@ -222,7 +221,7 @@ pub fn epic_move(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     fs::rename(idx.task_path(&old), idx.task_path(&new))
         .map_err(|e| die(format!("cannot move {old} to {new}: {e}")))?;
     idx.entries[i].set("file", Some(Value::String(new.clone())));
-    idx.write(&lock)?;
+    idx.write()?;
     prune_empty_epic(&cx.ns.backlog_tasks_dir, &epic_of(&old));
     io.out.push_str(&format!("moved {id} to {new}\n"));
     Ok(0)
