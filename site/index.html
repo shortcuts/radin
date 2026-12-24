@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>radin: a cheap agent backlog for Claude Code and Codex</title>
+<title>radin: task backlog for Claude Code, Codex and opencode</title>
 <meta name="description" content="radin keeps a backlog in your repo and works it with coding agents: one task, one fresh sub-agent, one commit. For Claude Code, Codex CLI and opencode.">
 <link rel="canonical" href="https://radin.shrtcts.fr/">
 <meta name="theme-color" content="#1e1e1e">
@@ -11,7 +11,7 @@
 <link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="radin">
-<meta property="og:title" content="radin: a cheap agent backlog for Claude Code and Codex">
+<meta property="og:title" content="radin: task backlog for Claude Code, Codex and opencode">
 <meta property="og:description" content="A backlog in your repo, worked by coding agents. One task, one fresh sub-agent, one commit.">
 <meta property="og:url" content="https://radin.shrtcts.fr/">
 <meta property="og:image" content="https://radin.shrtcts.fr/og.png">
@@ -43,6 +43,8 @@ h1{font-size:clamp(44px,6.6vw,84px);line-height:.98;letter-spacing:-.035em;font-
 .gh{display:inline-flex;align-items:center;gap:10px;min-height:48px;text-decoration:none;font-weight:600;padding:0 22px 0 18px;border-radius:24px;background:var(--accent);color:var(--ground)}
 .gh svg{fill:currentColor}
 .gh:hover{background:var(--ink)}
+/* Room for the sticky bar when a link jumps to a heading. */
+html{scroll-padding-top:100px}
 /* The miser's switch: every text has a long and a short version. The bar stays in view, so the count is always there to check. */
 .bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;margin-top:34px;padding:10px 0;background:var(--ground);border-bottom:1px solid var(--line)}
 .bar label{display:inline-flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:600}
@@ -70,7 +72,7 @@ dt code{font-size:16px}
 dd,.rows p{color:var(--soft);max-width:36em}
 ol.rows{list-style:none;padding:0}
 .block{position:relative;margin-top:12px}
-pre{background:var(--raised);border-radius:8px;padding:16px 88px 16px 18px;font-size:14.5px;line-height:1.6;overflow-x:auto}
+pre{background:var(--raised);border-radius:8px;padding:16px 88px 16px 18px;font-size:14.5px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 button{position:absolute;right:8px;top:9px;min-height:36px;padding:0 12px;border:0;border-radius:6px;background:var(--raised);color:var(--ink);font:600 14px Archivo,sans-serif;cursor:pointer}
 button:hover{background:var(--line)}
 footer{margin-top:112px;border-top:1px solid var(--line);padding:24px 0 44px;color:var(--soft);display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
@@ -92,7 +94,7 @@ footer{margin-top:84px}
 <nav aria-label="Page and project links"><a href="#install">Install</a><a href="https://github.com/shortcuts/radin/blob/main/docs/tutorial.md">Tutorial</a></nav>
 </header>
 <main>
-<h1><span class="l">A backlog your coding agents can work for less.</span><span class="s">Agent backlog. Cheap.</span></h1>
+<h1><span class="l">A task backlog for coding agents.</span><span class="s">Agent backlog.</span></h1>
 <p class="lead"><span class="l">radin is French slang for a miser. It keeps your tasks as files in your repo, then gives each one to a fresh sub-agent that commits it. It works with Claude Code, Codex CLI and opencode.</span><span class="s">radin: French for miser. Tasks in repo. One agent, one commit each. Claude Code, Codex, opencode.</span></p>
 <p class="go"><a class="gh" href="https://github.com/shortcuts/radin"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.400-1.400-1.800-1.400-1.800-1-.7.1-.7.1-.7 1.200 0 1.900 1.200 1.900 1.200 1 1.800 2.800 1.300 3.500 1 0-.8.4-1.300.7-1.600-2.700-.3-5.500-1.300-5.500-6 0-1.200.5-2.300 1.300-3.100-.2-.4-.6-1.600 0-3.200 0 0 1-.3 3.400 1.200a11.500 11.500 0 0 1 6 0c2.300-1.500 3.300-1.200 3.300-1.200.6 1.600.2 2.800 0 3.200.9.8 1.300 1.900 1.300 3.200 0 4.600-2.800 5.600-5.500 5.900.5.4.9 1 .9 2.200v3.300c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg><span class="l">Read the code on GitHub</span><span class="s">GitHub</span></a></p>
 
@@ -107,18 +109,18 @@ footer{margin-top:84px}
 </figure>
 
 <section aria-labelledby="why">
-<h2 id="why"><span class="l">Why it costs less</span><span class="s">Why cheap</span></h2>
+<h2 id="why"><span class="l">How it uses fewer tokens</span><span class="s">Fewer tokens</span></h2>
 <dl class="rows">
-<div><dt><span class="l">The router never reads your code</span><span class="s">Router reads no code</span></dt><dd><span class="l">It holds task ids and exit codes, so the context that lasts the whole session stays small.</span><span class="s">Holds ids and exit codes.</span></dd></div>
+<div><dt><span class="l">The router never reads your code</span><span class="s">Router reads no code</span></dt><dd><span class="l">It holds task ids, titles and exit codes, so the context that lasts the whole session stays small.</span><span class="s">Holds ids, titles, exit codes.</span></dd></div>
 <div><dt><span class="l">Each sub-agent starts empty</span><span class="s">Agents start empty</span></dt><dd><span class="l">It sees one task and nothing from the task before.</span><span class="s">One task. No leftovers.</span></dd></div>
-<div><dt><span class="l">A program does the clerical work</span><span class="s">Clerk is a program</span></dt><dd><span class="l">Ordering, status and merging run in a command-line tool. No model call pays for them.</span><span class="s">Order, status, merge: no model call.</span></dd></div>
+<div><dt><span class="l">Routine work needs no model</span><span class="s">Routine: no model</span></dt><dd><span class="l">Ordering, status and merging run in a command-line tool. No model call pays for them.</span><span class="s">Order, status, merge: no model call.</span></dd></div>
 <div><dt><span class="l">Small tasks get a small model</span><span class="s">Small task, small model</span></dt><dd><span class="l">Each task starts on the cheapest model that fits its size. A failed attempt retries on the strongest model you picked.</span><span class="s">Fail: retry on strongest.</span></dd></div>
 <div><dt><span class="l">Less text goes in and out</span><span class="s">Less text</span></dt><dd><span class="l"><a href="https://github.com/rtk-ai/rtk">rtk</a> shortens command output and <a href="https://github.com/JuliusBrussee/caveman">caveman</a> shortens what the agent writes. The switch above does the same to this page.</span><span class="s"><a href="https://github.com/rtk-ai/rtk">rtk</a> cuts output. <a href="https://github.com/JuliusBrussee/caveman">caveman</a> cuts prose.</span></dd></div>
 </dl>
 </section>
 
 <section aria-labelledby="use">
-<h2 id="use"><span class="l">From an aside to a commit</span><span class="s">Use</span></h2>
+<h2 id="use">Commands</h2>
 <dl class="rows">
 <div><dt><code>/radin-record</code></dt><dd><span class="l">Save a bug or an idea from this session as a task, before the conversation ends.</span><span class="s">Save task.</span></dd></div>
 <div><dt><code>/radin-plan</code></dt><dd><span class="l">Write a step-by-step plan for one task. It touches no code.</span><span class="s">Plan task. No code.</span></dd></div>
