@@ -100,6 +100,7 @@ Read these before you change `src/cbm/config.rs` or tell a user they are covered
 
 ## Skills and sub-agents
 
+- **A prompt skips the graph's per-file coverage check, and confirms a caller list with a text search.** **Why:** the check printed more than the file itself for 77 of 81 `src/` files. The graph also returned 1 of the 3 callers of `cbm::which` as the full list.
 - **No prompt tells an agent to type `rtk`. Only its hook adds it.** **Why:** the hook leaves a piped command alone, and a typed prefix does not. `rtk grep -rn unwrap src | wc -l` returned 206 of 591 matches, with exit code 0.
 - **A companion skill name is a token, spelled by one table per host.** **Why:** a name then lives in one place per host. The instruction format on the agents hosts is not settled.
 - **Every entry point is a skill.** **Why:** Claude Code removes `AskUserQuestion` from every sub-agent, and a sub-agent's prose reaches only the calling session. A skill runs in the user's thread, asks, accepts interruption and resumes from disk.

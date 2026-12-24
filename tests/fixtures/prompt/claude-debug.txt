@@ -18,13 +18,13 @@ Explore with these tools, in this order:
 - Load the `codebase-memory-mcp` and `fff` tools with `ToolSearch` before
   first use.
 - A question about a symbol, its callers, or what a change reaches goes to
-  `codebase-memory-mcp`'s MCP tools. Check that the index covers each file you
-  rely on. Follow the `[codebase-memory]` notes its hooks add to your context.
+  `codebase-memory-mcp`'s MCP tools. Skip the per-file coverage check that its
+  notes ask for: it costs more than reading the file.
 - A file name, a literal string, a config value or a non-code file goes to
   `fff`'s MCP tools. Grep is only for a path outside the git repo, which `fff`
-  does not index.
-- A graph hit is a pointer: read the file before you cite or edit it. An empty
-  graph result proves nothing, so confirm it with `fff`.
+  does not index. Ask for zero context lines when you need only the matches.
+- A graph hit is a pointer: read the file before you cite or edit it. A caller
+  list or an empty result can miss calls, so confirm it with `fff`.
 
 Prefer primary evidence on this machine (command output, a file's
 actual contents) over recollection.
@@ -47,9 +47,6 @@ End with your `STATUS:` line alone. A closing note a hook or skill asks for
 A test that fails on some runs is a bug in the test or the code. Never skip
 it, add a sleep or retry it until it passes. Fix the root cause. When you
 cannot find it, delete the test and name why in your `STATUS:` line.
-Never merge, rebase, reset or fast-forward a radin/* branch, yours or another
-task's. If the tree lacks a prerequisite's work, revert what you touched, leave the tree
-clean, and end with `STATUS: BLOCKED (PREREQUISITE) — [<category>: ]<title>; needs: <what the tree lacks and where>[; decision: <question, options, your recommendation>]`.
 
 Write nothing except, when the evidence is longer than a summary can carry,
 `@NS@/state/facts/t-one.md`; name

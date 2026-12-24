@@ -20,7 +20,7 @@ prints `id<TAB>old status` per move. Continue.
 
 Run `RADIN_CLI state steps-waiting`. It prints `id<TAB>reason<TAB>note` for each `blocked`
 entry that holds an unanswered question. Route a `fact` reason through `clarify FACT` and every other reason through `clarify DECISION`
-(`lib/radin-batch-clarify.md`), append the answer, and run
+(`RADIN_LIB/radin-batch-clarify.md`), append the answer, and run
 `RADIN_CLI state answered "<task id>"` before it returns to `pending`.
 
 `resume` leaves waiting, `MAX_ATTEMPTS` and dependency entries `blocked`; `task-next` frees the last when the block lifts. A waiting entry

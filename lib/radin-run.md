@@ -120,7 +120,7 @@ Empty output means no branch applies. Act on each line by its first field:
 Then run `RADIN_CLI state stash-triage`. Each `candidate<TAB>hash<TAB>id` line
 becomes one `RADIN_CLI prompt factfind "<id>" "Does the uncommitted work in git
 stash <hash> (read it with git stash show -p --include-untracked <hash>)
-continue the task at TASK_FILE, judged against that task's body, acceptance and
+continue the task named in the Context line, judged against that task's body, acceptance and
 plan? Answer FOUND — yes or FOUND — no, with one reason."` dispatch, as many
 per message as the lane cap allows. For each answer run `RADIN_CLI state stash-claim <hash> <id>` on
 `FOUND — yes` and `RADIN_CLI state stash-claim <hash> -` on any other answer;

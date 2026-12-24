@@ -1,7 +1,7 @@
 # Complexity rule
 
 The one rule for sizing a task. `src/prompt.rs`
-writes the fence into the planning prompt at the `COMPLEXITY_RULE` token.
+writes the fence into the gate prompt at the `COMPLEXITY_RULE` token.
 `radin-record` Step 4 reads this file.
 
 ```

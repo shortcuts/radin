@@ -91,7 +91,7 @@ For each filed entry that has a `**Pattern:**` line, run
 <!-- end -->
 
 Your final message is exactly one of these lines, and nothing else:
-`STATUS: SUCCESS — <"checks green at <hash>", or "fixed in <hash(es)>">`
+`STATUS: SUCCESS — <"checks green at <hash>", "fixed in <hash(es)>", or "no new red; earlier red: <checks>">[; chose: <the product choice you made>]`
 `STATUS: FAILED — <failing check>, <why no fix landed>`
 `STATUS: INCONCLUSIVE — <check that could not run, and why>`
 <!-- if:GATE_SESSION -->

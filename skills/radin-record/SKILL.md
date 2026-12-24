@@ -84,13 +84,13 @@ Yes: the clear-prompt channel below. No: the grilling channel.
 Pick the channel for the remaining Decisions. Take the first match:
 
 - **The prompt is vague, the task is complex, or the answers are open-ended or depend on
-  each other, or there are more than 4 Decisions:** invoke `@@skill:grilling@@` on them.
+  each other, or there are more than 3 Decisions:** invoke `@@skill:grilling@@` on them.
 <!-- host:claude -->
-- **The prompt is clear and up to 4 Decisions each have discrete options:** one
+- **The prompt is clear and up to 3 Decisions each have discrete options:** one
   `AskUserQuestion` call. Put your recommendation first, marked "(Recommended)".
 <!-- /host -->
 <!-- host:agents -->
-- **The prompt is clear and up to 4 Decisions each have discrete options:** one ask per
+- **The prompt is clear and up to 3 Decisions each have discrete options:** one ask per
   `RADIN_LIB/radin-ask-rule.md`.
 <!-- /host -->
 - **No Decision remains after the Fact lookups:** ask nothing.

@@ -13,8 +13,8 @@ const BODY: &str = r#"
 For a structural question (where a symbol is defined, who calls it, what a change
 affects), use the codebase-memory-mcp tools before Grep/Glob/Read, because they
 answer in fewer tokens than file scanning. A graph hit is a pointer: read the
-file before editing it. An empty result proves nothing until
-`check_index_coverage` confirms the path is indexed."#;
+file before editing it. A caller list or an empty result can miss calls, so
+confirm it with a text search."#;
 
 pub(super) fn claude_md(c: &Ctx) -> Out {
     let dir = c.home.join(".claude");

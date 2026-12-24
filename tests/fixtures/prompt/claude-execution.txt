@@ -42,9 +42,6 @@ End with your `STATUS:` line alone. A closing note a hook or skill asks for
 A test that fails on some runs is a bug in the test or the code. Never skip
 it, add a sleep or retry it until it passes. Fix the root cause. When you
 cannot find it, delete the test and name why in your `STATUS:` line.
-Never merge, rebase, reset or fast-forward a radin/* branch, yours or another
-task's. If the tree lacks a prerequisite's work, revert what you touched, leave the tree
-clean, and end with `STATUS: BLOCKED (PREREQUISITE) — [<category>: ]<title>; needs: <what the tree lacks and where>[; decision: <question, options, your recommendation>]`.
 
 Ground rules, applying to every step below:
 - Record any skill you stopped invoking as a `**Fact:**` line (see above).
@@ -58,22 +55,24 @@ Ground rules, applying to every step below:
   reverted so the tree is clean; it is never FAILED or INCONCLUSIVE. Every
   other choice is yours: take the option closest to the task's intent and name
   it in `chose:`.
-- Never commit, revert, or otherwise touch anything under `.radin/`.
-  It is the router's state, not task work, except the `RADIN_CLI backlog
-  fact` calls above.
+- Never merge, rebase, reset or fast-forward a radin/* branch, yours or
+  another task's. If the tree lacks a prerequisite's work, revert what you
+  touched and end with the BLOCKED (PREREQUISITE) line.
+- Write under `.radin/` only through `RADIN_CLI`, plus the plan file when a
+  step names one, and never commit it. It is the router's state.
 - Explore by this rule:
 
 Explore with these tools, in this order:
 - Load the `codebase-memory-mcp` and `fff` tools with `ToolSearch` before
   first use.
 - A question about a symbol, its callers, or what a change reaches goes to
-  `codebase-memory-mcp`'s MCP tools. Check that the index covers each file you
-  rely on. Follow the `[codebase-memory]` notes its hooks add to your context.
+  `codebase-memory-mcp`'s MCP tools. Skip the per-file coverage check that its
+  notes ask for: it costs more than reading the file.
 - A file name, a literal string, a config value or a non-code file goes to
   `fff`'s MCP tools. Grep is only for a path outside the git repo, which `fff`
-  does not index.
-- A graph hit is a pointer: read the file before you cite or edit it. An empty
-  graph result proves nothing, so confirm it with `fff`.
+  does not index. Ask for zero context lines when you need only the matches.
+- A graph hit is a pointer: read the file before you cite or edit it. A caller
+  list or an empty result can miss calls, so confirm it with `fff`.
 
 - Your only stops are the `STATUS:` lines above. Work beyond the task that you think would help goes
   in a `**Fact:**` line, not in the diff. A check red on the base is the

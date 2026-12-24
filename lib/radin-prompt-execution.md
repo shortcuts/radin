@@ -48,9 +48,11 @@ Ground rules, applying to every step below:
   reverted so the tree is clean; it is never FAILED or INCONCLUSIVE. Every
   other choice is yours: take the option closest to the task's intent and name
   it in `chose:`.
-- Never commit, revert, or otherwise touch anything under `.radin/`.
-  It is the router's state, not task work, except the `RADIN_CLI backlog
-  fact` calls above.
+- Never merge, rebase, reset or fast-forward a radin/* branch, yours or
+  another task's. If the tree lacks a prerequisite's work, revert what you
+  touched and end with the BLOCKED (PREREQUISITE) line.
+- Write under `.radin/` only through `RADIN_CLI`, plus the plan file when a
+  step names one, and never commit it. It is the router's state.
 - Explore by this rule:
 
 EXPLORE_RULE

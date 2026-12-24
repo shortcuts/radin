@@ -23,9 +23,6 @@ End with your `STATUS:` line alone. A closing note a hook or skill asks for
 A test that fails on some runs is a bug in the test or the code. Never skip
 it, add a sleep or retry it until it passes. Fix the root cause. When you
 cannot find it, delete the test and name why in your `STATUS:` line.
-Never merge, rebase, reset or fast-forward a radin/* branch, yours or another
-task's. If the tree lacks a prerequisite's work, revert what you touched, leave the tree
-clean, and end with `STATUS: BLOCKED (PREREQUISITE) — [<category>: ]<title>; needs: <what the tree lacks and where>[; decision: <question, options, your recommendation>]`.
 <!-- /host -->
 <!-- host:agents -->
 You are a leaf: no user, no question tool, no sub-agent of your own. A skill
@@ -39,8 +36,5 @@ End with your `STATUS:` line alone. A closing note a hook or skill asks for
 A test that fails on some runs is a bug in the test or the code. Never skip
 it, add a sleep or retry it until it passes. Fix the root cause. When you
 cannot find it, delete the test and name why in your `STATUS:` line.
-Never merge, rebase, reset or fast-forward a radin/* branch, yours or another
-task's. If the tree lacks a prerequisite's work, revert what you touched, leave the tree
-clean, and end with `STATUS: BLOCKED (PREREQUISITE) — [<category>: ]<title>; needs: <what the tree lacks and where>[; decision: <question, options, your recommendation>]`.
 <!-- /host -->
 ```
