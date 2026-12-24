@@ -1,5 +1,61 @@
 # Changelog
 
+## [5.0.0](https://github.com/shortcuts/radin/compare/v4.1.0...v5.0.0) (2026-12-24)
+
+
+### ⚠ BREAKING CHANGES
+
+* `radin wire`, `radin repair` and `radin hooks` are gone. They only served this tool.
+
+### Features
+
+* **batch:** pick a model from three task sizes and run the full checks once, last ([3693d86](https://github.com/shortcuts/radin/commit/3693d861f4efbcbfe6e00166ab10321c3940a0f5))
+* **batch:** rerun the full checks at batch end and start low tasks on the minor model ([8d135a6](https://github.com/shortcuts/radin/commit/8d135a6b5c6d61924b16ef1c13addb62efbc2548))
+* better install cli ([b413a4d](https://github.com/shortcuts/radin/commit/b413a4deb171f4ddaec6157cd39af3efff4a0017))
+* **install:** remove codebase-memory-mcp from machines that have it ([fb16081](https://github.com/shortcuts/radin/commit/fb1608183ee50c36202511cf279e07ab621732e3))
+* remove codebase-memory-mcp ([8263259](https://github.com/shortcuts/radin/commit/8263259ef63b3fb28740a61d808ac68c9155c78d))
+* **tui:** keep chains flat, show positions and live run state, filter pickers ([7baa5c2](https://github.com/shortcuts/radin/commit/7baa5c201b126ccaf9a6bc80ea676e06b8e5723b))
+
+
+### Bug Fixes
+
+* **backlog:** lock the index and refuse one it cannot read ([e8aa18f](https://github.com/shortcuts/radin/commit/e8aa18f9d45f8b6df8b4ea25590a66c4335cb08d))
+* **backlog:** lock the index while a verb rewrites it ([a0e5821](https://github.com/shortcuts/radin/commit/a0e5821d49c18cfdf7692c6779a998bd61b5cfe7))
+* **cli:** exit quietly when the reader closes the pipe ([fe51ac5](https://github.com/shortcuts/radin/commit/fe51ac54c12348d47ffefaaa940e77e6becab19f))
+* **context:** keep hosts apart and drop false audit rows ([f625be8](https://github.com/shortcuts/radin/commit/f625be8d0553a6cbad48de6e29f7e41618d6928f))
+* **install:** clear codebase-memory leftovers without a radin record ([3458b57](https://github.com/shortcuts/radin/commit/3458b574bd66ac935b504e9be83a472821dbb265))
+* **install:** remove the codebase-memory skill from Codex and opencode too ([cae1d23](https://github.com/shortcuts/radin/commit/cae1d23842efbdb724fcbe8d1ea9992f3eec8bab))
+* parallel worktrees task ([2f95e8e](https://github.com/shortcuts/radin/commit/2f95e8e3466514170cf8efe1344579015471dd72))
+* **prompts:** remove contradictions and confirm graph caller lists ([1b7980f](https://github.com/shortcuts/radin/commit/1b7980f209fa1837bb9c51560d50238bd315beca))
+* **prompts:** stop telling agents to type the rtk prefix ([ef439df](https://github.com/shortcuts/radin/commit/ef439df2bb2c4c55ca160889e74bcc28bdd93e32))
+* **state:** judge the whole task range and refuse a bad SUCCESS line ([ccca705](https://github.com/shortcuts/radin/commit/ccca7057838e2426f90f45f4f5fa6eaa5456f09a))
+* **state:** keep a main-checkout lane open while it has tasks ([b729756](https://github.com/shortcuts/radin/commit/b72975644d7de080dee9375271706be8d1a055d4))
+* **state:** spend no attempt on a usage limit ([087f7b7](https://github.com/shortcuts/radin/commit/087f7b763de35598dccf17a5df98e7a310e4d65a))
+* **state:** stop reading os.Exit( as a skipped test ([a1001f9](https://github.com/shortcuts/radin/commit/a1001f963354cb2a21be1f7925d491e8c95e2248))
+* **tui:** build the task tree in one pass and lose no task ([1ce566d](https://github.com/shortcuts/radin/commit/1ce566de590fd7e5244447c07722cb08ca50dd83))
+* **tui:** cap the tree indent so deep chains keep their titles ([7fcbc16](https://github.com/shortcuts/radin/commit/7fcbc161d1d4483627f77d2d69472fb0c1868b3f))
+* **tui:** clear a row before painting it ([2546d51](https://github.com/shortcuts/radin/commit/2546d5135e8901bf38a2aa86949ac8d1319bb9aa))
+* **tui:** end every cut row with an ellipsis ([4028f11](https://github.com/shortcuts/radin/commit/4028f11449d4e937aa465a86e26ec7b9a30708d7))
+* **tui:** fit the help legend in 80 columns ([f83e877](https://github.com/shortcuts/radin/commit/f83e877cb384d2ed6f52abf047545db2e917170a))
+* **tui:** ignore case beyond ASCII in the filter ([6e074af](https://github.com/shortcuts/radin/commit/6e074af18a212cf625754cb29f44413aca353d4c))
+* **tui:** keep a long prompt's question and typed text on screen ([c7a8b06](https://github.com/shortcuts/radin/commit/c7a8b06b440e83ae47028874d510905628298bb9))
+* **tui:** keep the cursor on the task an edit moves ([04c9ce5](https://github.com/shortcuts/radin/commit/04c9ce546f4bf80e19ea36b112f2bf4ee9631aa3))
+* **tui:** mark a collapsed epic open while a filter expands it ([34612e3](https://github.com/shortcuts/radin/commit/34612e37d83de6b398d5e99bb08b7b5d6e675e82))
+* **tui:** measure text per glyph, as the terminal does ([eb2399e](https://github.com/shortcuts/radin/commit/eb2399e834a16676db39031004d73f3a1b0723c9))
+* **tui:** show a double-star glob as written ([28170f2](https://github.com/shortcuts/radin/commit/28170f22d92d017c6ced0d586981f2cda25234b1))
+* **tui:** show the whole of a long detail ([8e97957](https://github.com/shortcuts/radin/commit/8e979576c94f9648a6993620e4cb6c03ae66affd))
+* **tui:** wrap the chip line in a narrow detail pane ([673eddf](https://github.com/shortcuts/radin/commit/673eddf6c965cd947db771eb726ac457d467246c))
+
+
+### Performance Improvements
+
+* **prompts:** read the backlog through list instead of show ([71348a1](https://github.com/shortcuts/radin/commit/71348a1d07df3fb417827be9efef2a9e799f6ee8))
+
+
+### Reverts
+
+* lock the index while a verb rewrites it ([b449894](https://github.com/shortcuts/radin/commit/b4498943a4969bf9d638b8897474bcbc342906f9))
+
 ## [4.1.0](https://github.com/shortcuts/radin/compare/v4.0.0...v4.1.0) (2026-12-22)
 
 
