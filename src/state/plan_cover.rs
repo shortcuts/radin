@@ -96,11 +96,13 @@ const SUPPRESSIONS: &[&str] = &[
     "shellcheck disable",
 ];
 
-/// True when `line` holds a marker outside a string literal: a quote right before it marks a literal.
+/// True when `line` holds a marker outside a string literal: a quote right before it marks a literal. A marker inside a longer name does not count: `os.Exit(` is not `xit(`.
 fn marks(line: &str, markers: &[&str]) -> bool {
     markers.iter().any(|m| {
-        line.match_indices(m)
-            .any(|(i, _)| !line[..i].ends_with(['"', '\'']))
+        let word = m.starts_with(|c: char| c.is_alphanumeric());
+        line.match_indices(m).any(|(i, _)| {
+            !line[..i].ends_with(|c: char| matches!(c, '"' | '\'') || (word && c.is_alphanumeric()))
+        })
     })
 }
 
@@ -275,6 +277,14 @@ diff --git a/src/m.rs b/src/m.rs
                 "src/b.ts (suppression added)",
             ])
         );
+    }
+
+    #[test]
+    fn a_marker_inside_a_longer_name_is_not_a_skip() {
+        let diff = "diff --git a/main.go b/main.go\n+\tos.Exit(1)\n";
+        assert!(weakened_in(diff).is_empty());
+        let diff = "diff --git a/a.test.ts b/a.test.ts\n+  xit('x', f);\n";
+        assert_eq!(weakened_in(diff), v(&["a.test.ts (skip added)"]));
     }
 
     #[test]
