@@ -1,7 +1,7 @@
 use super::actions::{self, Scope};
 use super::app::App;
 use super::detail::{run_glyph, Tone};
-use super::model::{DoneRow, Mode, Overlay, Row};
+use super::model::{pick_hits, DoneRow, Mode, Overlay, Row};
 use super::text::{clean, dwidth, elide, ellipsize, MdStyle};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -92,8 +92,18 @@ fn put(buf: &mut Buffer, x: usize, y: usize, text: &str, style: Style) {
     }
 }
 
-/// A rounded border around the `h` content rows below `top`, `w` columns wide from `x`, its title set into the top edge.
-fn boxed(buf: &mut Buffer, app: &App, top: usize, x: usize, h: usize, w: usize, title: &str) {
+/// A rounded border around the `h` content rows below `top`, `w` columns wide from `x`, its title set into the top edge and `pos` into the bottom one.
+#[allow(clippy::too_many_arguments)]
+fn boxed(
+    buf: &mut Buffer,
+    app: &App,
+    top: usize,
+    x: usize,
+    h: usize,
+    w: usize,
+    title: &str,
+    pos: &str,
+) {
     if w < 2 {
         return;
     }
@@ -115,6 +125,16 @@ fn boxed(buf: &mut Buffer, app: &App, top: usize, x: usize, h: usize, w: usize, 
         &format!("\u{2570}{}\u{256f}", rule(w - 2)),
         b,
     );
+    let pw = dwidth(pos) + 2;
+    if !pos.is_empty() && pw + 3 <= w {
+        put(
+            buf,
+            x + w - 2 - pw,
+            top + h + 1,
+            &format!(" {pos} "),
+            app.pal.dim,
+        );
+    }
 }
 
 fn header(app: &App) -> String {
@@ -125,9 +145,6 @@ fn header(app: &App) -> String {
         Some(false) => "no",
     };
     let mut h = format!("radin backlog  {} task(s)", m.tasks.len());
-    if !m.rows.is_empty() {
-        h += &format!("  [{}/{}]", m.sel + 1, m.rows.len());
-    }
     h += &format!("  par:{}  sort:{}", yn(m.session), m.sort.name());
     if !m.search.trim().is_empty() {
         h += &format!("  filter:/{} {} shown", m.search.trim(), m.shown_tasks());
@@ -283,17 +300,16 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
     }
 }
 
-fn detail_pane(buf: &mut Buffer, app: &mut App, x: usize, width: usize, h: usize) {
+/// Returns the visible lines as `1-5/64` when the text is longer than the pane.
+fn detail_pane(buf: &mut Buffer, app: &mut App, x: usize, width: usize, h: usize) -> String {
     // One blank column each side keeps the text off the border.
     let (x, width) = (x + 1, width.saturating_sub(2));
     app.m.sync_det_scroll();
     let pal = app.pal.clone();
     let color = pal.color;
-    let top = {
-        let n = app.m.detail(width).len();
-        app.m.det_top = app.m.det_top.min(n.saturating_sub(h));
-        app.m.det_top
-    };
+    let n = app.m.detail(width).len();
+    app.m.det_top = app.m.det_top.min(n.saturating_sub(h));
+    let top = app.m.det_top;
     for (i, l) in app.m.detail(width)[top..].iter().take(h).enumerate() {
         let y = 2 + i;
         if l.rule {
@@ -316,6 +332,20 @@ fn detail_pane(buf: &mut Buffer, app: &mut App, x: usize, width: usize, h: usize
         }];
         spans.extend(l.spans.iter().map(|&(at, n, t)| (at, n, tone(&pal, t))));
         line(buf, x, y, width, &l.text, Style::new(), &spans);
+    }
+    if n > h {
+        format!("{}-{}/{n}", top + 1, top + h)
+    } else {
+        String::new()
+    }
+}
+
+/// `3/21`, or nothing for an empty list.
+fn place(sel: usize, n: usize) -> String {
+    if n == 0 {
+        String::new()
+    } else {
+        format!("{}/{n}", sel + 1)
     }
 }
 
@@ -370,28 +400,34 @@ fn draw_done(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
             &[span],
         );
     }
-    boxed(buf, app, 1, 0, list_h, lw, "done");
+    boxed(buf, app, 1, 0, list_h, lw, "done", &place(sel, n));
 }
 
-/// A picker as a box over the frame, sized to its rows, with the selected row marked and the scroll position in the bottom edge.
-fn draw_pick(buf: &mut Buffer, app: &mut App) {
+/// A picker as a box over the frame, sized to its rows, with the selected row marked and the scroll position in the bottom edge. Returns the cursor cell while the filter takes letters.
+fn draw_pick(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     let (sw, sh) = (app.size.0 as usize, app.size.1 as usize);
     let pal = app.pal.clone();
     let Overlay::Pick {
         title,
         multi,
         items,
+        query,
+        typing,
         marked,
         sel,
         top,
         ..
     } = &mut app.m.overlay
     else {
-        return;
+        return None;
     };
-    let rows = items.len().max(1).min(sh.saturating_sub(5));
+    let typing = *typing;
+    // The filter row and the rule under it.
+    let head = if typing || !query.is_empty() { 2 } else { 0 };
+    // Sized to every item, so the box holds still while the filter changes.
+    let rows = items.len().max(1).min(sh.saturating_sub(5 + head));
     if rows == 0 || sw < 12 {
-        return;
+        return None;
     }
     if *sel < *top {
         *top = *sel;
@@ -399,6 +435,7 @@ fn draw_pick(buf: &mut Buffer, app: &mut App) {
     if *sel >= *top + rows {
         *top = *sel + 1 - rows;
     }
+    let hits = pick_hits(items, query);
     let (title, multi, sel, top, n) = (clean(title), *multi, *sel, *top, items.len());
     let mark_w = if multi { 4 } else { 0 };
     let widest = items.iter().map(|(_, l)| dwidth(l)).max().unwrap_or(0);
@@ -408,11 +445,13 @@ fn draw_pick(buf: &mut Buffer, app: &mut App) {
         .min(sw.saturating_sub(4).max(12));
     let iw = w - 2;
     let x = (sw - w) / 2;
-    let lines: Vec<(String, bool)> = items
+    let filter = elide(&clean(&format!("   / {query}")), iw.saturating_sub(1));
+    let lines: Vec<(String, bool)> = hits
         .iter()
         .skip(top)
         .take(rows)
-        .map(|(v, l)| {
+        .map(|&i| {
+            let (v, l) = &items[i];
             let tick = match (multi, marked.contains(v)) {
                 (false, _) => "",
                 (true, true) => "[x] ",
@@ -421,8 +460,27 @@ fn draw_pick(buf: &mut Buffer, app: &mut App) {
             (clean(&format!("{tick}{l}")), marked.contains(v))
         })
         .collect();
-    boxed(buf, app, 1, x, rows, w, &title);
-    for (i, (l, on_mark)) in lines.iter().enumerate() {
+    let pos = if head > 0 {
+        let at = if hits.is_empty() { 0 } else { sel + 1 };
+        format!("{at}/{} of {n}", hits.len())
+    } else if n > rows {
+        place(sel, n)
+    } else {
+        String::new()
+    };
+    boxed(buf, app, 1, x, rows + head, w, &title, &pos);
+    if head > 0 {
+        line(buf, x + 1, 2, iw, &filter, Style::new(), &[(3, 1, pal.key)]);
+        let rule = format!("\u{251c}{}\u{2524}", "\u{2500}".repeat(iw));
+        put(buf, x, 3, &rule, pal.border);
+    }
+    for i in 0..rows {
+        let y = 2 + head + i;
+        let Some((l, on_mark)) = lines.get(i) else {
+            let none = if i == 0 { "   no match" } else { "" };
+            line(buf, x + 1, y, iw, none, pal.dim, &[]);
+            continue;
+        };
         let on = top + i == sel;
         let body = ellipsize(l, iw.saturating_sub(3));
         let text = format!(" {} {body}", if on { "\u{258c}" } else { " " });
@@ -431,12 +489,9 @@ fn draw_pick(buf: &mut Buffer, app: &mut App) {
             spans.push((3, 3, pal.key));
         }
         let base = if on { pal.sel } else { Style::new() };
-        line(buf, x + 1, 2 + i, iw, &text, base, &spans);
+        line(buf, x + 1, y, iw, &text, base, &spans);
     }
-    if n > rows {
-        let pos = format!(" {}/{n} ", sel + 1);
-        put(buf, x + w - 2 - dwidth(&pos), 2 + rows, &pos, pal.dim);
-    }
+    typing.then(|| ((x + 1 + dwidth(&filter)) as u16, 2))
 }
 
 /// Char indices of `label` to highlight for `query`: a substring hit, else an in-order subsequence, else none (the hit was on the id).
@@ -484,7 +539,7 @@ fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     for y in 1..rows + 5 {
         line(buf, x, y, w, "", pal.pop, &[]);
     }
-    boxed(buf, app, 1, x, rows + 2, w, "commands");
+    boxed(buf, app, 1, x, rows + 2, w, "commands", "");
     put(
         buf,
         x,
@@ -606,16 +661,16 @@ impl App<'_> {
         };
         if matches!(self.m.overlay, Overlay::Detail) {
             bar(buf, self, 0, "detail", Bar::Head);
-            detail_pane(buf, self, 1, w.saturating_sub(2), list_h);
-            boxed(buf, self, 1, 0, list_h, w, "detail");
+            let pos = detail_pane(buf, self, 1, w.saturating_sub(2), list_h);
+            boxed(buf, self, 1, 0, list_h, w, "detail", &pos);
             footer(self, buf, "^d/^u scroll  q/esc close");
         } else if self.m.mode == Mode::Done {
             let split = self.split_on();
             let lw = list_width(w, split);
             draw_done(buf, self, lw, list_h);
             if split && !self.m.done.is_empty() {
-                detail_pane(buf, self, lw + 1, w.saturating_sub(lw + 2), list_h);
-                boxed(buf, self, 1, lw, list_h, w - lw, "detail");
+                let pos = detail_pane(buf, self, lw + 1, w.saturating_sub(lw + 2), list_h);
+                boxed(buf, self, 1, lw, list_h, w - lw, "detail", &pos);
             }
             footer(self, buf, &actions::footer(Scope::Done, w));
         } else {
@@ -623,27 +678,28 @@ impl App<'_> {
             let lw = list_width(w, split);
             bar(buf, self, 0, &header(self), Bar::Head);
             draw_list(buf, self, lw, list_h);
+            let mut pos = String::new();
             if split && !self.m.rows.is_empty() {
-                detail_pane(buf, self, lw + 1, w.saturating_sub(lw + 2), list_h);
+                pos = detail_pane(buf, self, lw + 1, w.saturating_sub(lw + 2), list_h);
             }
-            boxed(buf, self, 1, 0, list_h, lw, "tasks");
+            let at = place(self.m.sel, self.m.rows.len());
+            boxed(buf, self, 1, 0, list_h, lw, "tasks", &at);
             if split {
-                boxed(buf, self, 1, lw, list_h, w - lw, "detail");
+                boxed(buf, self, 1, lw, list_h, w - lw, "detail", &pos);
             }
             footer(self, buf, &actions::footer(Scope::List, w));
         }
         if matches!(self.m.overlay, Overlay::Palette { .. }) {
             return draw_palette(buf, self);
         }
-        if let Overlay::Pick { multi, .. } = self.m.overlay {
-            let foot_text = if multi {
-                "j/k ^n/^p move  space mark  enter confirm  esc cancel"
-            } else {
-                "j/k ^n/^p move  enter select  esc cancel"
+        if let Overlay::Pick { multi, typing, .. } = self.m.overlay {
+            let foot_text = match (typing, multi) {
+                (true, _) => "^n/^p move  enter keep filter  esc clear filter",
+                (false, true) => "j/k ^n/^p move  / filter  space mark  enter confirm  esc cancel",
+                (false, false) => "j/k ^n/^p move  / filter  enter select  esc cancel",
             };
             bar(buf, self, foot, foot_text, Bar::Keys);
-            draw_pick(buf, self);
-            return None;
+            return draw_pick(buf, self);
         }
         match &self.m.overlay {
             Overlay::Category => {

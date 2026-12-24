@@ -93,6 +93,10 @@ pub enum Overlay {
         title: String,
         multi: bool,
         items: Vec<(String, String)>,
+        /// Shows only the items it matches; `sel` and `top` count those.
+        query: String,
+        /// Letters go to `query`, not to the row keys.
+        typing: bool,
         marked: Vec<String>,
         sel: usize,
         top: usize,
@@ -263,7 +267,7 @@ impl Model {
         let loose: Vec<usize> = (0..self.tasks.len())
             .filter(|&i| shown[i] && self.tasks[i].epic.is_empty())
             .collect();
-        for (i, guide, parent) in self.tree_of(&loose) {
+        for (i, guide, parent) in self.tree_of(&loose, false) {
             rows.push(Row::Task(i));
             tree.push((guide, parent));
         }
@@ -301,7 +305,7 @@ impl Model {
             rows.push(Row::Epic(e.to_string()));
             tree.push((String::new(), None));
             if filtering || !self.collapsed.iter().any(|c| c == e) {
-                for (i, guide, parent) in epic_tree(self.tree_of(&kids)) {
+                for (i, guide, parent) in self.tree_of(&kids, true) {
                     rows.push(Row::Task(i));
                     tree.push((guide, parent));
                 }
@@ -313,8 +317,8 @@ impl Model {
         self.det_row = None;
     }
 
-    /// `kids` in dependency-tree order: a task hangs under the dependency that runs last among the ones in `kids`, so it follows it with a guide (`├─ `, `└─ `, `│  `). A task with no such dependency is a root.
-    fn tree_of(&self, kids: &[usize]) -> Vec<(usize, String, Option<usize>)> {
+    /// `kids` in dependency-tree order: a task hangs under the dependency that runs last among the ones in `kids`. A task with no such dependency is a root.
+    fn tree_of(&self, kids: &[usize], in_epic: bool) -> Vec<(usize, String, Option<usize>)> {
         let place = |i: usize| self.order.get(&self.tasks[i].id).copied().unwrap_or(0);
         let at: HashMap<&str, usize> = kids
             .iter()
@@ -332,46 +336,16 @@ impl Model {
         }
         let mut out = Vec::with_capacity(kids.len());
         for r in below.remove(&None).unwrap_or_default() {
-            self.walk(r, None, "", &mut below, &mut out);
+            walk(r, None, &mut below, &mut out);
         }
         // What is left hangs under a dependency cycle, which only a hand edit or a merge writes: its first task becomes a root.
         for &k in kids {
             if below.contains_key(&Some(k)) {
                 below.values_mut().for_each(|v| v.retain(|&c| c != k));
-                self.walk(k, None, "", &mut below, &mut out);
+                walk(k, None, &mut below, &mut out);
             }
         }
-        out
-    }
-
-    fn walk(
-        &self,
-        node: usize,
-        up: Option<usize>,
-        guide: &str,
-        below: &mut HashMap<Option<usize>, Vec<usize>>,
-        out: &mut Vec<(usize, String, Option<usize>)>,
-    ) {
-        out.push((node, guide.to_string(), up));
-        let Some(kids) = below.remove(&Some(node)) else {
-            return;
-        };
-        // A root's children start at column 0; a child's continue its own guide.
-        let base = guide
-            .replace("\u{251c}\u{2500} ", "\u{2502}  ")
-            .replace("\u{2514}\u{2500} ", "   ");
-        for (j, c) in kids.iter().enumerate() {
-            let last = j + 1 == kids.len();
-            let g = format!(
-                "{base}{}",
-                if last {
-                    "\u{2514}\u{2500} "
-                } else {
-                    "\u{251c}\u{2500} "
-                }
-            );
-            self.walk(*c, Some(node), &g, below, out);
-        }
+        guides(&out, in_epic)
     }
 
     pub fn cur_task(&self) -> Option<usize> {
@@ -390,10 +364,8 @@ impl Model {
 
     /// Every space-separated word of the filter appears in the task's id, title or epic, in any order.
     pub fn search_hit(&self, t: &Task) -> bool {
-        let hay = format!("{} {} {}", t.id, t.title, t.epic).to_lowercase();
-        let q = self.search.to_lowercase();
-        let mut words = q.split_whitespace().peekable();
-        words.peek().is_some() && words.all(|w| hay.contains(w))
+        !self.search.trim().is_empty()
+            && has_words(&format!("{} {} {}", t.id, t.title, t.epic), &self.search)
     }
 
     /// Task rows the filter shows; the header counts them.
@@ -517,25 +489,67 @@ impl Model {
     }
 }
 
-/// Hangs a whole epic's tasks under its header: each root gets `\u{251c}\u{2500} ` or `\u{2514}\u{2500} `, and its subtree carries the root's line down as `\u{2502}  `.
-fn epic_tree(rows: Vec<(usize, String, Option<usize>)>) -> Vec<(usize, String, Option<usize>)> {
-    let last_root = rows.iter().rposition(|(_, g, _)| g.is_empty());
-    let mut lead = "";
-    rows.into_iter()
-        .enumerate()
-        .map(|(n, (i, g, up))| {
-            if g.is_empty() {
-                let last = Some(n) == last_root;
-                lead = if last { "   " } else { "\u{2502}  " };
-                let own = if last {
-                    "\u{2514}\u{2500} "
-                } else {
-                    "\u{251c}\u{2500} "
-                };
-                (i, own.to_string(), up)
+/// Every space-separated word of `query` appears in `hay`, in any order and any case.
+fn has_words(hay: &str, query: &str) -> bool {
+    let hay = hay.to_lowercase();
+    query
+        .to_lowercase()
+        .split_whitespace()
+        .all(|w| hay.contains(w))
+}
+
+/// Indexes of the picker rows the filter keeps.
+pub fn pick_hits(items: &[(String, String)], query: &str) -> Vec<usize> {
+    (0..items.len())
+        .filter(|&i| has_words(&items[i].1, query))
+        .collect()
+}
+
+fn walk(
+    node: usize,
+    up: Option<usize>,
+    below: &mut HashMap<Option<usize>, Vec<usize>>,
+    out: &mut Vec<(usize, Option<usize>)>,
+) {
+    out.push((node, up));
+    for c in below.remove(&Some(node)).unwrap_or_default() {
+        walk(c, Some(node), below, out);
+    }
+}
+
+/// Adds the tree guide of each row. An only dependant keeps the column of the row above and gets `\u{2193}`, so the indent counts branches, not depth. Siblings get `\u{251c}\u{2500} ` or `\u{2514}\u{2500} `. Loose roots have no guide.
+fn guides(rows: &[(usize, Option<usize>)], in_epic: bool) -> Vec<(usize, String, Option<usize>)> {
+    let mut left: HashMap<Option<usize>, usize> = HashMap::new();
+    for (_, up) in rows {
+        *left.entry(*up).or_default() += 1;
+    }
+    let total = left.clone();
+    let mut of: HashMap<usize, String> = HashMap::new();
+    rows.iter()
+        .map(|&(i, up)| {
+            let n = left.entry(up).or_default();
+            *n -= 1;
+            let own = if *n == 0 {
+                "\u{2514}\u{2500} "
             } else {
-                (i, format!("{lead}{g}"), up)
+                "\u{251c}\u{2500} "
+            };
+            // The columns of the row above, with only the lines that run on below it.
+            let mut g = up
+                .map_or("", |p| of[&p].as_str())
+                .replace("\u{251c}\u{2500}", "\u{2502} ")
+                .replace(['\u{2514}', '\u{2500}', '\u{2193}'], " ");
+            if up.is_some() && total[&up] == 1 {
+                g.truncate(g.len().saturating_sub(2));
+                if g.is_empty() {
+                    g.push(' ');
+                }
+                g.push_str("\u{2193} ");
+            } else if up.is_some() || in_epic {
+                g.push_str(own);
             }
+            of.insert(i, g.clone());
+            (i, g, up)
         })
         .collect()
 }

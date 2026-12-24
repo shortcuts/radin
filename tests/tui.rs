@@ -576,7 +576,7 @@ fn enter_on_a_task_row_does_nothing_at_120_columns() {
         wide(a);
         assert!(press(a, "\r").is_empty());
         let s = wide(a);
-        assert!(s.has("[1/2]") && !s.has("q/esc close"));
+        assert!(s.has(" 1/2 ") && !s.has("q/esc close"));
     });
     assert_eq!(fx.read("dark-mode.md"), "# Heading\n");
 }
@@ -638,7 +638,7 @@ fn n_and_capital_n_do_nothing_without_a_search() {
         assert!(a.is_motion(key(KeyCode::Char('n'), KeyModifiers::NONE)));
         press(a, "nN");
         assert_eq!(a.m.sel, 0);
-        assert!(render(a, 80, 24).has("[1/2]"));
+        assert!(render(a, 80, 24).has(" 1/2 "));
     });
     assert_eq!(fx.index(), before);
 }
@@ -920,7 +920,7 @@ fn ctrl_d_scrolls_the_detail_and_leaves_the_selection_alone() {
         wide(a);
         press(a, "\u{4}");
         let s = wide(a);
-        assert!(s.has("line 20") && !s.has("id         dark-mode") && s.has("[1/2]"));
+        assert!(s.has("line 20") && !s.has("id         dark-mode") && s.has(" 1/2 "));
         press(a, "\u{15}");
         assert!(wide(a).has("id         dark-mode"));
         press(a, &"\u{4}".repeat(200));
@@ -948,7 +948,7 @@ fn j_moves_the_selection_and_does_not_scroll_the_detail() {
         wide(a);
         press(a, "\u{4}j");
         let s = wide(a);
-        assert!(s.has("[2/2]") && s.has("auth 01"));
+        assert!(s.has(" 2/2 ") && s.has("auth 01"));
     });
 }
 
@@ -962,7 +962,7 @@ fn the_detail_view_sticks_as_the_selection_moves() {
         wide(a);
         press(a, "lj");
         let s = wide(a);
-        assert!(s.has("second plan text") && s.has("[2/2]"));
+        assert!(s.has("second plan text") && s.has(" 2/2 "));
     });
 }
 
@@ -1172,7 +1172,7 @@ fn a_refresh_keeps_the_selected_task_selected_when_a_row_above_it_goes() {
         fx.bl(&["remove", "dark-mode"], "");
         assert!(a.tick());
         let s = render(a, 80, 24);
-        assert!(s.has("[1/2]"));
+        assert!(s.has(" 1/2 "));
         assert_eq!(a.m.tasks[a.m.cur_task().unwrap()].id, "broken-auth");
     });
 }
@@ -1382,6 +1382,13 @@ fn run_status_reads_in_the_pane_and_the_header() {
     fx.with(|a| {
         let s = render(a, 160, 30);
         assert!(s.has("blocked:1"), "{}", s.text());
+        assert!(!a.tick());
+        assert_eq!(
+            st(&["state", "set-status", "broken-auth", "in_progress"], "").0,
+            0
+        );
+        assert!(a.tick(), "a run-state write in another terminal");
+        assert!(render(a, 160, 30).has("in_progress:1"));
         assert!(
             s.has("run        blocked  order 1  attempts 0"),
             "{}",
@@ -1458,18 +1465,15 @@ fn a_task_hangs_under_its_last_running_dependency() {
     fx.with(|a| {
         let s = render(a, 140, 24);
         let row = |t: &str| s.rows.iter().find(|r| r.contains(t)).unwrap().clone();
-        assert!(
-            row("joined").contains("\u{2514}\u{2500} joined"),
-            "{}",
-            s.text()
-        );
+        assert!(s.text().contains("\u{2193} joined"), "{}", s.text());
         assert!(!s.text().contains('\u{2190}'), "{}", s.text());
         assert!(
             row("base one").contains("\u{251c}\u{2500} base one"),
             "{}",
             s.text()
         );
-        assert!(row("base two").contains("\u{2502}"), "{}", s.text());
+        let at = |t: &str| s.rows.iter().position(|r| r.contains(t)).unwrap();
+        assert_eq!(at("joined"), at("base two") + 1, "{}", s.text());
     });
 }
 
@@ -1623,7 +1627,111 @@ fn a_deep_dependency_chain_keeps_its_titles_readable() {
         for n in 10..34 {
             assert!(s.has(&format!("link {n} of the chain")), "{}", s.text());
         }
-        assert!(s.has("\u{2514}\u{2500} link 33"), "{}", s.text());
+        // One dependant each, so every link after the first shares one column.
+        assert!(s.has("  \u{2193} link 11"), "{}", s.text());
+        let col = |t: &str| s.rows.iter().find_map(|r| r.find(t));
+        assert_eq!(col("\u{2193} link 11"), col("\u{2193} link 33"));
+    });
+}
+
+#[test]
+fn only_a_branch_indents_and_a_chain_inside_it_keeps_the_siblings_line() {
+    let fx = Fx::new();
+    assert_eq!(fx.bl(&["epic-add", "e1"], "ctx\n").0, 0);
+    let add = |t: &str, dep: &str| {
+        let id = fx.add("feat", t, "b");
+        assert_eq!(fx.bl(&["epic-move", &id, "e1"], "").0, 0);
+        if !dep.is_empty() {
+            assert_eq!(fx.bl(&["set-deps", &id, dep], "").0, 0);
+        }
+        id
+    };
+    let root = add("root", "");
+    let next = add("next", &root);
+    let left = add("left", &next);
+    add("tail", &left);
+    add("right", &next);
+    fx.with(|a| {
+        let s = render(a, 120, 24);
+        let got: Vec<&str> = ["root", "next", "left", "tail", "right"]
+            .iter()
+            .map(|t| {
+                let r = s
+                    .rows
+                    .iter()
+                    .find(|r| r.contains(&format!(" {t} ")))
+                    .unwrap();
+                let from = r.char_indices().nth(4).unwrap().0;
+                r[from..r.find(t).unwrap()].trim_end()
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                "\u{2514}\u{2500}",
+                " \u{2193}",
+                "   \u{251c}\u{2500}",
+                "   \u{2502}\u{2193}",
+                "   \u{2514}\u{2500}"
+            ],
+            "{}",
+            s.text()
+        );
+    });
+}
+
+#[test]
+fn a_nested_tree_stops_its_guide_so_the_titles_stay_readable() {
+    let fx = Fx::new();
+    let mut prev = fx.add("feat", "level 10", "b");
+    for n in 11..34 {
+        for t in [format!("side {n}"), format!("level {n}")] {
+            let id = fx.add("feat", &t, "b");
+            assert_eq!(fx.bl(&["set-deps", &id, &prev], "").0, 0);
+            if t.starts_with("level") {
+                prev = id;
+            }
+        }
+    }
+    fx.with(|a| {
+        let s = render(a, 120, 60);
+        assert!(s.has("level 33"), "{}", s.text());
+    });
+}
+
+#[test]
+fn typing_in_a_picker_filters_it_and_the_marks_act_on_the_filtered_rows() {
+    let fx = Fx::new();
+    for t in ["main task", "split the loader", "jank fix", "write docs"] {
+        fx.add("feat", t, "b");
+    }
+    fx.with(|a| {
+        // `j` and space are letters here, not motions.
+        press(a, "D/j k");
+        assert!(render(a, 100, 24).has("1/1 of 3"));
+        press(a, "\u{1b}/zzz");
+        let s = render(a, 100, 24);
+        assert!(s.has("no match") && s.has("0/0 of 3"), "{}", s.text());
+        press(a, "\r \r");
+        press(a, "/\u{7f}\u{7f}\u{7f}LOAD");
+        let s = render(a, 100, 24);
+        assert!(s.has("/ LOAD") && s.has("1/1 of 3"), "{}", s.text());
+        press(a, "\r \r");
+        assert_eq!(a.m.tasks[a.m.cur_task().unwrap()].deps, "split-the-loader");
+    });
+}
+
+#[test]
+fn a_long_detail_shows_which_lines_are_on_screen() {
+    let fx = Fx::new();
+    let body: String = (1..=80).map(|n| format!("- line {n}\n")).collect();
+    fx.add("feat", "long", &body);
+    fx.with(|a| {
+        let at = |s: &str| s.rfind("\u{2500} 1-19/").is_some();
+        let s = render(a, 120, 23);
+        assert!(at(&s.rows[21]), "{}", s.text());
+        press(a, "\u{4}");
+        assert!(!at(&render(a, 120, 23).rows[21]));
     });
 }
 

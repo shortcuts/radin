@@ -1,7 +1,7 @@
 use super::actions::{self, map, Key, Scope};
 use super::detail;
 use super::model::{
-    DetView, DoneRow, Extra, InputThen, Mode, Model, Overlay, PickThen, Row, Sort, Step,
+    pick_hits, DetView, DoneRow, Extra, InputThen, Mode, Model, Overlay, PickThen, Row, Sort, Step,
     CATEGORIES, SPLIT_MIN,
 };
 use super::palette::Palette;
@@ -59,7 +59,7 @@ pub struct App<'a> {
     pub interrupted: bool,
     quit: bool,
     cx: &'a Ctx<'a>,
-    stamp: Option<(u64, u64)>,
+    stamp: [Option<(u64, u64)>; 2],
 }
 
 impl<'a> App<'a> {
@@ -74,7 +74,7 @@ impl<'a> App<'a> {
             interrupted: false,
             quit: false,
             cx,
-            stamp: None,
+            stamp: [None; 2],
         };
         app.load();
         app
@@ -113,21 +113,23 @@ impl<'a> App<'a> {
             .unwrap_or_else(|| default.to_string())
     }
 
-    fn index_stamp(&self) -> Option<(u64, u64)> {
-        let md = std::fs::metadata(self.m.backlog_dir().join("index.jsonl")).ok()?;
-        let secs = md
-            .modified()
-            .ok()?
-            .duration_since(UNIX_EPOCH)
-            .ok()?
-            .as_secs();
-        Some((secs, md.len()))
+    /// The index, then the run state a batch in another terminal writes.
+    fn stamp_now(&self) -> [Option<(u64, u64)>; 2] {
+        [
+            self.m.backlog_dir().join("index.jsonl"),
+            self.m.ns.join("state/BACKLOG_STEPS.json"),
+        ]
+        .map(|p| {
+            let md = std::fs::metadata(p).ok()?;
+            let at = md.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+            Some((at.as_secs(), md.len()))
+        })
     }
 
-    /// Stamps the index before the read, so a write racing it is seen on the next poll. The selected row stays selected by identity.
+    /// Stamps the files before the read, so a write racing it is seen on the next poll. The selected row stays selected by identity.
     fn load(&mut self) {
         let id = self.m.ident();
-        self.stamp = self.index_stamp();
+        self.stamp = self.stamp_now();
         let (code, out, _) = self.call(&["state", "session-get"], "");
         self.m.session = (code == 0).then(|| out.contains("parallel\tyes"));
         let (_, out, _) = self.bl(
@@ -233,11 +235,11 @@ impl<'a> App<'a> {
         self.m.clear_cache();
     }
 
-    /// Reloads when another shell wrote the index; true when it did.
+    /// Reloads when another shell wrote the index or the run state; true when it did.
     pub fn tick(&mut self) -> bool {
-        match self.index_stamp() {
-            Some(s) if Some(s) != self.stamp => {}
-            _ => return false,
+        let now = self.stamp_now();
+        if now[0].is_none() || now == self.stamp {
+            return false;
         }
         self.load();
         self.dirty = true;
@@ -521,6 +523,8 @@ impl<'a> App<'a> {
             title,
             multi,
             items,
+            query: String::new(),
+            typing: false,
             marked,
             sel: 0,
             top: 0,
@@ -532,6 +536,8 @@ impl<'a> App<'a> {
         let Overlay::Pick {
             multi,
             items,
+            query,
+            typing,
             marked,
             sel,
             then,
@@ -540,14 +546,44 @@ impl<'a> App<'a> {
         else {
             return;
         };
-        let last = items.len().saturating_sub(1);
-        match k {
+        if *typing {
+            let edited = match k {
+                Key::Char(c) => {
+                    query.push(c);
+                    true
+                }
+                Key::Back => {
+                    query.pop();
+                    true
+                }
+                Key::Esc => {
+                    query.clear();
+                    *typing = false;
+                    true
+                }
+                Key::Enter => {
+                    *typing = false;
+                    return;
+                }
+                _ => false,
+            };
+            if edited {
+                *sel = 0;
+                return;
+            }
+        }
+        let hits = pick_hits(items, query);
+        let last = hits.len().saturating_sub(1);
+        match k.vi() {
+            Key::Char('/') => *typing = true,
+            // Nothing is selected, so only a new filter or `esc` can act.
+            Key::Char(' ') | Key::Enter if hits.is_empty() => {}
             Key::Char('j') | Key::CtrlN => *sel = (*sel + 1).min(last),
             Key::Char('k') | Key::CtrlP => *sel = sel.saturating_sub(1),
             Key::Char('g') => *sel = 0,
             Key::Char('G') => *sel = last,
             Key::Char(' ') if *multi => {
-                let v = items[*sel].0.clone();
+                let v = items[hits[*sel]].0.clone();
                 match marked.iter().position(|m| *m == v) {
                     Some(p) => {
                         marked.remove(p);
@@ -559,7 +595,7 @@ impl<'a> App<'a> {
                 let result = if *multi {
                     marked.clone()
                 } else {
-                    vec![items[*sel].0.clone()]
+                    vec![items[hits[*sel]].0.clone()]
                 };
                 let then = then.clone();
                 self.m.overlay = Overlay::None;
@@ -813,7 +849,7 @@ impl<'a> App<'a> {
             Overlay::Detail => self.detail_key(k.vi()),
             Overlay::Category => self.cat_choice(k),
             Overlay::Input { .. } => return self.input_key(k),
-            Overlay::Pick { .. } => self.pick_key(k.vi()),
+            Overlay::Pick { .. } => self.pick_key(k),
             Overlay::None => return self.list_key(k),
         }
         Effect::None

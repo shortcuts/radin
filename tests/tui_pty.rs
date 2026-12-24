@@ -130,7 +130,7 @@ fn a_creates_a_task_from_the_category_key_title_and_editor_body() {
     let fx = Fx::new();
     let mut t = fx.tui(&[("EDITOR", &fx.typist())]);
     t.keys("ax", "title:");
-    t.keys("from tui\r", "[1/2]");
+    t.keys("from tui\r", " 1/2 ");
     t.send("q");
     assert_eq!(t.exit_code(), 0);
     assert!(
@@ -202,7 +202,7 @@ fn arrow_keys_move_and_switch_the_detail_view() {
     let fx = Fx::new();
     fx.seed();
     let mut t = fx.open((120, 24), &[]);
-    t.keys("\x1b[B", "[2/2]");
+    t.keys("\x1b[B", " 2/2 ");
     t.keys("\x1b[C", "(no plan yet -- run /radin-plan)");
 }
 
@@ -316,6 +316,6 @@ fn screenshot_dump() {
         fx.bl(&["set-priority", t, p], "");
     }
     let mut t = fx.open((150, 26), &[]);
-    t.keys("jjj", "[4/");
+    t.keys("jjj", " 4/");
     fs::write(out, t.raw()).unwrap();
 }
