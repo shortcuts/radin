@@ -650,6 +650,10 @@ fn a_collapsed_epic_hides_its_children_and_keeps_its_marker() {
         press(a, "g\r");
         let s = render(a, 80, 24);
         assert!(!s.has("nested task") && s.has("\u{25b8} ui-polish  1"));
+        press(a, "/nested");
+        let s = render(a, 80, 24);
+        assert!(s.has("nested task") && s.has("\u{25be} ui-polish  1/1"));
+        press(a, "\u{1b}g");
         press(a, "\r");
         assert!(render(a, 80, 24).has("\u{25be} ui-polish"));
     });

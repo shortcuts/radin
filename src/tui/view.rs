@@ -217,7 +217,8 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         let cursor = if on { "\u{258c}" } else { " " };
         let ti = match &app.m.rows[i] {
             Row::Epic(e) => {
-                let mark = if app.m.collapsed.contains(e) {
+                let filtering = !app.m.search.trim().is_empty();
+                let mark = if app.m.collapsed.contains(e) && !filtering {
                     "\u{25b8}"
                 } else {
                     "\u{25be}"
@@ -225,7 +226,7 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                 let total = app.m.kids(e);
                 let count = if total == 0 {
                     "empty".to_string()
-                } else if app.m.search.trim().is_empty() {
+                } else if !filtering {
                     total.to_string()
                 } else {
                     let m = &app.m;
