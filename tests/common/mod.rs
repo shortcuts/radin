@@ -36,28 +36,34 @@ pub fn git_in(dir: &Path, args: &[&str]) -> std::process::Output {
         .unwrap()
 }
 
-/// A repo with one empty commit, a backlog entry `t-one` and an untracked .gitignore holding `.radin/`, built once per test binary.
-fn seed() -> &'static PathBuf {
-    static SEED: OnceLock<PathBuf> = OnceLock::new();
-    SEED.get_or_init(|| {
+/// Copies a repo to `to`. `build` makes it once per test binary: a copy is one process, a built repo is one per git call.
+pub fn copy_seed(seed: &OnceLock<PathBuf>, build: fn(&Path), to: &Path) {
+    let from = seed.get_or_init(|| {
         let dir =
             Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("seed-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let proj = dir.join("proj");
         fs::create_dir_all(&proj).unwrap();
-        for args in [
-            &["init", "-q", "-b", "main"][..],
-            &["config", "user.email", "t@t"],
-            &["config", "user.name", "t"],
-            &["commit", "-q", "--allow-empty", "-m", "init"],
-        ] {
-            assert!(git_in(&proj, args).status.success());
-        }
-        fs::write(proj.join(".gitignore"), ".radin/\n").unwrap();
-        let w = W::at(proj.clone(), dir.clone());
-        assert_eq!(w.bl(&["add", "fix", "t one"], "body\n").code, 0);
+        build(&proj);
         proj
-    })
+    });
+    let mut cp = Command::new("cp");
+    assert!(cp.arg("-a").arg(from).arg(to).status().unwrap().success());
+}
+
+/// A repo with one empty commit, a backlog entry `t-one` and an untracked .gitignore holding `.radin/`.
+fn one_task(proj: &Path) {
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["config", "user.email", "t@t"],
+        &["config", "user.name", "t"],
+        &["commit", "-q", "--allow-empty", "-m", "init"],
+    ] {
+        assert!(git_in(proj, args).status.success());
+    }
+    fs::write(proj.join(".gitignore"), ".radin/\n").unwrap();
+    let w = W::at(proj.to_path_buf(), proj.parent().unwrap().to_path_buf());
+    assert_eq!(w.bl(&["add", "fix", "t one"], "body\n").code, 0);
 }
 
 pub struct W {
@@ -90,13 +96,8 @@ impl W {
         let t = tempfile::tempdir().unwrap();
         let work = t.path().canonicalize().unwrap();
         let p = work.join("proj");
-        assert!(Command::new("cp")
-            .arg("-a")
-            .arg(seed())
-            .arg(&p)
-            .status()
-            .unwrap()
-            .success());
+        static SEED: OnceLock<PathBuf> = OnceLock::new();
+        copy_seed(&SEED, one_task, &p);
         let mut w = W::at(p, work);
         w._t = Some(t);
         w
