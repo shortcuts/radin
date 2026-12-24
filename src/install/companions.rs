@@ -147,7 +147,7 @@ impl Session<'_> {
             None => "curl".into(),
         };
         println!("run {}\nrun {}", self.rtk_cmd(&mgr), self.fff_cmd(&mgr));
-        if self.retires_cbm() {
+        if self.retires_cbm() && self.retired_bin().is_some() {
             println!("run {}", Self::cbm_uninstall_cmd());
         }
         if self.is_selected("claude") {

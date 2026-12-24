@@ -513,6 +513,12 @@ fn a_foreign_cli_link_stays_and_present_tools_reinstall() {
     let s = Sandbox::new();
     s.put(".local/bin/radin", "someone else's");
     s.add("rtk");
+    // No record and no binary: a leftover skill of the retired code graph goes too.
+    let left = ".codex/skills/codebase-memory";
+    s.put(
+        &format!("{left}/SKILL.md"),
+        "---\nname: codebase-memory\n---\n",
+    );
     let r = s.run_env(&["install", "--yes"], "", &[]);
     let o = r.all();
     assert_eq!(r.code, 0, "{o}");
@@ -520,6 +526,7 @@ fn a_foreign_cli_link_stays_and_present_tools_reinstall() {
     assert!(o.contains("isn't radin's"), "{o}");
     assert!(s.log("brew").contains("install rtk"));
     assert!(s.log("npx").contains("skills@latest add"));
+    assert!(!s.p(left).exists());
     assert_eq!(s.manifest()["cli_on_path"], false);
 }
 
@@ -1032,6 +1039,7 @@ fn an_update_removes_the_code_graph_an_older_radin_installed() {
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(s.log("codebase-memory-mcp").is_empty());
     assert_eq!(s.read(".claude.json"), entry);
+    assert!(s.p(&skills[0]).exists());
 
     s.put(".radin/cbm-wired.stamp", "1.0");
     let r = s.run_env(

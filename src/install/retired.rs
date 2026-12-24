@@ -47,8 +47,34 @@ impl Session<'_> {
         self.rh.join("cbm-wired.stamp")
     }
 
+    pub(super) fn retired_bin(&self) -> Option<PathBuf> {
+        let local = self.home.join(".local/bin").join(NAME);
+        self.which(NAME)
+            .or_else(|| local.is_file().then_some(local))
+    }
+
+    /// The skill copies upstream wrote and its uninstall leaves behind.
+    fn left_skills(&self) -> Vec<PathBuf> {
+        [
+            self.home.join(".claude"),
+            self.home.join(".agents"),
+            self.codex_home.clone(),
+            self.opencode_dir.clone(),
+        ]
+        .into_iter()
+        .map(|root| root.join("skills").join(SKILL))
+        .filter(|dir| {
+            fs::read_to_string(dir.join("SKILL.md"))
+                .is_ok_and(|t| t.lines().any(|l| l == format!("name: {SKILL}")))
+        })
+        .collect()
+    }
+
+    /// radin's own record, or a skill whose tool is gone. A present binary without a record is the user's own install.
     pub(super) fn retires_cbm(&self) -> bool {
-        self.owned_flag(NAME) || self.retired_stamp().is_file()
+        self.owned_flag(NAME)
+            || self.retired_stamp().is_file()
+            || (self.retired_bin().is_none() && !self.left_skills().is_empty())
     }
 
     pub(super) fn cbm_uninstall_cmd() -> String {
@@ -60,11 +86,7 @@ impl Session<'_> {
         if !self.retires_cbm() {
             return Ok(());
         }
-        let local = self.home.join(".local/bin").join(NAME);
-        let bin = self
-            .which(NAME)
-            .or_else(|| local.is_file().then_some(local));
-        if let Some(bin) = bin {
+        if let Some(bin) = self.retired_bin() {
             let done = Command::new(&bin)
                 .args(["uninstall", "-y"])
                 .stdin(Stdio::null())
@@ -82,18 +104,8 @@ impl Session<'_> {
             }
         }
         let mut left = self.remove_dead_entries();
-        for root in [
-            self.home.join(".claude"),
-            self.home.join(".agents"),
-            self.codex_home.clone(),
-            self.opencode_dir.clone(),
-        ] {
-            let dir = root.join("skills").join(SKILL);
-            let ours = fs::read_to_string(dir.join("SKILL.md"))
-                .is_ok_and(|t| t.lines().any(|l| l == format!("name: {SKILL}")));
-            if ours {
-                self.backup_path(&dir)?;
-            }
+        for dir in self.left_skills() {
+            self.backup_path(&dir)?;
         }
         left |= !self.drop_section();
         if left {
