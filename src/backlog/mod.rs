@@ -10,7 +10,7 @@ mod write;
 
 use crate::paths::Namespace;
 use crate::{Host, Out};
-use index::Index;
+use index::{Index, Lock};
 use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 
@@ -81,6 +81,15 @@ pub struct Ctx<'a> {
 impl Ctx<'_> {
     pub fn require(&self) -> Result<Index, Fail> {
         Index::require(self.ns.backlog_index.clone())
+    }
+
+    pub fn lock(&self) -> Result<Lock, Fail> {
+        Lock::take(
+            self.ns
+                .backlog_index
+                .parent()
+                .unwrap_or(&self.ns.namespace_dir),
+        )
     }
 
     pub fn body(&self) -> String {

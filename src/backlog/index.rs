@@ -1,6 +1,7 @@
 use super::{die, Fail};
 use serde_json::{Map, Value};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 pub const CATEGORIES: [&str; 4] = ["feat", "fix", "chore", "refactor"];
@@ -134,6 +135,26 @@ pub fn epic_of(file: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Held from the read of the index to its write, and released on drop. Lanes and sessions add entries at the same time.
+pub struct Lock(#[allow(dead_code)] fs::File);
+
+impl Lock {
+    /// Locks the backlog directory, so no lock file is left behind.
+    pub fn take(dir: &Path) -> Result<Lock, Fail> {
+        use std::os::fd::AsRawFd;
+        let err = |e: io::Error| die(format!("cannot lock {}: {e}", dir.display()));
+        let f = fs::File::open(dir).map_err(err)?;
+        // SAFETY: `f` owns the descriptor for the whole call.
+        while unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } != 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() != io::ErrorKind::Interrupted {
+                return Err(err(e));
+            }
+        }
+        Ok(Lock(f))
+    }
+}
+
 pub struct Index {
     pub path: PathBuf,
     pub entries: Vec<Entry>,
@@ -169,7 +190,8 @@ impl Index {
         Index::load(path)
     }
 
-    pub fn write(&self) -> Result<(), Fail> {
+    /// Takes the lock so that no caller can write back a list it read without it.
+    pub fn write(&self, _: &Lock) -> Result<(), Fail> {
         let mut text = self
             .entries
             .iter()

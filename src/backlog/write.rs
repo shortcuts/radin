@@ -119,6 +119,7 @@ pub fn add(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             require_meta_value(k, v)?;
         }
     }
+    let lock = cx.lock()?;
     let mut idx = Index::load(cx.ns.backlog_index.clone())?;
     let deps = resolve_deps(&idx, deps)?;
     let base = slugify(title);
@@ -193,7 +194,7 @@ pub fn add(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         return Err(die(format!("depends_on would create a cycle through {id}")));
     }
     fs::write(idx.task_path(&rel), format!("{body}\n")).map_err(|e| die(e.to_string()))?;
-    idx.write()?;
+    idx.write(&lock)?;
     io.err.push_str(&format!(
         "added \"{title}\" (id: {id}) under {category} in {}\n",
         idx.path.display()
@@ -242,6 +243,7 @@ pub fn fact(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         },
         o => return Err(usage_die("fact", &format!("unknown argument: {o}"))),
     };
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     let text = format!("**Fact:** [{label}] {line}");
@@ -253,7 +255,7 @@ pub fn fact(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     let title = idx.entries[i].title();
     if !long.is_empty() {
         idx.entries[i].set("facts", jstr(long));
-        idx.write()?;
+        idx.write(&lock)?;
     }
     io.out.push_str(&format!("fact recorded on \"{title}\"\n"));
     Ok(0)
@@ -267,6 +269,7 @@ pub fn add_plan(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "add-plan needs an id or title and a plan path",
         ));
     }
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     require_meta_value("plan", path)?;
@@ -284,7 +287,7 @@ pub fn add_plan(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     let mut plans = idx.entries[i].arr("plan");
     plans.push(path.to_string());
     idx.entries[i].set("plan", Some(strs(&plans)));
-    idx.write()?;
+    idx.write(&lock)?;
     let (id, title) = (idx.entries[i].id(), idx.entries[i].title());
     if let Some(head) = git(&cx.ns.repo_root, &["rev-parse", "--verify", "-q", "HEAD"]) {
         let dir = cx.ns.namespace_dir.join("plans");
@@ -308,11 +311,12 @@ pub fn remove(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     if arg(a, 0).is_empty() {
         return Err(usage_die("remove", "remove needs an id or title"));
     }
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let e = &idx.entries[idx.single(&a[0])?];
     let (id, title) = (e.id(), e.title());
     let files = idx.remove_id(&id);
-    idx.write()?;
+    idx.write(&lock)?;
     drop_task_files(&idx, cx, &files);
     io.out
         .push_str(&format!("removed \"{title}\" (id: {id})\n"));
@@ -320,6 +324,7 @@ pub fn remove(cx: &Ctx, a: &[String], io: &mut Io) -> R {
 }
 
 pub fn reconcile(cx: &Ctx, _a: &[String], io: &mut Io) -> R {
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let Ok(done) = fs::read_to_string(cx.ns.namespace_dir.join("state/completed.json")) else {
         io.out
@@ -341,7 +346,7 @@ pub fn reconcile(cx: &Ctx, _a: &[String], io: &mut Io) -> R {
         io.out.push_str("reconcile: no stale completed entries\n");
         return Ok(0);
     }
-    idx.write()?;
+    idx.write(&lock)?;
     drop_task_files(&idx, cx, &files);
     io.out.push_str(&format!(
         "reconcile: dropped already-completed entries:{removed}\n"
@@ -363,10 +368,11 @@ pub fn set_category(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             &format!("category must be feat|fix|chore|refactor, got: {cat}"),
         ));
     }
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     idx.entries[i].set("category", jstr(cat));
-    idx.write()?;
+    idx.write(&lock)?;
     io.out
         .push_str(&format!("moved \"{}\" to {cat}\n", idx.entries[i].title()));
     Ok(0)
@@ -381,10 +387,11 @@ pub fn retitle(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         ));
     }
     require_plain_title(title)?;
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     idx.entries[i].set("title", jstr(title));
-    idx.write()?;
+    idx.write(&lock)?;
     io.out.push_str(&format!(
         "retitled {} to \"{title}\"\n",
         idx.entries[i].id()
@@ -403,11 +410,12 @@ pub fn set_priority(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     if v != "--none" {
         require_priority(v)?;
     }
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     let n = v.parse::<u64>().ok().map(Value::from);
     idx.entries[i].set("priority", n);
-    idx.write()?;
+    idx.write(&lock)?;
     io.out
         .push_str(&format!("priority of {} set to {v}\n", idx.entries[i].id()));
     Ok(0)
@@ -421,6 +429,7 @@ pub fn set_deps(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "set-deps needs an id or title and a csv of ids or --none",
         ));
     }
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     let id = idx.entries[i].id();
@@ -435,7 +444,7 @@ pub fn set_deps(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     if !was && tasks_cyclic(&idx, &edeps) {
         return Err(die(format!("depends_on would create a cycle through {id}")));
     }
-    idx.write()?;
+    idx.write(&lock)?;
     io.out.push_str(&format!("depends_on of {id} set to {v}\n"));
     Ok(0)
 }
@@ -462,6 +471,7 @@ pub fn set_meta(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "set-meta needs at least one value, or --none",
         ));
     }
+    let lock = cx.lock()?;
     let mut idx = cx.require()?;
     let i = idx.single(q)?;
     let id = idx.entries[i].id();
@@ -502,7 +512,7 @@ pub fn set_meta(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     };
     let state = if value.is_some() { "set" } else { "cleared" };
     idx.entries[i].set(key, value);
-    idx.write()?;
+    idx.write(&lock)?;
     io.out.push_str(&format!("{key} of {id} {state}\n"));
     Ok(0)
 }

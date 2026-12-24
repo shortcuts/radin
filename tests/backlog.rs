@@ -311,6 +311,23 @@ fn add_rejects_a_moved_label_a_bad_option_and_a_bad_meta_value() {
 }
 
 #[test]
+fn adds_that_run_at_once_all_reach_the_index() {
+    let w = W::new();
+    w.ok(&["add", "fix", "seed"], "b");
+    std::thread::scope(|s| {
+        for t in 0..8 {
+            let w = &w;
+            s.spawn(move || {
+                for n in 0..5 {
+                    w.ok(&["add", "fix", &format!("lane {t} task {n}")], "b");
+                }
+            });
+        }
+    });
+    assert_eq!(w.ok(&["count"], ""), "41\n");
+}
+
+#[test]
 fn add_writes_keys_in_a_fixed_order_with_skills_and_a_stamp() {
     let w = W::new();
     w.ok(&["add", "fix", "base"], "b");
