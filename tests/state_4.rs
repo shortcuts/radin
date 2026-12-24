@@ -296,6 +296,25 @@ fn task_report_routes_a_missing_status_line_by_cause() {
     assert!(w
         .read(".radin/state/BACKLOG_STEPS.json")
         .contains("\"note\":\"infra error, retrying: API error 529 overloaded\""));
+    let attempts = |w: &W| {
+        let steps = w.read(".radin/state/BACKLOG_STEPS.json");
+        steps.split("\"attempts\":").nth(1).unwrap()[..1].to_string()
+    };
+    let before = attempts(&w);
+    w.state(&["task-next", "t-one"]);
+    assert_ne!(attempts(&w), before);
+    let r = w.state(&[
+        "task-report",
+        "t-one",
+        "--no-status",
+        "You've hit your 5-hour limit · resets 1:10am (Europe/Paris)",
+    ]);
+    assert!(
+        r.out.contains("Dispatch nothing until it resets"),
+        "{}",
+        r.out
+    );
+    assert_eq!(attempts(&w), before, "a usage limit spent an attempt");
     let r = w.state(&["task-report", "t-one", "--no-status", "whatever"]);
     assert!(
         r.out

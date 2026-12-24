@@ -94,6 +94,12 @@ fn dirty_recover(s: &S, id: &str, word: &str) -> Result<Option<String>, Fail> {
     Ok(Some(format!("⚠️ Task {order} '{title}': sub-agent reported {word} but left a dirty tree. Committed as wip {hash}, back to pending for a retry.\n")))
 }
 
+/// Claude Code ends every leaf at once with "You've hit your 5-hour limit · resets 1:10am".
+fn usage_limit(text: &str) -> bool {
+    let t = text.to_lowercase();
+    t.contains("hit your") && t.contains("limit")
+}
+
 fn infra_error(text: &str) -> bool {
     let t = text.to_lowercase();
     let literals = [
@@ -353,6 +359,13 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
         if note.starts_with("planning dispatch") {
             s.write_entry(id, "pending", attempts, &note, None)?;
             let _ = writeln!(io.out, "⚠️ Task {order} '{title}': planning sub-agent returned no STATUS line (attempt {attempts} of {MAX_ATTEMPTS}). Back to pending for a retry.");
+            return next_continue(io);
+        }
+        if usage_limit(last) {
+            let spent = attempts.saturating_sub(1);
+            let why = format!("usage limit, retrying: {last}");
+            s.write_entry(id, "pending", spent, &why, None)?;
+            let _ = writeln!(io.out, "⚠️ Task {order} '{title}': sub-agent hit a usage limit ({last}). Back to pending, no attempt counted. Dispatch nothing until it resets.");
             return next_continue(io);
         }
         if infra_error(last) {
