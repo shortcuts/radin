@@ -1,4 +1,4 @@
-use std::io::{IsTerminal, Read};
+use std::io::{IsTerminal, Read, Write};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -15,8 +15,9 @@ fn main() {
         &std::env::current_dir().unwrap_or_default(),
         stdin.as_deref(),
     );
-    print!("{out}");
-    eprint!("{err}");
+    // `print!` panics when the reader closes the pipe early, as `| head` does
+    let _ = std::io::stdout().write_all(out.as_bytes());
+    let _ = std::io::stderr().write_all(err.as_bytes());
     std::process::exit(code);
 }
 

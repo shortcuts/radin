@@ -22,6 +22,20 @@ fn help_exits_0_with_usage_on_stdout() {
 }
 
 #[test]
+fn a_reader_that_closes_the_pipe_early_causes_no_panic() {
+    let home = tempfile::tempdir().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_radin"));
+    cmd.arg("help")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    common::isolate(&mut cmd, home.path());
+    let mut child = cmd.spawn().unwrap();
+    drop(child.stdout.take());
+    let o = child.wait_with_output().unwrap();
+    assert_eq!((o.status.code(), text(&o.stderr).as_str()), (Some(0), ""));
+}
+
+#[test]
 fn bogus_host_flag_exits_2() {
     let o = radin(&["--host", "bogus", "help"], &[]);
     assert_eq!(o.status.code(), Some(2));
