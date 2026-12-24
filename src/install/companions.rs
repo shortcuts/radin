@@ -147,6 +147,9 @@ impl Session<'_> {
             None => "curl".into(),
         };
         println!("run {}\nrun {}", self.rtk_cmd(&mgr), self.fff_cmd(&mgr));
+        if self.retires_cbm() {
+            println!("run {}", Self::cbm_uninstall_cmd());
+        }
         if self.is_selected("claude") {
             println!("run {THERMO_INSTALL}");
             for n in PSTACK_SKILLS {
@@ -620,6 +623,7 @@ impl Session<'_> {
                 self.fff_owned.push(format!("fff:{host}"));
             }
         }
+        self.retire_cbm()?;
         self.allow_reads();
         self.wire_comment_hook();
         Ok(())

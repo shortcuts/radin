@@ -10,6 +10,7 @@ mod opencode;
 mod pick;
 mod plan;
 mod publish;
+mod retired;
 mod ui;
 mod update;
 mod wizard;

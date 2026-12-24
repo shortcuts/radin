@@ -66,4 +66,4 @@ The installer checks every skill and lib file it writes against `~/.radin/manife
 Run `/radin-uninstall`, or `radin uninstall`. It removes radin's files from every installed host in one run, strips the radin block from each `CLAUDE.md` and `AGENTS.md`, and removes the opencode allow rule.
 It keeps a file you edited since install. `radin uninstall --dry-run` lists every action and changes nothing. `radin uninstall --force` removes the edited files too.
 Companion tools and `~/.radin/backups` stay.
-An older radin installed codebase-memory-mcp. radin no longer uses it. To remove it, run `codebase-memory-mcp uninstall`.
+`radin update` removes codebase-memory-mcp, which an older radin installed, and keeps its indexes in `~/.cache/codebase-memory-mcp`.

@@ -52,7 +52,12 @@ claude | codex)
 	case "$1 $2" in
 	"mcp get") [ -f "$MOCK_BIN/.mcp-$me" ] || exit 1 ;;
 	"mcp add") touch "$MOCK_BIN/.mcp-$me" ;;
-	"mcp remove") rm -f "$MOCK_BIN/.mcp-$me" ;;
+	"mcp remove")
+		case "$*" in
+		*codebase-memory-mcp) echo '{"mcpServers":{}}' >"${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json" ;;
+		*) rm -f "$MOCK_BIN/.mcp-$me" ;;
+		esac
+		;;
 	esac
 	;;
 esac

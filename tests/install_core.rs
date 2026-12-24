@@ -513,7 +513,6 @@ fn a_foreign_cli_link_stays_and_present_tools_reinstall() {
     let s = Sandbox::new();
     s.put(".local/bin/radin", "someone else's");
     s.add("rtk");
-    s.put(".radin/cbm-wired.stamp", "1.0");
     let r = s.run_env(&["install", "--yes"], "", &[]);
     let o = r.all();
     assert_eq!(r.code, 0, "{o}");
@@ -521,11 +520,6 @@ fn a_foreign_cli_link_stays_and_present_tools_reinstall() {
     assert!(o.contains("isn't radin's"), "{o}");
     assert!(s.log("brew").contains("install rtk"));
     assert!(s.log("npx").contains("skills@latest add"));
-    assert!(
-        o.contains("radin no longer uses codebase-memory-mcp."),
-        "{o}"
-    );
-    assert!(!s.p(".radin/cbm-wired.stamp").exists());
     assert_eq!(s.manifest()["cli_on_path"], false);
 }
 
@@ -1009,4 +1003,61 @@ fn step_total_matches_the_step_calls() {
         .parse()
         .unwrap();
     assert_eq!(calls, total);
+}
+
+#[test]
+fn an_update_removes_the_code_graph_an_older_radin_installed() {
+    let s = Sandbox::new();
+    s.add("codebase-memory-mcp");
+    let entry = r#"{"mcpServers":{"codebase-memory-mcp":{"command":"/gone/codebase-memory-mcp"}}}"#;
+    s.put(".claude.json", entry);
+    s.put(".claude-b/.claude.json", entry);
+    let live = entry.replace("/gone/codebase-memory-mcp", "/bin/sh");
+    s.put(".claude-c/.claude.json", &live);
+    s.put(
+        ".claude/CLAUDE.md",
+        "mine\n\n<!-- codebase-memory-mcp MCP tools -->\n## MCP Tools: codebase-memory-mcp\n\nUse it.\n\n@RTK.md\n",
+    );
+    s.put(
+        ".claude/skills/codebase-memory/SKILL.md",
+        "---\nname: codebase-memory\n---\n",
+    );
+    s.put(".cache/codebase-memory-mcp/x.db", "1");
+    // The user's own copy: no radin record of it.
+    let r = s.run_env(&["install", "--yes"], "", &[]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert!(s.log("codebase-memory-mcp").is_empty());
+    assert_eq!(s.read(".claude.json"), entry);
+
+    s.put(".radin/cbm-wired.stamp", "1.0");
+    let r = s.run_env(
+        &["install", "--update"],
+        "",
+        &[("MOCK_FAIL", "codebase-memory-mcp")],
+    );
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert!(
+        r.all().contains("The next update tries again"),
+        "{}",
+        r.all()
+    );
+    assert!(s.p(".radin/cbm-wired.stamp").exists());
+
+    let r = s.run_env(&["install", "--update"], "", &[]);
+    let o = r.all();
+    assert_eq!(r.code, 0, "{o}");
+    assert!(o.contains("codebase-memory-mcp removed"), "{o}");
+    assert!(s.log("codebase-memory-mcp").contains("uninstall -y"));
+    for f in [".claude.json", ".claude-b/.claude.json"] {
+        assert!(!s.read(f).contains("codebase-memory-mcp"), "{f}");
+    }
+    assert_eq!(s.read(".claude-c/.claude.json"), live);
+    let md = s.read(".claude/CLAUDE.md");
+    assert!(
+        md.starts_with("mine\n\n@RTK.md\n") && !md.contains("codebase-memory"),
+        "{md}"
+    );
+    assert!(!s.p(".claude/skills/codebase-memory").exists());
+    assert!(s.p(".cache/codebase-memory-mcp/x.db").exists());
+    assert!(!s.p(".radin/cbm-wired.stamp").exists());
 }

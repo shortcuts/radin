@@ -1,16 +1,9 @@
 use super::Session;
 use crate::{allow, hook};
-use std::fs;
 
 impl Session<'_> {
-    /// Adds the Read rule for ~/.radin, and says once what an older radin wired and no longer uses.
+    /// Adds the Read rule for ~/.radin.
     pub(super) fn allow_reads(&self) {
-        let stamp = self.rh.join("cbm-wired.stamp");
-        if stamp.is_file() {
-            self.ui.info("radin no longer uses codebase-memory-mcp. Its hooks and MCP entry stay until you run: codebase-memory-mcp uninstall");
-            let _ = fs::remove_file(stamp);
-            let _ = fs::remove_file(self.rh.join("cbm-config.log"));
-        }
         if !self.is_selected("claude") {
             return;
         }
