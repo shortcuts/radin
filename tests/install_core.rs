@@ -1018,10 +1018,14 @@ fn an_update_removes_the_code_graph_an_older_radin_installed() {
         ".claude/CLAUDE.md",
         "mine\n\n<!-- codebase-memory-mcp MCP tools -->\n## MCP Tools: codebase-memory-mcp\n\nUse it.\n\n@RTK.md\n",
     );
-    s.put(
-        ".claude/skills/codebase-memory/SKILL.md",
-        "---\nname: codebase-memory\n---\n",
-    );
+    let skills =
+        [".claude", ".codex", ".config/opencode"].map(|d| format!("{d}/skills/codebase-memory"));
+    for d in &skills {
+        s.put(
+            &format!("{d}/SKILL.md"),
+            "---\nname: codebase-memory\n---\n",
+        );
+    }
     s.put(".cache/codebase-memory-mcp/x.db", "1");
     // The user's own copy: no radin record of it.
     let r = s.run_env(&["install", "--yes"], "", &[]);
@@ -1057,7 +1061,9 @@ fn an_update_removes_the_code_graph_an_older_radin_installed() {
         md.starts_with("mine\n\n@RTK.md\n") && !md.contains("codebase-memory"),
         "{md}"
     );
-    assert!(!s.p(".claude/skills/codebase-memory").exists());
+    for d in &skills {
+        assert!(!s.p(d).exists(), "{d}");
+    }
     assert!(s.p(".cache/codebase-memory-mcp/x.db").exists());
     assert!(!s.p(".radin/cbm-wired.stamp").exists());
 }

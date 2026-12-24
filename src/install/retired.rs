@@ -82,8 +82,13 @@ impl Session<'_> {
             }
         }
         let mut left = self.remove_dead_entries();
-        for root in [".claude", ".agents"] {
-            let dir = self.home.join(root).join("skills").join(SKILL);
+        for root in [
+            self.home.join(".claude"),
+            self.home.join(".agents"),
+            self.codex_home.clone(),
+            self.opencode_dir.clone(),
+        ] {
+            let dir = root.join("skills").join(SKILL);
             let ours = fs::read_to_string(dir.join("SKILL.md"))
                 .is_ok_and(|t| t.lines().any(|l| l == format!("name: {SKILL}")));
             if ours {
