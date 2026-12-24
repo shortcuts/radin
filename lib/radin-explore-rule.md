@@ -19,6 +19,4 @@ Explore with these tools, in this order:
   does not index.
 - A graph hit is a pointer: read the file before you cite or edit it. An empty
   graph result proves nothing, so confirm it with `fff`.
-- Prefix each shell command with `rtk`, for the token savings. Re-run one as
-  `rtk bypass <cmd>` only when its output is unusable.
 ```

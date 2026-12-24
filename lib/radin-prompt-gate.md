@@ -15,10 +15,10 @@ high risk (`lane-gate --map` prints a `risk<TAB>high` line) and fills
 ```
 <!-- if:GATE_SESSION -->
 Run this repo's full test suite, lint and format checks, as its own docs or CI
-config define them, `rtk`-wrapped.
+config define them.
 <!-- end -->
 <!-- if:GATE_LANE -->
-Run the tests, lint and format checks that the merged files reach, `rtk`-wrapped.
+Run the tests, lint and format checks that the merged files reach.
 `git diff --name-only GATE_FROM GATE_TIP` lists those files. When the repo has a
 command that picks checks from changed files, pass it this list: the merge is
 committed, so its own diff is wrong. Leave the full suite and every browser,

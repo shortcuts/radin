@@ -100,6 +100,7 @@ Read these before you change `src/cbm/config.rs` or tell a user they are covered
 
 ## Skills and sub-agents
 
+- **No prompt tells an agent to type `rtk`. Only its hook adds it.** **Why:** the hook leaves a piped command alone, and a typed prefix does not. `rtk grep -rn unwrap src | wc -l` returned 206 of 591 matches, with exit code 0.
 - **A companion skill name is a token, spelled by one table per host.** **Why:** a name then lives in one place per host. The instruction format on the agents hosts is not settled.
 - **Every entry point is a skill.** **Why:** Claude Code removes `AskUserQuestion` from every sub-agent, and a sub-agent's prose reaches only the calling session. A skill runs in the user's thread, asks, accepts interruption and resumes from disk.
 - **A sub-agent is a leaf.** **Why:** a leaf sent into a skill that asks in prose, launches a workflow or waits on a background agent ends with no `STATUS:` line, and its task hangs `in_progress`. A leaf that needs a fact gets radin's own synchronous fact-finder. A decision goes to the router.

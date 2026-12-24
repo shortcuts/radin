@@ -1,5 +1,5 @@
 Run this repo's full test suite, lint and format checks, as its own docs or CI
-config define them, `rtk`-wrapped.
+config define them.
 Run the checks once at the tip of each
 branch listed below, in the worktree on its line. Write nothing under `.radin/` by hand, and
 leave each checkout on the branch it started on.

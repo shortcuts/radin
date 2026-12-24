@@ -36,7 +36,7 @@ radin installs that stack and wires it into your host.
 - Ordering, status and merging run in a CLI. No model call pays for them.
 - The cheaper model runs fact-finding only. Every execution task runs on sonnet.
 - [rtk](https://github.com/rtk-ai/rtk) and [caveman](https://github.com/JuliusBrussee/caveman) cut command output and agent prose.
-  Their figures are in [the tool stack](#the-tool-stack). They are upstream's claims, not ours.
+  Fewer tokens of output is not the same share off the bill.
 
 Run `/radin-stats` to see what each tool saved on your machine.
 
@@ -121,8 +121,8 @@ configures it, and names it in the loop. It forks none of them.
 
 | Tool | Job in the loop |
 | --- | --- |
-| [rtk](https://github.com/rtk-ai/rtk) | Wraps dev commands and cuts their output by 60-90% (upstream's figure) |
-| [caveman](https://github.com/JuliusBrussee/caveman) | Terse agent prose, about 65% fewer output tokens (upstream's figure) |
+| [rtk](https://github.com/rtk-ai/rtk) | Shortens the output of dev commands before the model reads it |
+| [caveman](https://github.com/JuliusBrussee/caveman) | Terse agent prose, 8.5% fewer output tokens in [JetBrains' paired test](https://blog.jetbrains.com/ai/2026/07/speak-to-ai-agents-like-cavemen-tosave-tokens/) |
 | [ponytail](https://github.com/DietrichGebert/ponytail) | Makes the agent write the smallest change that works |
 | [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | Indexes the repo into a graph, so the agent asks instead of grepping |
 | [fff](https://github.com/dmtrKovalenko/fff) | Fast file and literal search as MCP tools, in place of Grep |
