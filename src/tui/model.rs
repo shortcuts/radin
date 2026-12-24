@@ -395,8 +395,8 @@ impl Model {
 
     /// Every space-separated word of the filter appears in the task's id, title or epic, in any order.
     pub fn search_hit(&self, t: &Task) -> bool {
-        let hay = format!("{} {} {}", t.id, t.title, t.epic).to_ascii_lowercase();
-        let q = self.search.to_ascii_lowercase();
+        let hay = format!("{} {} {}", t.id, t.title, t.epic).to_lowercase();
+        let q = self.search.to_lowercase();
         let mut words = q.split_whitespace().peekable();
         words.peek().is_some() && words.all(|w| hay.contains(w))
     }

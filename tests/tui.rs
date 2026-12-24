@@ -967,11 +967,18 @@ fn the_detail_view_sticks_as_the_selection_moves() {
 fn a_wide_glyph_in_a_title_does_not_overflow_the_list_row() {
     let fx = Fx::new();
     fx.seed();
-    fx.add("fix", &format!("cjk {}", "\u{3042}".repeat(60)), "body");
+    fx.add(
+        "fix",
+        &format!("\u{c9}CRAN {}", "\u{3042}".repeat(60)),
+        "body",
+    );
     fx.with(|a| {
         let s = render(a, 80, 24);
         let run = "\u{3042}".repeat(41);
         assert!(!s.has(&run));
+        press(a, "/\u{e9}cran\r");
+        assert!(render(a, 80, 24).has("1 shown"));
+        press(a, "\u{1b}");
         assert!(s.has(&"\u{3042}".repeat(20)));
     });
 }
