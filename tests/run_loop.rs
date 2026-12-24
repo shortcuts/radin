@@ -111,3 +111,33 @@ fn step_drives_two_lanes_through_tasks_merges_a_retried_gate_and_an_exclusive_ta
         assert!(done.contains(id), "{id} not completed: {done}");
     }
 }
+
+#[test]
+fn step_runs_a_whole_dependency_chain_on_the_main_checkout() {
+    let w = W::new();
+    w.cap.set(None);
+    assert_eq!(w.bl(&["epic-add", "ea"], "").code, 0);
+    for (t, deps) in [("c one", ""), ("c two", "c-one"), ("c three", "c-two")] {
+        let mut a = vec!["add", "fix", t, "--epic", "ea"];
+        if !deps.is_empty() {
+            a.extend(["--deps", deps]);
+        }
+        assert_eq!(w.bl(&a, "body\n").code, 0);
+    }
+    w.git(&["add", "-A"]);
+    w.git(&["commit", "-qm", "backlog"]);
+    w.steps_init("c-one\t1\t\tpending\nc-two\t2\tc-one\tpending\nc-three\t3\tc-two\tpending\n");
+    assert_eq!(w.state(&["lanes-init"]).code, 0);
+    let mut rounds = Vec::new();
+    for _ in 0..6 {
+        let r = w.state(&["step"]);
+        rounds.push(play(&w, &r.out, &mut Vec::new()).join(", "));
+        if r.out.ends_with("done\n") {
+            break;
+        }
+    }
+    assert_eq!(
+        rounds,
+        ["start ea, task c-one", "task c-two", "task c-three", "done"]
+    );
+}

@@ -223,6 +223,10 @@ pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
         return Ok(if r.run.is_empty() { 1 } else { 0 });
     }
     let mut queue: BTreeSet<String> = s.read(REPORTED).lines().map(String::from).collect();
+    // Main mode has no merge per task: a lane is done only when `task-next` finds nothing in it.
+    if s.lane_mode() != "lanes" {
+        queue.clear();
+    }
     held(s, &mut r);
     let mut tried = BTreeSet::new();
     loop {
