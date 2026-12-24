@@ -1927,7 +1927,7 @@ fn epics_deps_lists_an_edge_that_comes_from_a_single_task_dependency() {
 
 #[test]
 fn writers_that_start_at_once_keep_every_task() {
-    let w = W::git_repo();
+    let w = W::new();
     assert_eq!(
         w.run_in(&w.proj, &["add", "fix", "seed"], "b\n", &[]).code,
         0
@@ -1947,7 +1947,7 @@ fn writers_that_start_at_once_keep_every_task() {
 
 #[test]
 fn an_index_that_cannot_be_read_fails_every_verb_and_stays_as_it_was() {
-    let w = W::git_repo();
+    let w = W::new();
     assert_eq!(
         w.run_in(&w.proj, &["add", "fix", "seed"], "b\n", &[]).code,
         0
