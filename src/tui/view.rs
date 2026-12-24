@@ -27,6 +27,9 @@ fn line(buf: &mut Buffer, x: usize, y: usize, w: usize, text: &str, base: Style,
         return;
     }
     let w = w.min(area.width as usize - x);
+    for cx in x..x + w {
+        buf[(cx as u16, y as u16)].reset();
+    }
     buf.set_style(clip(buf, Rect::new(x as u16, y as u16, w as u16, 1)), base);
     buf.set_stringn(x as u16, y as u16, text, w, base);
     for &(at, len, st) in spans {
@@ -266,8 +269,7 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
         let gw = dwidth(&guide);
         let avail = iw.saturating_sub(PRE + gw).max(8);
         let title = ellipsize(&clean(&t.title), avail);
-        let pad = " ".repeat(avail.saturating_sub(dwidth(&title)));
-        let text = format!("{cursor}{glyph} {guide}{title}{pad}");
+        let text = format!("{cursor}{glyph} {guide}{title}");
         let mut spans = vec![(0, 1, pal.key), (1, 1, gstyle), (PRE, gw, pal.dim)];
         // "Reco:" repeats down a column; dimming it lets the part that differs read first.
         if let Some(n) = title.find(": ").filter(|&n| dwidth(&title[..n]) <= 20) {
@@ -422,11 +424,7 @@ fn draw_pick(buf: &mut Buffer, app: &mut App) {
     for (i, (l, on_mark)) in lines.iter().enumerate() {
         let on = top + i == sel;
         let body = fit(l, iw.saturating_sub(3));
-        let text = format!(
-            " {} {body}{}",
-            if on { "\u{258c}" } else { " " },
-            " ".repeat(iw.saturating_sub(3 + dwidth(body)))
-        );
+        let text = format!(" {} {body}", if on { "\u{258c}" } else { " " });
         let mut spans: Vec<Span> = vec![(1, 1, pal.key)];
         if *on_mark {
             spans.push((3, 3, pal.key));
@@ -501,7 +499,6 @@ fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     } else {
         prompt.clone()
     };
-    let text = format!("{text}{}", " ".repeat(iw.saturating_sub(dwidth(&text))));
     let spans = [
         (2, 1, pal.key),
         (

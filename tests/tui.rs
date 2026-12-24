@@ -1607,3 +1607,18 @@ fn a_deep_dependency_chain_keeps_its_titles_readable() {
         assert!(s.has("\u{2514}\u{2500} link 33"), "{}", s.text());
     });
 }
+
+#[test]
+fn a_popup_hides_the_text_it_covers() {
+    let fx = Fx::new();
+    fx.seed();
+    fx.with(|a| {
+        press(a, "\u{10}zzzz");
+        let s = render(a, 80, 24);
+        assert!(!s.has("dark mode") && !s.has("broken auth"), "{}", s.text());
+        assert_eq!(s.buf[(20, 2)].bg, Color::Reset, "the selected row's colour");
+        press(a, "\u{1b}D");
+        let s = render(a, 80, 24);
+        assert!(s.rows[23].ends_with("esc cancel"), "{}", s.rows[23]);
+    });
+}
