@@ -72,8 +72,8 @@ the edit only when the candidate's pass^k count is at least the baseline's.
 
 Run `radin state finding-classes` and read its `recurring` line. It lists the plan
 sections that review findings reached in at least `--min` distinct tasks
-(default 3). For each listed section, add one check to the Standards brief in
-`skills/radin-plan/SKILL.md` Step 4, in the brief's own shape:
+(default 3). For each listed section, add one check to the "Plan only" item
+of `lib/radin-review-core.md`, as
 `Also report every <what the section's entry omits>`, ending with
 `(recurring: <section>, added <YYYY-MM-DD>)`. Remove the sentence once
 `radin state finding-classes --since <added date>` no longer lists its section
