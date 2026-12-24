@@ -335,6 +335,8 @@ fn an_epics_children_hang_in_a_tree_under_their_header() {
         assert!(col("first child") > col("loose task"));
         assert!(s.has("\u{251c}\u{2500} first child") && s.has("\u{2514}\u{2500} third child"));
         assert!(s.has("\u{25be} ui-polish  3") && s.has("first child"));
+        let s = render(a, 16, 10);
+        assert!(s.has("\u{25be} ui-poli\u{2026}  3"), "{}", s.text());
     });
 }
 
@@ -1474,6 +1476,7 @@ fn the_done_view_shows_date_and_title_and_its_pane_the_completion_record() {
         );
         assert!(s.has("branch     radin/shipped-thing"), "{}", s.text());
         assert!(render(a, 80, 24).has("j/k move  enter open"));
+        assert!(render(a, 34, 24).has("2026-11-01 Shippe\u{2026}"));
         press(a, "\r");
         assert!(render(a, 80, 24).has("branch     radin/shipped-thing"));
     });

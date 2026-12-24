@@ -2,7 +2,7 @@ use super::actions::{self, Scope};
 use super::app::App;
 use super::detail::{run_glyph, Tone};
 use super::model::{DoneRow, Mode, Overlay, Row};
-use super::text::{clean, dwidth, elide, ellipsize, fit, MdStyle};
+use super::text::{clean, dwidth, elide, ellipsize, MdStyle};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
@@ -55,6 +55,7 @@ fn list_width(w: usize, split: bool) -> usize {
 }
 
 fn bar(buf: &mut Buffer, app: &App, y: usize, text: &str, mode: Bar) {
+    let text = &ellipsize(text, app.size.0 as usize);
     let mut spans: Vec<Span> = Vec::new();
     let col = |byte: usize| dwidth(&text[..byte]);
     match mode {
@@ -235,14 +236,15 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                         .count();
                     format!("{shown}/{total}")
                 };
-                let name = clean(e);
+                // The count stays on screen: a long name gives way first.
+                let name = ellipsize(&clean(e), iw.saturating_sub(5 + dwidth(&count)));
                 let after = app.m.epic_deps(e);
                 let after = if after.is_empty() {
                     String::new()
                 } else {
                     format!("  after {}", after.replace(',', ", "))
                 };
-                let text = format!("{cursor}{mark} {name}  {count}{after}");
+                let text = ellipsize(&format!("{cursor}{mark} {name}  {count}{after}"), iw);
                 let name_end = dwidth(&format!("{cursor}{mark} {name}"));
                 let head = if total == 0 { pal.dim } else { pal.epic };
                 line(
@@ -255,7 +257,7 @@ fn draw_list(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
                     &[
                         (0, 1, pal.key),
                         (1, name_end - 1, head),
-                        (name_end, dwidth(&text) - name_end, pal.dim),
+                        (name_end, dwidth(&text).saturating_sub(name_end), pal.dim),
                     ],
                 );
                 used += 1;
@@ -364,7 +366,7 @@ fn draw_done(buf: &mut Buffer, app: &mut App, lw: usize, list_h: usize) {
             1,
             2 + i,
             lw.saturating_sub(2),
-            &clean(r),
+            &ellipsize(&clean(r), lw.saturating_sub(2)),
             base,
             &[span],
         );
@@ -423,7 +425,7 @@ fn draw_pick(buf: &mut Buffer, app: &mut App) {
     boxed(buf, app, 1, x, rows, w, &title);
     for (i, (l, on_mark)) in lines.iter().enumerate() {
         let on = top + i == sel;
-        let body = fit(l, iw.saturating_sub(3));
+        let body = ellipsize(l, iw.saturating_sub(3));
         let text = format!(" {} {body}", if on { "\u{258c}" } else { " " });
         let mut spans: Vec<Span> = vec![(1, 1, pal.key)];
         if *on_mark {
@@ -531,7 +533,7 @@ fn draw_palette(buf: &mut Buffer, app: &mut App) -> Option<(u16, u16)> {
     let room = iw.saturating_sub(3 + GROUP_W + 2 + KEY_W + 2);
     for (i, a) in items.iter().skip(top).take(rows).enumerate() {
         let on = top + i == sel;
-        let label = fit(a.label, room);
+        let label = &ellipsize(a.label, room);
         let keys = a.keys_label();
         let label_at = 3 + GROUP_W + 2;
         let text = format!(
