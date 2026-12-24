@@ -86,16 +86,13 @@ impl Doc {
         }
     }
 
-    /// One markdown source line, wrapped at the pane width; each continuation indents to the content column.
+    /// One source line, wrapped at the pane width; each continuation indents to the content column. An `indent_override` marks a field, whose value is not markdown.
     fn line(&mut self, src: &str, indent_override: Option<usize>) {
         let src = clean(src);
-        let (text, style, indent) = md_line(&src);
-        let lead = if indent_override.is_none() {
-            md_lead(&src)
-        } else {
-            0
+        let ((text, style, indent), lead) = match indent_override {
+            Some(indent) => ((src, MdStyle::Plain, indent), 0),
+            None => (md_line(&src), md_lead(&src)),
         };
-        let indent = indent_override.unwrap_or(indent);
         let avail = self.width.saturating_sub(indent).max(8);
         let mut t = text.as_str();
         let mut first = true;

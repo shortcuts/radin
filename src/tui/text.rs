@@ -109,7 +109,18 @@ pub fn md_line(src: &str) -> (String, MdStyle, usize) {
     } else {
         (src.to_string(), MdStyle::Plain, 0)
     };
-    (text.replace("**", ""), style, indent)
+    (unstar(&text), style, indent)
+}
+
+/// Drops the bold marks, and keeps a `**` inside a code span: there it is a glob.
+fn unstar(text: &str) -> String {
+    let parts: Vec<&str> = text.split('`').collect();
+    let last = parts.len() - 1;
+    let shown = parts.iter().enumerate().map(|(i, p)| match i % 2 {
+        1 if i < last => p.to_string(),
+        _ => p.replace("**", ""),
+    });
+    shown.collect::<Vec<_>>().join("`")
 }
 
 /// Display width of a leading `**label**`, so the pane can colour it; 0 when the line does not open with one.
@@ -237,6 +248,14 @@ mod tests {
         assert_eq!(md_lead("see **Decision:** here"), 0);
         assert_eq!(md_lead("**** x"), 0);
         assert_eq!(md_lead("**\u{3042}**"), 2);
+    }
+
+    #[test]
+    fn md_keeps_a_double_star_glob_in_a_code_span() {
+        assert_eq!(
+            md_line("**see** `src/**/*.rs` and **`a`**").0,
+            "see `src/**/*.rs` and `a`"
+        );
     }
 
     #[test]
