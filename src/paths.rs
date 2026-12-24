@@ -171,7 +171,30 @@ pub(crate) fn toplevel(cwd: &Path) -> Option<String> {
     }
 }
 
+/// The main checkout of the repo when `root` is a linked worktree of it. `None` for a bare repo or a submodule.
+fn main_checkout(cwd: &Path, git_dir: &str, common: &str) -> Option<PathBuf> {
+    if git_dir == common {
+        return None;
+    }
+    // git prints one of the two relative to a subdirectory.
+    let full = |p: &str| cwd.join(p).canonicalize().ok();
+    let (own, common) = (full(git_dir)?, full(common)?);
+    if own == common || common.file_name()? != ".git" {
+        return None;
+    }
+    common.parent().map(Path::to_path_buf)
+}
+
+/// A checkout that records its own tasks: it tracks `.radin/`, or an older radin wrote there.
+fn has_backlog(root: &Path) -> bool {
+    root.join(".radin/backlog/index.jsonl").exists()
+        || [".claude/.radin", ".agents/.radin"]
+            .iter()
+            .any(|d| root.join(d).is_dir())
+}
+
 impl Namespace {
+    /// `repo_root` is the checkout git commands run in. The state directory of a linked worktree without a backlog is the main checkout's, because git deletes ignored files with the worktree.
     pub fn locate(cwd: &Path) -> Namespace {
         let (mut root, git_dir, common, branch) = match Repo::at(cwd) {
             Some(r) => {
@@ -185,6 +208,7 @@ impl Namespace {
             }
             None => ask_git(cwd),
         };
+        let main = main_checkout(cwd, &git_dir, &common);
         if git_dir != common {
             let id = branch.strip_prefix("radin/").unwrap_or("");
             let parent = root
@@ -192,12 +216,13 @@ impl Namespace {
                 .and_then(|r| r.strip_suffix(&format!("-{id}")));
             if let (false, Some(p)) = (id.is_empty(), parent) {
                 let p = PathBuf::from(p);
-                if p != root && p.join(".radin").is_dir() {
+                if p != root && p.join(".git").exists() {
                     root = p;
                 }
             }
         }
-        let namespace_dir = root.join(".radin");
+        let home = main.filter(|_| !has_backlog(&root));
+        let namespace_dir = home.as_ref().unwrap_or(&root).join(".radin");
         Namespace {
             backlog_index: namespace_dir.join("backlog/index.jsonl"),
             backlog_tasks_dir: namespace_dir.join("backlog/tasks"),
@@ -207,6 +232,11 @@ impl Namespace {
             repo_root: root,
             namespace_dir,
         }
+    }
+
+    /// The checkout that holds the state directory.
+    pub fn state_root(&self) -> &Path {
+        self.namespace_dir.parent().unwrap_or(&self.repo_root)
     }
 
     pub fn ensure_dirs(&self) -> io::Result<()> {
@@ -272,10 +302,9 @@ mod tests {
     }
 
     #[test]
-    fn a_users_linked_worktree_keeps_its_own_namespace() {
+    fn a_linked_worktree_uses_the_main_backlog_until_it_has_its_own() {
         let (_t, w) = work();
         let p = proj(&w);
-        fs::create_dir(p.join(".radin")).unwrap();
         git_in(
             &p,
             &[
@@ -287,12 +316,18 @@ mod tests {
                 "feature",
             ],
         );
-        let ns = Namespace::locate(&w.join("proj-wt"));
-        assert_eq!(ns.repo_root, w.join("proj-wt"));
-        assert_eq!(
-            ns.backlog_index,
-            w.join("proj-wt/.radin/backlog/index.jsonl")
-        );
+        let wt = w.join("proj-wt");
+        fs::create_dir(wt.join("sub")).unwrap();
+        // An older radin left empty directories on every read.
+        fs::create_dir_all(wt.join(".radin/backlog/tasks")).unwrap();
+        for at in [&wt, &wt.join("sub")] {
+            let ns = Namespace::locate(at);
+            assert_eq!(ns.repo_root, wt);
+            assert_eq!(ns.backlog_index, p.join(".radin/backlog/index.jsonl"));
+        }
+        // An emptied or tracked index is still the worktree's own.
+        fs::write(wt.join(".radin/backlog/index.jsonl"), "").unwrap();
+        assert_eq!(Namespace::locate(&wt).namespace_dir, wt.join(".radin"));
     }
 
     #[test]
@@ -310,7 +345,8 @@ mod tests {
                 "feature",
             ],
         );
-        fs::create_dir(w.join("proj-wt/.radin")).unwrap();
+        fs::create_dir_all(w.join("proj-wt/.radin/backlog")).unwrap();
+        fs::write(w.join("proj-wt/.radin/backlog/index.jsonl"), "").unwrap();
         let task = w.join("proj-wt-fix-a");
         git_in(
             &w.join("proj-wt"),
@@ -333,7 +369,7 @@ mod tests {
     }
 
     #[test]
-    fn task_worktree_without_a_parent_namespace_keeps_its_own_root() {
+    fn a_radin_task_worktree_resolves_to_a_checkout_that_has_no_state_yet() {
         let (_t, w) = work();
         let p = proj(&w);
         let task = w.join("proj-fix-a");
@@ -348,7 +384,7 @@ mod tests {
                 "radin/fix-a",
             ],
         );
-        assert_eq!(Namespace::locate(&task).repo_root, task);
+        assert_eq!(Namespace::locate(&task).repo_root, p);
     }
 
     #[test]

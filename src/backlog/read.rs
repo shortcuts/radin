@@ -3,7 +3,6 @@ use super::index::{epic_of, Entry, Index, CATEGORIES};
 use super::{arg, die, usage_die, Ctx, Env, Io, R};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::PathBuf;
 
 const US: &str = "\x1f";
 
@@ -200,25 +199,11 @@ pub fn list(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     Ok(0)
 }
 
-pub fn borrowed_index(cx: &Ctx) -> PathBuf {
-    let own = cx.ns.backlog_index.clone();
-    let (d, c) = (&cx.ns.git_dir, &cx.ns.git_common_dir);
-    let main = PathBuf::from(format!(
-        "{}/.radin/backlog/index.jsonl",
-        c.strip_suffix("/.git").unwrap_or(c)
-    ));
-    if nonempty(&own) || d == c || !nonempty(&main) {
-        own
-    } else {
-        main
-    }
-}
-
 pub fn find(cx: &Ctx, a: &[String], io: &mut Io) -> R {
     if arg(a, 0).is_empty() {
         return Err(usage_die("find", "find needs an id or title"));
     }
-    let idx = Index::require(borrowed_index(cx))?;
+    let idx = cx.require()?;
     let hits = idx.matches(&a[0]);
     if hits.is_empty() {
         return Err(die(format!("no entry matches: {}", a[0])));
@@ -285,7 +270,7 @@ pub fn field(cx: &Ctx, a: &[String], io: &mut Io) -> R {
             "field needs an id or title and a placeholder name",
         ));
     }
-    let idx = Index::require(borrowed_index(cx))?;
+    let idx = cx.require()?;
     let e = &idx.entries[idx.single(query)?];
     let line = |io: &mut Io, s: &str| {
         let _ = writeln!(io.out, "{s}");

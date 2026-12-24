@@ -1247,7 +1247,7 @@ fn list_planned_appends_p_for_planned_tasks_and_empty_for_unplanned() {
 }
 
 #[test]
-fn field_and_find_in_a_linked_worktree_with_an_empty_backlog_read_the_main_checkouts_entry() {
+fn a_task_recorded_in_a_linked_worktree_outlives_it() {
     let w = W::new();
     w.ok(&["add", "fix", "base"], "b");
     w.git(&w.proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
@@ -1259,7 +1259,12 @@ fn field_and_find_in_a_linked_worktree_with_an_empty_backlog_read_the_main_check
         r.out,
         format!("{}\n", w.tasks().join("maintenance/base.md").display())
     );
-    assert_eq!(w.run_in(&wt, &["find", "base"], "", &[]).code, 0);
+    let r = w.run_in(&wt, &["add", "fix", "from the side"], "b", &[]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(!wt.join(".radin").exists());
+    // No --force: git counts the worktree as clean.
+    w.git(&w.proj, &["worktree", "remove", wt.to_str().unwrap()]);
+    assert_eq!(w.cli(&["find", "from-the-side"], "").code, 0);
 }
 
 #[test]

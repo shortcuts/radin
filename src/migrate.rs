@@ -10,14 +10,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub fn open(cwd: &Path, err: &mut String) -> Result<Namespace, String> {
     let ns = Namespace::locate(cwd);
     let tracked = if ns.created {
-        migrate_state(&ns.repo_root, Duration::from_secs(5))?
+        migrate_state(ns.state_root(), Duration::from_secs(5))?
     } else {
         false
     };
     ns.ensure_dirs()
         .map_err(|e| format!("radin: cannot create {}: {e}\n", ns.namespace_dir.display()))?;
     if ns.created {
-        ignore_state(&ns.repo_root, tracked, err);
+        ignore_state(ns.state_root(), tracked, err);
     }
     Ok(ns)
 }

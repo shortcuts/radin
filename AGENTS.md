@@ -34,7 +34,7 @@ A new companion that ships stats or a gain command needs a bullet in `skills/rad
 
 ## Storage
 
-The state directory is `<repo-root>/.radin/`, under `$PWD`, shared by every host ([rules](docs/agents/DECISIONS.md#state-and-data)). It is the only thing radin writes into a consumer repo, plus one `.radin/` line appended to `.gitignore` on the run that creates or migrates it.
+The state directory is `<repo-root>/.radin/`, shared by every host and by the linked worktrees that have no backlog of their own ([rules](docs/agents/DECISIONS.md#state-and-data)). It is the only thing radin writes into a consumer repo, plus one `.radin/` line appended to `.gitignore` on the run that creates or migrates it.
 
 Read and write it only through the CLI (`radin backlog …`, `radin state …`). No code parses `index.jsonl` or `completed.json`, or grabs a task by line number. When no subcommand gives the view you need, add one.
 
