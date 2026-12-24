@@ -196,6 +196,7 @@ impl Index {
     }
 
     pub fn write(&self) -> Result<(), Fail> {
+        debug_assert!(self.lock.is_some(), "write needs `load_to_write`");
         let mut text = self
             .entries
             .iter()
