@@ -112,7 +112,9 @@ fn codex_agents_block_is_neutral_written_once_and_keeps_foreign_content() {
     assert_eq!(md.matches("<!-- radin:begin -->").count(), 1);
     assert_eq!(md.matches("<!-- radin:end -->").count(), 1);
     assert!(md.contains("user text") && md.contains("rtk block"));
-    assert!(md.contains("`radin-record` skill") && md.contains("--host agents backlog show"));
+    assert!(
+        md.contains("`radin-record` skill") && md.contains("--host agents backlog order --report")
+    );
     assert_neutral_block(&md);
     assert_eq!(s.manifest()["codex_guidance"], true);
 }
@@ -367,7 +369,7 @@ fn the_opencode_agents_block_is_neutral_and_the_manifest_records_the_config() {
     assert_eq!(r.code, 0);
     let md = s.read(".config/opencode/AGENTS.md");
     assert_eq!(md.matches("<!-- radin:begin -->").count(), 1);
-    assert!(md.contains("user text") && md.contains("--host agents backlog show"));
+    assert!(md.contains("user text") && md.contains("--host agents backlog order --report"));
     assert_neutral_block(&md);
     let m = s.manifest();
     assert_eq!(m["opencode_guidance"], true);

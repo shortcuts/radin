@@ -43,7 +43,7 @@ radin keeps a per-repo backlog in `<repo-root>/.radin/` so tasks
 survive past one conversation. Reach for it instead of ad-hoc task tracking:
 
 - A bug, idea, or follow-up comes up mid-session: record it with `/radin-record`.
-- The user asks what is pending: run `{cli} backlog show` and print its output. One entry needs a plan first: `/radin-plan`.
+- The user asks what is pending: run `{cli} backlog order --report` and print its output. One entry needs a plan first: `/radin-plan`.
 - The user wants the backlog worked through: `/radin-batch` (it plans the entries `/radin-record` flagged, then executes), or `/radin-do <prompt>` for one ad-hoc task. A code review whose findings should become tasks: `/radin-review`.
 - The user asks to mark a task done by hand: run `{cli} state task-done <id> <commit-hash>` (hash from `git rev-parse --short=12 HEAD`). `backlog --help` and `state --help` list every verb.
 - Never hand-edit files under `.radin/` -- every backlog operation goes through the `{cli} backlog` CLI.
@@ -62,7 +62,7 @@ radin keeps a per-repo backlog in `<repo-root>/.radin/` so tasks
 survive past one conversation. Reach for it instead of ad-hoc task tracking:
 
 - A bug, idea, or follow-up comes up mid-session: record it with the `radin-record` skill.
-- The user asks what is pending: run `{cli} --host agents backlog show` and print its output. One entry needs a plan first: `radin-plan` skill.
+- The user asks what is pending: run `{cli} --host agents backlog order --report` and print its output. One entry needs a plan first: `radin-plan` skill.
 - The user wants the backlog worked through: `radin-batch` skill (it plans the entries `radin-record` flagged, then executes), or `radin-do` skill for one ad-hoc task. A code review whose findings should become tasks: `radin-review` skill.
 - The user asks to mark a task done by hand: run `{cli} --host agents state task-done <id> <commit-hash>` (hash from `git rev-parse --short=12 HEAD`). `backlog --help` and `state --help` list every verb.
 - Never hand-edit files under `.radin/`. Every backlog operation goes through the `{cli} --host agents backlog` CLI.

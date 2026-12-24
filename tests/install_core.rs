@@ -134,7 +134,7 @@ fn install_run_prints_review_box_and_steps_without_questions() {
     assert!(s.log("brew").contains("install rtk"));
     let md = s.read(".claude/CLAUDE.md");
     assert!(md.contains("<!-- radin:begin -->") && md.contains("`/radin-record`"));
-    assert!(md.contains("backlog show`") && !md.contains("/radin-show"));
+    assert!(md.contains("backlog order --report`") && !md.contains("/radin-show"));
 }
 
 #[test]

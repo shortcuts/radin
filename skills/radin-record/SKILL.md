@@ -122,8 +122,8 @@ from bare text and never invokes the skill the user chose.
 
 ## Step 4: Classify each item and note dependencies
 
-Run `RADIN_CLI backlog show` and read the open entries before you classify. It
-prints every entry with its epic. Find the entries each item shares a
+Run `RADIN_CLI backlog list --meta` before you classify, and open the file of
+each entry that may overlap. Find the entries each item shares a
 file, function or behavior with, and the entries it builds on. An item that
 passes Step 1's test against an **open** entry, one whose `RADIN_CLI backlog meta`
 prints no `plan` line, joins that entry: Step 5 appends it there. Against any
