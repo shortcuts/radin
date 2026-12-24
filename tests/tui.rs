@@ -110,7 +110,10 @@ impl Fx {
         let t = tempfile::tempdir().unwrap();
         let root = t.path().canonicalize().unwrap();
         let proj = root.join("proj");
-        fs::create_dir_all(&proj).unwrap();
+        // Without a `.git` to read, each CLI call asks a git process for the repo.
+        fs::create_dir_all(proj.join(".git/objects")).unwrap();
+        fs::write(proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(proj.join(".git/config"), "").unwrap();
         Fx {
             home: root.join("home"),
             proj,
