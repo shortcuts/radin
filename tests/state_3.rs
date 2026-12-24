@@ -193,6 +193,35 @@ fn leftover_file_no_plan_names_or_a_branch_changed_goes_to_main_and_a_mixed_dirt
 }
 
 #[test]
+fn leftover_file_that_two_idle_plans_name_goes_to_main() {
+    let w = W::new();
+    let one = leftover_setup(&w);
+    assert_eq!(w.bl(&["add", "fix", "t two"], "body\n").code, 0);
+    let plan = w.p.join(".radin/plans/t-one.md");
+    let set = w.bl(&["set-meta", "t-two", "plan", plan.to_str().unwrap()], "");
+    assert_eq!(set.code, 0, "{}", set.all());
+    let two = std::path::PathBuf::from(w.task_tree("t-two"));
+    w.write("a.txt", "draft\n");
+    let r = w.state(&["report"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert_eq!(w.git(&["show", "HEAD:a.txt"]), "draft");
+    assert!(!one.join("a.txt").exists() && !two.join("a.txt").exists());
+}
+
+#[test]
+fn leftover_file_goes_to_main_when_its_task_cannot_commit_it() {
+    let w = W::new();
+    let wt = leftover_setup(&w);
+    let git_dir = w.git_at(&wt, &["rev-parse", "--git-dir"]);
+    std::fs::write(std::path::Path::new(&git_dir).join("index.lock"), "").unwrap();
+    w.write("a.txt", "draft\n");
+    let r = w.state(&["report"]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert_eq!(w.git(&["show", "HEAD:a.txt"]), "draft");
+    assert!(!wt.join("a.txt").exists());
+}
+
+#[test]
 fn reconcile_routes_a_dirty_base_the_same_way() {
     let w = W::new();
     leftover_setup(&w);
