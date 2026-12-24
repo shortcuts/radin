@@ -178,7 +178,7 @@ impl<'a> Session<'a> {
             .chars()
             .filter(|c| !"-:".contains(*c))
             .collect();
-        let ui = Ui::new(o.details, o.verbose, STEP_TOTAL);
+        let ui = Ui::new(o.details, o.verbose, STEP_TOTAL, c.env);
         let mut s = Session {
             c,
             ui,
@@ -308,7 +308,12 @@ impl<'a> Session<'a> {
         self.wizard()?;
         self.ui.info(&format!("hosts: {}", self.selected.join(" ")));
 
-        self.ui.step("Installing radin");
+        let done = match (self.o.dry, self.o.update) {
+            (true, _) => "Dry run, nothing changed",
+            (_, true) => "radin updated",
+            _ => "radin installed",
+        };
+        self.ui.step("Installing radin", done);
         self.migrate_home()?;
         self.reload_prev();
         self.preflight();
@@ -329,26 +334,51 @@ impl<'a> Session<'a> {
         self.remove_orphans();
         self.install_binary()?;
 
-        self.ui.step("Sub-agent models");
+        self.ui.substep("Sub-agent models");
         self.models_step();
 
-        self.ui.step("radin CLI on PATH");
+        self.ui.substep("radin CLI on PATH");
         self.link_cli()?;
         for r in self.renders() {
             self.install_render(r)?;
         }
         self.ui.ok("skills installed");
 
-        self.ui.step("Agent guidance");
+        self.ui.substep("Agent guidance");
         self.guidance_step()?;
 
-        self.ui.step("Companion tools");
+        self.ui.step("Companion tools", "Companion tools");
         self.companions_step()?;
 
-        self.ui.step("Writing install manifest");
+        self.ui.substep("Writing install manifest");
         self.write_manifest()?;
         self.ui.finish_step();
         Ok(())
+    }
+
+    fn rail_outro(&self) {
+        let p = &self.ui.paint;
+        if self.migrated {
+            self.ui
+                .warn("restart open Claude sessions: they hold the old path");
+        }
+        println!(
+            "{0}\n{1}  {2} {3}\n{0}",
+            p.bar(),
+            p.green("◇"),
+            p.bold("radin is ready"),
+            p.dim(&format!("in {}", crate::rail::secs(self.ui.elapsed())))
+        );
+        let first = [
+            ("/radin-record", "file your first task, in Claude Code"),
+            ("/radin-batch", "work the backlog"),
+            ("radin", "open the TUI"),
+        ];
+        let later = [("radin doctor", "check this install")];
+        let first = if self.o.update { &[][..] } else { &first[..] };
+        for (cmd, what) in first.iter().chain(&later) {
+            println!("{}  {}  {what}", p.bar(), p.blue(&format!("{cmd:<14}")));
+        }
     }
 
     fn models_step(&self) {
@@ -413,6 +443,9 @@ pub fn run(c: &Ctx, args: &[String], update: bool) -> Out {
         return (0, list_rows(&s), String::new());
     }
     let r = s.go();
+    if s.ui.rail.is_some() && matches!(r, Err(Stop::Done(0))) {
+        s.ui.finish_step();
+    }
     let ui = &s.ui;
     let early = |code: i32| {
         ui.err(&format!(
@@ -421,11 +454,15 @@ pub fn run(c: &Ctx, args: &[String], update: bool) -> Out {
         code
     };
     let code = match r {
+        Ok(()) if ui.rail.is_some() => {
+            s.rail_outro();
+            0
+        }
         Ok(()) => {
             ui.say(&format!(
                 "radin {} in {}s.",
                 if s.o.update { "updated" } else { "installed" },
-                ui.elapsed()
+                ui.elapsed().as_secs()
             ));
             if !s.o.update {
                 ui.say(&format!(
@@ -450,7 +487,11 @@ pub fn run(c: &Ctx, args: &[String], update: bool) -> Out {
         }
         Err(Stop::Done(code)) => code,
         Err(Stop::Abort) => {
-            eprintln!("\n{}", ui.red(&format!("{} aborted.", ui::RAT)));
+            if ui.rail.is_some() {
+                println!("{}\n{}  aborted.", ui.paint.bar(), ui.paint.red("■"));
+            } else {
+                eprintln!("\n{}", ui.paint.red(&format!("{} aborted.", ui::RAT)));
+            }
             130
         }
         Err(Stop::Fail(code)) => early(code),
@@ -459,5 +500,8 @@ pub fn run(c: &Ctx, args: &[String], update: bool) -> Out {
             early(1)
         }
     };
+    if ui.rail.is_some() {
+        println!("{}", ui.paint.dim("└"));
+    }
     (code, String::new(), String::new())
 }

@@ -67,7 +67,7 @@ impl Session<'_> {
 
     fn remove_file(&self, p: &Path) {
         if p.symlink_metadata().is_ok_and(|m| m.is_file()) && fs::remove_file(p).is_ok() {
-            println!("removed {}", p.display());
+            self.ui.line(&format!("removed {}", p.display()));
         }
     }
 

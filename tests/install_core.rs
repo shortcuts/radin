@@ -1001,7 +1001,7 @@ fn three_host_lifecycle_keeps_foreign_content_and_leaves_no_radin_file() {
 fn step_total_matches_the_step_calls() {
     let src = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/install/mod.rs"))
         .unwrap();
-    let calls = src.matches("self.ui.step(\"").count();
+    let calls = src.matches("self.ui.step(\"").count() + src.matches("self.ui.substep(\"").count();
     let total: usize = src
         .lines()
         .find_map(|l| l.strip_prefix("const STEP_TOTAL: usize = "))

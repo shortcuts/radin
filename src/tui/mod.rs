@@ -5,7 +5,7 @@ mod frame_writer;
 mod model;
 mod palette;
 mod task;
-mod text;
+pub(crate) mod text;
 pub(crate) use text::parse_iso;
 mod view;
 

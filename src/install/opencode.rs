@@ -111,9 +111,8 @@ impl Session<'_> {
                 "could not edit the opencode config safely: merge this rule into {}:",
                 jsonc.as_ref().unwrap_or(&f).display()
             ));
-            println!(
-                "{}",
-                serde_json::json!({"permission": {"external_directory": rules}})
+            self.ui.line(
+                &serde_json::json!({"permission": {"external_directory": rules}}).to_string(),
             );
         }
         Ok(())

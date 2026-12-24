@@ -1,4 +1,4 @@
-use super::{fff, Session, Stop};
+use super::{fff, ui::Ui, Session, Stop};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -33,22 +33,10 @@ pub fn which_in(path: &str, name: &str) -> Option<PathBuf> {
         .find(|p| fs::metadata(p).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0))
 }
 
-enum Line {
-    Ok(String),
-    Warn(String),
-    Tail(String),
-}
-
-/// What one companion job reports. Jobs run on threads, so they print only after joining.
-type Report = Vec<Line>;
-
-struct ToolCfg {
-    verbose: bool,
-}
-
 /// Runs a shell command with stdin closed. Returns whether it succeeded and its combined output.
 /// bash with pipefail: a failed `curl` in `curl ... | bash` must fail the install step.
-fn sh(cmd: &str, verbose: bool) -> (bool, String) {
+/// `on` gets each line as it arrives.
+fn sh(cmd: &str, verbose: bool, on: &dyn Fn(&str)) -> (bool, String) {
     let mut c = Command::new("bash");
     c.args(["-o", "pipefail"]).stdin(Stdio::null());
     if verbose {
@@ -56,13 +44,7 @@ fn sh(cmd: &str, verbose: bool) -> (bool, String) {
         return (ok, String::new());
     }
     c.arg("-c").arg(format!("exec 2>&1; {cmd}"));
-    match c.output() {
-        Ok(o) => (
-            o.status.success(),
-            String::from_utf8_lossy(&o.stdout).into_owned(),
-        ),
-        Err(e) => (false, e.to_string()),
-    }
+    crate::rail::stream(&mut c, on)
 }
 
 fn tail20(log: &str) -> String {
@@ -70,18 +52,11 @@ fn tail20(log: &str) -> String {
     lines[lines.len().saturating_sub(20)..].join("\n")
 }
 
-fn install_tool_job(cfg: &ToolCfg, name: &str, cmd: &str) -> Report {
-    let (ok, log) = sh(cmd, cfg.verbose);
-    if ok {
-        return vec![Line::Ok(format!("{name} installed."))];
-    }
-    let mut r = vec![];
-    if !log.is_empty() {
-        r.push(Line::Tail(tail20(&log)));
-    }
-    r.push(Line::Warn(format!(
-        "{name} install failed -- radin itself is unaffected."
-    )));
+/// Runs one installer under its row. Jobs run on threads, so the caller reports the result after joining.
+fn install_tool_job(ui: &Ui, name: &str, cmd: &str, verbose: bool) -> (bool, String) {
+    ui.start(name);
+    let r = sh(cmd, verbose, &|l| ui.tail(name, l));
+    ui.done(name, r.0);
     r
 }
 
@@ -106,24 +81,16 @@ fn starts_with_frontmatter(p: &Path) -> bool {
 }
 
 impl Session<'_> {
-    fn cfg(&self) -> ToolCfg {
-        ToolCfg {
-            verbose: self.o.verbose,
-        }
-    }
-
-    fn emit(&self, r: Report) {
-        for l in r {
-            match l {
-                Line::Ok(m) => self.ui.ok(&m),
-                Line::Warn(m) => self.ui.warn(&m),
-                Line::Tail(t) => eprintln!("{t}"),
-            }
+    fn emit(&self, name: &str, (ok, log): (bool, String)) {
+        if ok {
+            self.ui.ok(&format!("{name} installed."));
+        } else {
+            self.ui.tool_failed(name, "install", &tail20(&log));
         }
     }
 
     fn install_tool(&self, name: &str, cmd: &str) {
-        self.emit(install_tool_job(&self.cfg(), name, cmd));
+        self.emit(name, install_tool_job(&self.ui, name, cmd, self.o.verbose));
     }
 
     fn rtk_cmd(&self, mgr: &str) -> String {
@@ -146,44 +113,56 @@ impl Session<'_> {
             None if self.mise.is_some() => "mise".into(),
             None => "curl".into(),
         };
-        println!("run {}\nrun {}", self.rtk_cmd(&mgr), self.fff_cmd(&mgr));
+        self.ui.line(&format!(
+            "run {}\nrun {}",
+            self.rtk_cmd(&mgr),
+            self.fff_cmd(&mgr)
+        ));
         if self.retires_cbm() && self.retired_bin().is_some() {
-            println!("run {}", Self::cbm_uninstall_cmd());
+            self.ui.line(&format!("run {}", Self::cbm_uninstall_cmd()));
         }
         if self.is_selected("claude") {
-            println!("run {THERMO_INSTALL}");
+            self.ui.line(&format!("run {THERMO_INSTALL}"));
             for n in PSTACK_SKILLS {
-                println!("run curl -fsSL {PSTACK_RAW}/{n}/SKILL.md");
+                self.ui
+                    .line(&format!("run curl -fsSL {PSTACK_RAW}/{n}/SKILL.md"));
             }
             for p in PLUGINS {
-                println!("run claude plugin install {}", p.1);
+                self.ui.line(&format!("run claude plugin install {}", p.1));
             }
             let fff = fff::cli_args("claude", true, fff::BIN).join(" ");
-            println!("run claude {fff}");
+            self.ui.line(&format!("run claude {fff}"));
         }
         if self.is_selected("codex") {
-            println!("write {}", self.codex_home.join("AGENTS.md").display());
+            self.ui.line(&format!(
+                "write {}",
+                self.codex_home.join("AGENTS.md").display()
+            ));
             for c in [CAVEMAN_CODEX, PONYTAIL_CODEX, RTK_CODEX] {
-                println!("run {c}");
+                self.ui.line(&format!("run {c}"));
             }
             let fff = fff::cli_args("codex", true, fff::BIN).join(" ");
-            println!("run codex {fff}");
+            self.ui.line(&format!("run codex {fff}"));
         }
         if self.is_selected("opencode") {
-            println!("write {}", self.opencode_dir.join("AGENTS.md").display());
-            println!("write {}", self.opencode_config.display());
+            self.ui.line(&format!(
+                "write {}",
+                self.opencode_dir.join("AGENTS.md").display()
+            ));
+            self.ui
+                .line(&format!("write {}", self.opencode_config.display()));
             for p in self.opencode_paths() {
-                println!("write {}", p.display());
+                self.ui.line(&format!("write {}", p.display()));
             }
             for c in [CAVEMAN_OPENCODE, PONYTAIL_OPENCODE, RTK_OPENCODE] {
-                println!("run {c}");
+                self.ui.line(&format!("run {c}"));
             }
         }
         if self.agents_selected() {
             for (n, base, files) in self.agents_rows() {
                 if self.agents_skill_wanted(&n) {
                     for f in files {
-                        println!("run curl -fsSL {base}/{f}");
+                        self.ui.line(&format!("run curl -fsSL {base}/{f}"));
                     }
                 }
             }
@@ -269,19 +248,13 @@ impl Session<'_> {
         state
     }
 
-    fn run_plugin_cmds(&self, cmds: &[String]) -> bool {
-        let (ok, log) = sh(&cmds.join("; "), self.o.verbose);
-        if !ok && !log.is_empty() {
-            eprintln!("{}", tail20(&log));
-        }
-        ok
-    }
-
     fn install_plugin(&mut self, name: &str, id: &str, source: &str) {
+        self.ui.start(name);
         if self.which("claude").is_none() {
             self.ui.warn(&format!(
                 "{name} skipped: the 'claude' CLI is not on PATH. Install Claude Code, then re-run install.sh."
             ));
+            self.ui.done(name, false);
             return;
         }
         let state = self.plugin_state(id);
@@ -304,12 +277,11 @@ impl Session<'_> {
                 "install",
             )
         };
-        if self.run_plugin_cmds(&cmds) {
+        let (ok, log) = install_tool_job(&self.ui, name, &cmds.join("; "), self.o.verbose);
+        if ok {
             self.ui.ok(&format!("{name} {done}."));
         } else {
-            self.ui.warn(&format!(
-                "{name} {fail} failed -- radin itself is unaffected."
-            ));
+            self.ui.tool_failed(name, fail, &tail20(&log));
         }
         self.plugin_list = None;
 
@@ -331,12 +303,14 @@ impl Session<'_> {
     }
 
     fn thermo(&self) -> Result<(), Stop> {
+        const NAME: &str = "thermo-nuclear";
+        self.ui.start(NAME);
         let skills = self.claude.join("skills");
         let skill = skills.join("thermo-nuclear/SKILL.md");
         if self.which("npx").is_some() {
-            let (ok, log) = sh(THERMO_INSTALL, false);
+            let (ok, log) = sh(THERMO_INSTALL, false, &|l| self.ui.tail(NAME, l));
             if !ok {
-                eprint!("{log}");
+                self.ui.log(log.trim_end());
                 return Err(Stop::Fail(1));
             }
             let src = skills.join("thermo-nuclear-code-quality-review");
@@ -353,6 +327,7 @@ impl Session<'_> {
                 return Err(Stop::Fail(1));
             }
         }
+        self.ui.done(NAME, true);
         self.ui.ok("thermo-nuclear installed.");
 
         if let Ok(t) = fs::read_to_string(&skill) {
@@ -366,6 +341,7 @@ impl Session<'_> {
         let mine = self.owned_flag(name);
         let file = tmp.join(name);
         if dir.is_dir() && !mine {
+            self.ui.done(name, false);
             self.ui.warn(&format!(
                 "{name} skipped: {} exists and radin did not install it.",
                 dir.display()
@@ -379,13 +355,12 @@ impl Session<'_> {
                 .and_then(|_| fs::write(dir.join("SKILL.md"), body))
                 .is_ok()
             {
+                self.ui.done(name, true);
                 self.ui.ok(&format!("{name} installed."));
                 self.pstack_owned.push(name.into());
             }
         } else {
-            self.ui.warn(&format!(
-                "{name} download failed -- radin itself is unaffected."
-            ));
+            self.ui.tool_failed(name, "download", "");
             if mine && dir.join("SKILL.md").is_file() {
                 self.pstack_owned.push(name.into());
             }
@@ -406,21 +381,24 @@ impl Session<'_> {
         let claude = self.is_selected("claude");
         let tmp = std::env::temp_dir().join(format!("radin-pstack-{}", std::process::id()));
         fs::create_dir_all(&tmp)?;
-        let cfg = self.cfg();
+        let ui = &self.ui;
         let rtk = self.rtk_cmd(&self.pkg);
         let fff = self.fff_cmd(&self.pkg);
         let verbose = self.o.verbose;
-        let (mut rtk_r, mut fff_r) = (vec![], vec![]);
+        let (mut rtk_r, mut fff_r) = Default::default();
         std::thread::scope(|sc| {
             if claude {
                 for n in PSTACK_SKILLS {
                     let out = tmp.join(n);
-                    sc.spawn(move || curl_to(&format!("{PSTACK_RAW}/{n}/SKILL.md"), &out));
+                    sc.spawn(move || {
+                        ui.start(n);
+                        ui.done(n, curl_to(&format!("{PSTACK_RAW}/{n}/SKILL.md"), &out));
+                    });
                 }
             }
             if !verbose {
-                let a = sc.spawn(|| install_tool_job(&cfg, "rtk", &rtk));
-                let f = sc.spawn(|| install_tool_job(&cfg, fff::BIN, &fff));
+                let a = sc.spawn(|| install_tool_job(ui, "rtk", &rtk, false));
+                let f = sc.spawn(|| install_tool_job(ui, fff::BIN, &fff, false));
                 rtk_r = a.join().unwrap_or_default();
                 fff_r = f.join().unwrap_or_default();
             }
@@ -440,8 +418,8 @@ impl Session<'_> {
             self.install_tool("rtk", &rtk);
             self.install_tool(fff::BIN, &fff);
         } else {
-            self.emit(rtk_r);
-            self.emit(fff_r);
+            self.emit("rtk", rtk_r);
+            self.emit(fff::BIN, fff_r);
         }
         let _ = fs::remove_dir(&tmp);
         Ok(())
@@ -510,6 +488,7 @@ impl Session<'_> {
             }
             return Ok(());
         }
+        self.ui.start(name);
         let tmp = std::env::temp_dir().join(format!("radin-agents-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&tmp);
         let mut good = true;
@@ -541,15 +520,14 @@ impl Session<'_> {
                 fs::create_dir_all(dst.parent().unwrap())?;
                 fs::copy(tmp.join(f), dst)?;
             }
+            self.ui.done(name, true);
             self.ui.ok(&format!(
                 "{name} installed to {}.",
                 self.ui.bold(&dir.display().to_string())
             ));
             self.agents_owned.push(name.into());
         } else {
-            self.ui.warn(&format!(
-                "{name} download failed -- radin itself is unaffected."
-            ));
+            self.ui.tool_failed(name, "download", "");
             if mine && dir.join("SKILL.md").is_file() {
                 self.agents_owned.push(name.into());
             }
@@ -558,7 +536,33 @@ impl Session<'_> {
         Ok(())
     }
 
+    /// The rail's row for every companion this run touches, in the order they start.
+    fn companion_names(&self) -> Vec<String> {
+        let mut v: Vec<String> = vec![];
+        let claude = self.is_selected("claude");
+        if claude {
+            v.push("thermo-nuclear".into());
+            v.extend(PSTACK_SKILLS.map(String::from));
+        }
+        v.extend(["rtk".into(), fff::BIN.into()]);
+        if claude {
+            v.extend(PLUGINS.map(|p| p.0.to_string()));
+        }
+        for host in ["codex", "opencode"] {
+            if self.is_selected(host) && self.which(host).is_some() {
+                v.extend(["caveman", "ponytail", "rtk"].map(|t| format!("{t}-{host}")));
+            }
+        }
+        if self.agents_selected() {
+            let rows = self.agents_rows().into_iter().map(|r| r.0);
+            v.extend(rows.filter(|n| self.agents_skill_wanted(n)));
+        }
+        v.extend(self.selected.iter().map(|h| format!("fff for {h}")));
+        v
+    }
+
     pub(super) fn companions_step(&mut self) -> Result<(), Stop> {
+        self.ui.plan(self.companion_names());
         if self.is_selected("claude") {
             self.thermo()?;
         }
@@ -618,7 +622,10 @@ impl Session<'_> {
         }
         for host in ["claude", "codex", "opencode"] {
             if self.is_selected(host) {
-                self.wire_fff(host);
+                let row = format!("fff for {host}");
+                self.ui.start(&row);
+                let ok = self.wire_fff(host);
+                self.ui.done(&row, ok);
             } else if self.owned_flag(&format!("fff:{host}")) {
                 self.fff_owned.push(format!("fff:{host}"));
             }

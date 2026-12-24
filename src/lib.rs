@@ -11,6 +11,7 @@ pub mod manifest;
 pub mod migrate;
 pub mod paths;
 pub mod prompt;
+pub(crate) mod rail;
 pub mod render;
 pub mod repo_audit;
 pub mod repo_context;
@@ -176,8 +177,22 @@ pub fn run_in(
         Some("context") => context::run(&ctx(), &rest[1..]),
         Some("install") => install::run(&ctx(), &rest[1..], false),
         Some("update") => install::run_update(&ctx(), &rest[1..]),
-        Some("doctor") => doctor::run(&ctx(), &rest[1..]),
-        Some("uninstall") => uninstall::run(&ctx(), &rest[1..]),
+        Some("doctor") => rail::show(
+            is_tty,
+            env,
+            "radin doctor",
+            "Checking this install",
+            false,
+            || doctor::run(&ctx(), &rest[1..]),
+        ),
+        Some("uninstall") => rail::show(
+            is_tty,
+            env,
+            "radin uninstall",
+            "Removing radin",
+            rest.iter().any(|a| a == "--dry-run"),
+            || uninstall::run(&ctx(), &rest[1..]),
+        ),
         Some("hook") => hook::run(&ctx(), &rest[1..]),
         Some(_) => fail(1, USAGE.to_string()),
     }

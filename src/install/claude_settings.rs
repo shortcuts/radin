@@ -12,7 +12,7 @@ impl Session<'_> {
             self.ui
                 .warn("could not add the Read rule for ~/.radin to settings.json --");
             self.ui
-                .warn("Claude Code will ask before each read of radin's own files.");
+                .warn_more("Claude Code will ask before each read of radin's own files.");
         } else if self.migrated || self.legacy_left {
             let (code, _, _) = allow::unallow_legacy(self.c);
             if code != 0 {
@@ -28,7 +28,7 @@ impl Session<'_> {
             self.ui
                 .warn("could not add radin's comment hook to settings.json --");
             self.ui
-                .warn("Claude Code will not check new code comments at write time.");
+                .warn_more("Claude Code will not check new code comments at write time.");
         }
     }
 }

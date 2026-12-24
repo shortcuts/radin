@@ -1,6 +1,8 @@
 use super::assets::{host, host_ids, HOSTS_TABLE};
-use super::pick::{check, pick, Abort, Answer};
+use super::pick::{answered, check, pick, unanswer, Abort, Answer, Ask};
 use super::Session;
+use crate::rail::width;
+use crate::tui::text::ellipsize;
 
 const MODELS: [&str; 4] = ["fable", "opus", "sonnet", "haiku"];
 const SONNET_INDEX: usize = 3;
@@ -15,7 +17,7 @@ enum Models {
 fn label(step: &str) -> &'static str {
     match step {
         "hosts" => "Hosts",
-        "models" => "Models",
+        "models" => "Sub-agent models",
         "lanes" => "Parallel lanes",
         _ => "Package manager",
     }
@@ -23,6 +25,13 @@ fn label(step: &str) -> &'static str {
 
 fn rep(n: usize) -> String {
     "─".repeat(n)
+}
+
+fn plain_rows(opts: &[String]) -> Vec<(usize, String, &'static str)> {
+    opts.iter()
+        .enumerate()
+        .map(|(i, o)| (i + 1, o.clone(), ""))
+        .collect()
 }
 
 fn row(label: &str, value: &str) -> String {
@@ -70,40 +79,8 @@ impl Session<'_> {
         steps
     }
 
-    fn header(&self, pos: usize, total: usize, names: &[&str]) {
-        let ui = &self.ui;
-        let parts: Vec<String> = names
-            .iter()
-            .enumerate()
-            .map(|(i, n)| match (i + 1).cmp(&pos) {
-                std::cmp::Ordering::Less => ui.green(label(n)),
-                std::cmp::Ordering::Equal => ui.paint("1;36", label(n)),
-                std::cmp::Ordering::Greater => ui.dim(label(n)),
-            })
-            .collect();
-        println!(
-            "\n{}  {}\n",
-            ui.bold(&format!("Step {pos}/{total}")),
-            parts.join(" > ")
-        );
-    }
-
-    fn pick_one(
-        &mut self,
-        msg: &str,
-        default: usize,
-        opts: &[String],
-        can_back: bool,
-    ) -> Result<Answer<usize>, Abort> {
-        pick(
-            &self.ui,
-            &mut self.input,
-            self.o.yes,
-            msg,
-            default,
-            opts,
-            can_back,
-        )
+    fn ask(&mut self, q: &Ask, can_back: bool) -> Result<Answer<usize>, Abort> {
+        pick(&self.ui.paint, &mut self.input, self.o.yes, q, can_back)
     }
 
     fn wiz_models(&mut self, outer_back: bool) -> Result<Models, Abort> {
@@ -112,17 +89,33 @@ impl Session<'_> {
         loop {
             match st {
                 1 => {
-                    let msg = "Choose radin-batch's sub-agent models? radin picks between them per task (defaults: sonnet, haiku for fact-finding and mechanical tasks)";
-                    let opts = ["yes".to_string(), "no".to_string()];
-                    match self.pick_one(msg, 2, &opts, outer_back)? {
+                    let q = Ask {
+                        msg: "Choose radin-batch's sub-agent models? radin picks between them per task (defaults: sonnet, haiku for fact-finding and mechanical tasks)",
+                        opts: &["yes".to_string(), "no".to_string()],
+                        default: 2,
+                        label: label("models"),
+                        about: "radin picks between them per task",
+                        rows: vec![
+                            (2, "Defaults".into(), "sonnet, haiku for small tasks"),
+                            (1, "Choose them".into(), ""),
+                        ],
+                    };
+                    match self.ask(&q, outer_back)? {
                         Answer::Back => return Ok(Models::Back),
                         Answer::Value(1) => st = 2,
                         Answer::Value(_) => return Ok(Models::Default),
                     }
                 }
                 2 => {
-                    let msg = "strongest model: hard tasks, review, debug and retries (well-scoped tasks run on sonnet when this is above it)";
-                    match self.pick_one(msg, SONNET_INDEX, &names, true)? {
+                    let q = Ask {
+                        msg: "strongest model: hard tasks, review, debug and retries (well-scoped tasks run on sonnet when this is above it)",
+                        opts: &names,
+                        default: SONNET_INDEX,
+                        label: "Strongest model",
+                        about: "hard tasks, review, debug, retries; well-scoped tasks stay on sonnet",
+                        rows: plain_rows(&names),
+                    };
+                    match self.ask(&q, true)? {
                         Answer::Back => st = 1,
                         Answer::Value(i) => {
                             major = MODELS[i - 1].to_string();
@@ -131,8 +124,15 @@ impl Session<'_> {
                     }
                 }
                 _ => {
-                    let msg = "cheapest model: fact-finding and mechanical tasks";
-                    match self.pick_one(msg, HAIKU_INDEX, &names, true)? {
+                    let q = Ask {
+                        msg: "cheapest model: fact-finding and mechanical tasks",
+                        opts: &names,
+                        default: HAIKU_INDEX,
+                        label: "Cheapest model",
+                        about: "fact-finding and mechanical tasks",
+                        rows: plain_rows(&names),
+                    };
+                    match self.ask(&q, true)? {
                         Answer::Back => st = 2,
                         Answer::Value(i) => {
                             return Ok(Models::Pick(major, MODELS[i - 1].to_string()))
@@ -152,22 +152,45 @@ impl Session<'_> {
             opts.push("mise".to_string());
         }
         opts.push("curl".to_string());
-        Ok(
-            match self.pick_one("install rtk through", 1, &opts, can_back)? {
-                Answer::Back => Answer::Back,
-                Answer::Value(i) => Answer::Value(opts[i - 1].clone()),
-            },
-        )
+        let q = Ask {
+            msg: "install rtk through",
+            opts: &opts,
+            default: 1,
+            label: label("pkg"),
+            about: "installs rtk and fff-mcp",
+            rows: plain_rows(&opts),
+        };
+        Ok(match self.ask(&q, can_back)? {
+            Answer::Back => Answer::Back,
+            Answer::Value(i) => Answer::Value(opts[i - 1].clone()),
+        })
+    }
+
+    fn host_names(&self) -> String {
+        let names = self.selected.iter().filter_map(|id| host(id).map(|h| h.1));
+        names.collect::<Vec<_>>().join(", ")
+    }
+
+    fn lanes_text(&self) -> String {
+        match self.lane_cap {
+            1 => "off".to_string(),
+            n => format!("{n} at once"),
+        }
+    }
+
+    fn answer(&self, step: &str) -> String {
+        match step {
+            "hosts" => self.host_names(),
+            "models" => format!("{}, {} for small tasks", self.major, self.minor),
+            "lanes" => self.lanes_text(),
+            _ => self.pkg.clone(),
+        }
     }
 
     pub(super) fn review_box(&self, title: &str) {
         let ui = &self.ui;
-        let hosts: Vec<&str> = self
-            .selected
-            .iter()
-            .filter_map(|id| host(id).map(|h| h.1))
-            .collect();
-        let mut rows = vec![row("Hosts", &hosts.join(", "))];
+        let p = &ui.paint;
+        let mut rows = vec![row("Hosts", &self.host_names())];
         if self.is_selected("claude") {
             rows.push(row(
                 "Models",
@@ -180,14 +203,17 @@ impl Session<'_> {
         } else {
             rows.push(row("Models", "n/a, Claude Code not selected"));
         }
-        let lanes = match self.lane_cap {
-            1 => "off".to_string(),
-            n => format!("{n} at once"),
-        };
-        rows.push(row("Parallel lanes", &lanes));
+        rows.push(row("Parallel lanes", &self.lanes_text()));
         rows.push(row("Package manager", &self.pkg));
         let into = self.rh.strip_prefix(&self.home).unwrap_or(&self.rh);
         rows.push(row("Install into", &format!("~/{}", into.display())));
+        if ui.rail.is_some() {
+            println!("{}\n{}  {title}", p.bar(), p.green("◇"));
+            for r in &rows {
+                ui.line(&p.dim(&ellipsize(r, width() - 4)));
+            }
+            return;
+        }
         let w = rows
             .iter()
             .map(|r| r.chars().count())
@@ -197,35 +223,34 @@ impl Session<'_> {
         let tl = title.chars().count();
         println!(
             "{} {} {}",
-            ui.cyan("┌─"),
+            p.blue("┌─"),
             ui.bold(title),
-            ui.cyan(&format!("{}┐", rep(w - tl - 1)))
+            p.blue(&format!("{}┐", rep(w - tl - 1)))
         );
         for r in &rows {
             let pad = " ".repeat(w - r.chars().count());
-            println!("{} {r}{pad} {}", ui.cyan("│"), ui.cyan("│"));
+            println!("{} {r}{pad} {}", p.blue("│"), p.blue("│"));
         }
-        println!("{}", ui.cyan(&format!("└{}┘", rep(w + 2))));
+        println!("{}", p.blue(&format!("└{}┘", rep(w + 2))));
     }
 
-    /// Asks every question before the first write and prints the Review or Recap box.
+    /// Asks every question before the first write, then prints the Review or Recap when no answer is on screen.
     pub(super) fn wizard(&mut self) -> Result<(), Abort> {
-        let interactive = self.have_tty();
+        let asked = self.have_tty() && !self.o.update;
         // All ticked: Enter confirms the ticks, not the highlighted row, so an unticked host is easy to lose.
         let mut checked: Vec<String> = self.detected().into_iter().map(String::from).collect();
         let mut pos = 1usize;
         loop {
             let steps = self.wiz_steps();
             if pos > steps.len() {
-                self.review_box(if self.o.update { "Recap" } else { "Review" });
+                // The rail already shows every answer.
+                if !(asked && self.ui.rail.is_some()) {
+                    self.review_box(if self.o.update { "Recap" } else { "Review" });
+                }
                 return Ok(());
             }
             let name = steps[pos - 1];
             let can_back = pos > 1;
-            let drawn = interactive && !self.o.update;
-            if drawn {
-                self.header(pos, steps.len(), &steps);
-            }
             let back = match name {
                 "hosts" => self.step_hosts(&mut checked, can_back)?,
                 "models" => self.step_models(can_back)?,
@@ -238,13 +263,14 @@ impl Session<'_> {
                     }
                 },
             };
-            pos = if back {
-                pos.saturating_sub(1).max(1)
+            if back {
+                pos -= 1;
+                unanswer();
             } else {
-                pos + 1
-            };
-            if drawn {
-                print!("\x1b[3A\r\x1b[J");
+                pos += 1;
+                if asked {
+                    answered(&self.ui.paint, label(name), &self.answer(name));
+                }
             }
         }
     }
@@ -255,7 +281,13 @@ impl Session<'_> {
             .into_iter()
             .map(|id| (id.to_string(), host(id).unwrap().1.to_string()))
             .collect();
-        match check(&self.ui, "Install radin for", &items, checked, can_back)? {
+        match check(
+            &self.ui.paint,
+            "Install radin for",
+            &items,
+            checked,
+            can_back,
+        )? {
             Answer::Back => Ok(true),
             Answer::Value(ids) => {
                 *checked = ids.clone();
@@ -274,7 +306,15 @@ impl Session<'_> {
         let opts: Vec<String> = ["off", "2 lanes", "3 lanes", "4 lanes"]
             .map(String::from)
             .to_vec();
-        match self.pick_one("Parallel lanes for radin-batch", 2, &opts, can_back)? {
+        let q = Ask {
+            msg: "Parallel lanes for radin-batch",
+            opts: &opts,
+            default: 2,
+            label: label("lanes"),
+            about: "epics that radin-batch works at the same time",
+            rows: plain_rows(&opts),
+        };
+        match self.ask(&q, can_back)? {
             Answer::Back => Ok(true),
             Answer::Value(i) => {
                 self.lane_cap = i as u32;

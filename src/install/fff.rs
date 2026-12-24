@@ -54,7 +54,7 @@ impl Session<'_> {
     }
 
     /// Registers fff with `host` (claude, codex or opencode). An `fff` entry radin did not add stays untouched and unowned.
-    pub(super) fn wire_fff(&mut self, host: &str) {
+    pub(super) fn wire_fff(&mut self, host: &str) -> bool {
         let key = format!("fff:{host}");
         if self.owned_flag(&key) {
             self.fff_owned.push(key.clone());
@@ -63,7 +63,7 @@ impl Session<'_> {
             self.ui.warn(&format!(
                 "fff-mcp not found: skipping its {host} registration."
             ));
-            return;
+            return false;
         };
         let bin = bin.display().to_string();
         let added = if host == "opencode" {
@@ -83,18 +83,15 @@ impl Session<'_> {
                         "could not edit the opencode config safely: merge this server into {}:",
                         jsonc.as_ref().unwrap_or(&f).display()
                     ));
-                    println!(
-                        "{}",
-                        serde_json::json!({"mcp": {NAME: {"type": "local", "command": [bin, ARG], "enabled": true}}})
-                    );
-                    return;
+                    self.ui.line(&serde_json::json!({"mcp": {NAME: {"type": "local", "command": [bin, ARG], "enabled": true}}}).to_string());
+                    return false;
                 }
             }
         } else if self.which(host).is_none() {
             self.ui.warn(&format!(
                 "fff registration skipped: the '{host}' CLI is not on PATH."
             ));
-            return;
+            return false;
         } else if quiet(host, &["mcp", "get", NAME]) {
             Some(false)
         } else {
@@ -112,5 +109,6 @@ impl Session<'_> {
                 "fff registration failed for {host} -- radin itself is unaffected."
             )),
         }
+        added.is_some()
     }
 }

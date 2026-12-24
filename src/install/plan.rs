@@ -209,9 +209,9 @@ impl Session<'_> {
                 let ids = ids.join(" ");
                 if self.o.dry {
                     for u in &units {
-                        println!("conflict {}", u.display());
+                        self.ui.line(&format!("conflict {}", u.display()));
                     }
-                    println!("skip host {ids}");
+                    self.ui.line(&format!("skip host {ids}"));
                 } else {
                     let msg = format!(
                         "{} exists and radin did not install it (and {} more): {ids} skipped; --force backs it up",
@@ -221,7 +221,7 @@ impl Session<'_> {
                     self.ui.warn(&msg);
                     if self.ui.loud {
                         for u in &units {
-                            println!("    {}", u.display());
+                            self.ui.line(&format!("    {}", u.display()));
                         }
                     }
                 }
@@ -248,7 +248,7 @@ impl Session<'_> {
     pub(super) fn dry_run_report(&self) {
         let list = |v: Vec<PathBuf>| {
             for p in v {
-                println!("write {}", p.display());
+                self.ui.line(&format!("write {}", p.display()));
             }
         };
         self.ui.info(&format!(
@@ -260,16 +260,16 @@ impl Session<'_> {
         let mut backed: Vec<&PathBuf> = vec![];
         for x in &self.plan {
             if x.st == St::Edited && !self.o.force {
-                println!("keep {}", x.path.display());
+                self.ui.line(&format!("keep {}", x.path.display()));
                 continue;
             }
             if let (St::Unowned | St::Edited, Some(u)) = (x.st, &x.unit) {
                 if !backed.contains(&u) {
-                    println!("backup {}", u.display());
+                    self.ui.line(&format!("backup {}", u.display()));
                     backed.push(u);
                 }
             }
-            println!("write {}", x.path.display());
+            self.ui.line(&format!("write {}", x.path.display()));
         }
         list(vec![
             self.rh.join("install_root"),

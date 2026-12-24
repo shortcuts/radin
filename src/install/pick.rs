@@ -1,4 +1,6 @@
-use super::ui::{Ui, RAT};
+use super::ui::RAT;
+use crate::rail::{width, Paint};
+use crate::tui::text::{dwidth, ellipsize};
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use crossterm::terminal;
 use std::collections::VecDeque;
@@ -88,72 +90,118 @@ fn read_key() -> io::Result<Key> {
     }
 }
 
-fn hint(ui: &Ui, msg: &str, keys: &str, can_back: bool) -> String {
-    let back = if can_back { ", left to go back" } else { "" };
-    format!(
-        "{} {}",
-        ui.yellow(&format!("{RAT} {msg}")),
-        ui.dim(&format!("({keys}{back})"))
-    )
+/// One question: `msg` and `opts` for the numbered prompt, the rest for the rail.
+pub struct Ask<'a> {
+    pub msg: &'a str,
+    pub opts: &'a [String],
+    /// 1-based position in `opts`.
+    pub default: usize,
+    pub label: &'a str,
+    pub about: &'a str,
+    /// Position in `opts`, name and hint, in the order the rail lists them.
+    pub rows: Vec<(usize, String, &'a str)>,
 }
 
-fn pick_raw(
-    ui: &Ui,
-    msg: &str,
-    default: usize,
-    opts: &[String],
-    can_back: bool,
-) -> io::Result<Result<Answer<usize>, Abort>> {
-    let n = opts.len();
-    let mut sel = default;
-    let guard = Raw::on()?;
+struct Line {
+    mark: String,
+    name: String,
+    hint: String,
+}
+
+/// Draws one open question and returns the lines it took.
+fn draw(
+    p: &Paint,
+    e: &mut io::Stderr,
+    up: usize,
+    (label, about): (&str, &str),
+    rows: &[Line],
+    sel: usize,
+    foot: &str,
+) -> io::Result<usize> {
+    let w = width();
+    let bar = p.blue("│");
+    let about = ellipsize(about, w.saturating_sub(dwidth(label) + 6));
+    let mut out = vec![
+        p.bar(),
+        format!("{}  {}  {}", p.blue("◆"), p.bold(label), p.dim(&about)),
+    ];
+    for (i, l) in rows.iter().enumerate() {
+        let room = w.saturating_sub(dwidth(&l.name) + 9);
+        let (name, hint) = (&l.name, p.dim(&ellipsize(&l.hint, room)));
+        let name = if i == sel { p.bold(name) } else { p.dim(name) };
+        out.push(format!("{bar}  {} {name}  {hint}", l.mark));
+    }
+    out.push(format!("{}  {foot}", p.blue("└")));
+    let back = if up > 0 {
+        format!("\x1b[{up}A")
+    } else {
+        String::new()
+    };
+    write!(e, "{back}\r\x1b[J{}\r\n", out.join("\r\n"))?;
+    e.flush()?;
+    Ok(out.len())
+}
+
+fn erase(e: &mut io::Stderr, lines: usize) -> io::Result<()> {
+    write!(e, "\x1b[{lines}A\r\x1b[J")?;
+    e.flush()
+}
+
+fn keys(p: &Paint, first: &str, can_back: bool) -> String {
+    let back = if can_back { "   ← back" } else { "" };
+    p.dim(&format!("↑↓ move   {first}enter confirm{back}"))
+}
+
+fn pick_raw(p: &Paint, q: &Ask, can_back: bool) -> io::Result<Result<Answer<usize>, Abort>> {
+    let n = q.rows.len();
+    let mut sel = q.rows.iter().position(|r| r.0 == q.default).unwrap_or(0);
+    let _guard = Raw::on()?;
     let mut e = io::stderr();
-    write!(
-        e,
-        "{}\r\n",
-        hint(ui, msg, "arrows, enter to confirm", can_back)
-    )?;
+    let foot = keys(p, "", can_back);
+    let mut up = 0;
     let out = loop {
-        for (i, o) in opts.iter().enumerate() {
-            if i + 1 == sel {
-                write!(e, "\r\x1b[K {} {}\r\n", ui.cyan(">"), ui.bold(o))?;
-            } else {
-                write!(e, "\r\x1b[K   {o}\r\n")?;
-            }
-        }
-        e.flush()?;
+        let rows: Vec<Line> = q
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(i, r)| Line {
+                mark: if i == sel {
+                    p.blue("●")
+                } else {
+                    p.dim("○")
+                },
+                name: r.1.clone(),
+                hint: r.2.into(),
+            })
+            .collect();
+        up = draw(p, &mut e, up, (q.label, q.about), &rows, sel, &foot)?;
         match read_key()? {
-            Key::Up => sel = if sel > 1 { sel - 1 } else { n },
-            Key::Down | Key::Right => sel = if sel < n { sel + 1 } else { 1 },
+            Key::Up => sel = (sel + n - 1) % n,
+            Key::Down | Key::Right => sel = (sel + 1) % n,
             Key::Back if can_back => break Ok(Answer::Back),
-            Key::Digit(d) if d <= n => sel = d,
-            Key::Enter => break Ok(Answer::Value(sel)),
+            Key::Digit(d) if d <= n => sel = d - 1,
+            Key::Enter => break Ok(Answer::Value(q.rows[sel].0)),
             Key::Abort => break Err(Abort),
             _ => {}
         }
-        write!(e, "\x1b[{n}A")?;
     };
-    write!(e, "\x1b[{}A\r\x1b[J", n + 1)?;
-    drop(guard);
+    erase(&mut e, up)?;
     Ok(out)
 }
 
-fn numbered(ui: &Ui, inp: &mut Input, msg: &str, default: usize, opts: &[String]) -> usize {
-    eprintln!("{}", ui.yellow(&format!("{RAT} {msg}")));
+fn numbered(p: &Paint, inp: &mut Input, msg: &str, default: usize, opts: &[String]) -> usize {
+    eprintln!("{}", p.yellow(&format!("{RAT} {msg}")));
     for (i, o) in opts.iter().enumerate() {
+        let n = p.bold(&(i + 1).to_string());
         if i + 1 == default {
-            eprintln!(
-                "  {}) {o} {}",
-                ui.bold(&(i + 1).to_string()),
-                ui.dim("(default)")
-            );
+            eprintln!("  {n}) {o} {}", p.dim("(default)"));
         } else {
-            eprintln!("  {}) {o}", ui.bold(&(i + 1).to_string()));
+            eprintln!("  {n}) {o}");
         }
     }
     eprint!(
         "{} ",
-        ui.yellow(&format!("{RAT} Pick 1-{} [{default}]", opts.len()))
+        p.yellow(&format!("{RAT} Pick 1-{} [{default}]", opts.len()))
     );
     let _ = io::stderr().flush();
     let n = inp
@@ -167,80 +215,73 @@ fn numbered(ui: &Ui, inp: &mut Input, msg: &str, default: usize, opts: &[String]
     }
 }
 
-/// Picks one option and returns its 1-based position. `yes` takes the default without asking.
+/// Picks one option and returns its 1-based position in `opts`. `yes` takes the default without asking.
 pub fn pick(
-    ui: &Ui,
+    p: &Paint,
     inp: &mut Input,
     yes: bool,
-    msg: &str,
-    default: usize,
-    opts: &[String],
+    q: &Ask,
     can_back: bool,
 ) -> Result<Answer<usize>, Abort> {
     if yes {
-        return Ok(Answer::Value(default));
+        return Ok(Answer::Value(q.default));
     }
     if inp.tty {
-        if let Ok(r) = pick_raw(ui, msg, default, opts, can_back) {
+        if let Ok(r) = pick_raw(p, q, can_back) {
             return r;
         }
     }
-    Ok(Answer::Value(numbered(ui, inp, msg, default, opts)))
+    Ok(Answer::Value(numbered(p, inp, q.msg, q.default, q.opts)))
 }
 
 /// Checkbox list of `(id, label)`. Returns the ticked ids in item order.
 pub fn check(
-    ui: &Ui,
-    msg: &str,
+    p: &Paint,
+    label: &str,
     items: &[(String, String)],
     checked: &[String],
     can_back: bool,
 ) -> Result<Answer<Vec<String>>, Abort> {
     let n = items.len();
     let mut on: Vec<String> = checked.to_vec();
-    let Ok(guard) = Raw::on() else {
+    let Ok(_guard) = Raw::on() else {
         return Ok(Answer::Value(checked.to_vec()));
     };
     let mut e = io::stderr();
-    let mut sel = 1;
-    let mut note = "";
-    let io_err = |_| Abort;
-    write!(
-        e,
-        "{}\r\n",
-        hint(
-            ui,
-            msg,
-            "space to tick, a for all, enter to confirm",
-            can_back
-        )
-    )
-    .map_err(io_err)?;
+    let (mut sel, mut up, mut empty) = (0, 0, false);
     let out = loop {
-        for (i, (id, label)) in items.iter().enumerate() {
-            let box_ = if on.contains(id) {
-                ui.green("[x]")
-            } else {
-                "[ ]".to_string()
-            };
-            if i + 1 == sel {
-                write!(e, "\r\x1b[K {} {box_} {}\r\n", ui.cyan(">"), ui.bold(label))
-            } else {
-                write!(e, "\r\x1b[K   {box_} {label}\r\n")
-            }
-            .map_err(io_err)?;
-        }
-        write!(e, "\r\x1b[K{}\r\n", ui.red(note)).map_err(io_err)?;
-        note = "";
-        e.flush().map_err(io_err)?;
-        match read_key().map_err(io_err)? {
-            Key::Up => sel = if sel > 1 { sel - 1 } else { n },
-            Key::Down => sel = if sel < n { sel + 1 } else { 1 },
+        let rows: Vec<Line> = items
+            .iter()
+            .enumerate()
+            .map(|(i, (id, label))| {
+                let cursor = if i == sel { p.blue("❯") } else { " ".into() };
+                let tick = if on.contains(id) {
+                    p.green("◼")
+                } else {
+                    p.dim("◻")
+                };
+                Line {
+                    mark: format!("{cursor} {tick}"),
+                    name: label.clone(),
+                    hint: String::new(),
+                }
+            })
+            .collect();
+        let foot = if empty {
+            p.red("pick at least one host")
+        } else {
+            keys(p, "space tick   a all   ", can_back)
+        };
+        empty = false;
+        up = draw(p, &mut e, up, (label, ""), &rows, sel, &foot).map_err(|_| Abort)?;
+        match read_key().map_err(|_| Abort)? {
+            Key::Up => sel = (sel + n - 1) % n,
+            Key::Down => sel = (sel + 1) % n,
             Key::Space => {
-                let id = &items[sel - 1].0;
+                let id = &items[sel].0;
                 match on.iter().position(|x| x == id) {
-                    Some(p) => {
-                        on.remove(p);
+                    Some(at) => {
+                        on.remove(at);
                     }
                     None => on.push(id.clone()),
                 }
@@ -262,13 +303,24 @@ pub fn check(
                         .collect(),
                 ))
             }
-            Key::Enter => note = "   pick at least one host",
+            Key::Enter => empty = true,
             Key::Abort => break Err(Abort),
             _ => {}
         }
-        write!(e, "\x1b[{}A", n + 1).map_err(io_err)?;
     };
-    write!(e, "\x1b[{}A\r\x1b[J", n + 2).map_err(io_err)?;
-    drop(guard);
+    erase(&mut e, up).map_err(|_| Abort)?;
     out
+}
+
+/// Leaves the answer on screen in `ANSWER_LINES` lines.
+pub fn answered(p: &Paint, label: &str, value: &str) {
+    let value = p.dim(&ellipsize(value, width() - 4));
+    eprintln!("{0}\n{1}  {label}\n{0}  {value}", p.bar(), p.green("◇"));
+}
+
+const ANSWER_LINES: usize = 3;
+
+/// Takes the last answer off the screen, to ask it again.
+pub fn unanswer() {
+    let _ = erase(&mut io::stderr(), ANSWER_LINES);
 }
