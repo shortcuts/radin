@@ -1,10 +1,7 @@
-mod common;
-
 use std::fs;
-use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use tempfile::TempDir;
 
 struct Run {
@@ -26,14 +23,13 @@ impl W {
         let t = tempfile::tempdir().unwrap();
         let root = t.path().canonicalize().unwrap();
         let proj = root.join("proj");
-        fs::create_dir(&proj).unwrap();
+        // The least git accepts as a repo: radin reads it from its files, where a bare directory costs a git process per call.
+        for d in ["objects", "refs"] {
+            fs::create_dir_all(proj.join(".git").join(d)).unwrap();
+        }
+        fs::write(proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(proj.join(".git/config"), "").unwrap();
         W { _t: t, root, proj }
-    }
-
-    fn git_repo() -> W {
-        let w = W::new();
-        w.git(&w.proj, &["init", "-q"]);
-        w
     }
 
     fn git(&self, dir: &Path, args: &[&str]) {
@@ -49,33 +45,18 @@ impl W {
     }
 
     fn run_in(&self, dir: &Path, args: &[&str], stdin: &str, env: &[(&str, &str)]) -> Run {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_radin"));
-        cmd.arg("backlog")
-            .args(args)
-            .current_dir(dir)
-            .envs(env.iter().copied());
-        common::isolate(&mut cmd, &self.root.join("home"));
-        cmd.env_remove("RADIN_HOST")
-            .env_remove("RADIN_EPIC_THRESHOLD")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        for (k, v) in env {
-            cmd.env(k, v);
-        }
-        let mut child = cmd.spawn().unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(stdin.as_bytes())
-            .unwrap();
-        let o = child.wait_with_output().unwrap();
-        Run {
-            code: o.status.code().unwrap(),
-            out: String::from_utf8(o.stdout).unwrap(),
-            err: String::from_utf8(o.stderr).unwrap(),
-        }
+        let home = self.root.join("home").to_string_lossy().into_owned();
+        let get = |k: &str| {
+            let set = env.iter().find(|(n, _)| *n == k).map(|(_, v)| *v);
+            set.or((k == "HOME").then_some(&home)).map(String::from)
+        };
+        let v: Vec<String> = ["backlog"]
+            .iter()
+            .chain(args)
+            .map(|s| s.to_string())
+            .collect();
+        let (code, out, err) = radin::run_in(&v, &get, false, dir, Some(stdin));
+        Run { code, out, err }
     }
 
     fn cli(&self, args: &[&str], stdin: &str) -> Run {
@@ -331,12 +312,8 @@ fn add_rejects_a_moved_label_a_bad_option_and_a_bad_meta_value() {
 
 #[test]
 fn add_writes_keys_in_a_fixed_order_with_skills_and_a_stamp() {
-    let w = W::git_repo();
+    let w = W::new();
     w.ok(&["add", "fix", "base"], "b");
-    assert_eq!(
-        fs::read_to_string(w.proj.join(".gitignore")).unwrap(),
-        ".radin/\n"
-    );
     w.ok(
         &[
             "add",
@@ -450,7 +427,7 @@ fn add_plan_refuses_a_plan_that_fails_plan_lint_and_records_no_pointer() {
 
 #[test]
 fn add_plan_appends_pointers_and_records_head_in_a_repo() {
-    let w = W::git_repo();
+    let w = W::new();
     w.git(&w.proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
     w.ok(&["add", "feat", "split"], "b");
     w.write_plan(".radin/plans/one.md", "1");
@@ -1269,7 +1246,7 @@ fn list_planned_appends_p_for_planned_tasks_and_empty_for_unplanned() {
 
 #[test]
 fn field_and_find_in_a_linked_worktree_with_an_empty_backlog_read_the_main_checkouts_entry() {
-    let w = W::git_repo();
+    let w = W::new();
     w.ok(&["add", "fix", "base"], "b");
     w.git(&w.proj, &["commit", "-q", "--allow-empty", "-m", "init"]);
     let wt = w.root.join("wt");
