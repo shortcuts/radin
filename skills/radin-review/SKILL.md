@@ -250,7 +250,7 @@ discarded:
 - **Add to backlog** (also the first half of **Tackle now**):
 
   ```bash
-  RADIN_CLI backlog add <fix|refactor> "<short title>" --location "<the cited path:line>" [--planning needed] [--complexity low|high] <<'EOF'
+  RADIN_CLI backlog add <fix|refactor> "<short title>" --location "<the cited path:line>" [--planning needed] [--complexity low|medium|high] <<'EOF'
   <the body>
   EOF
   ```
@@ -258,7 +258,7 @@ discarded:
   For a group, `location` is the first member's citation. Pass `--planning needed`
   unless `RADIN_LIB/radin-planning-rule.md` says the remedy needs no plan. Size an
   entry with no `--planning needed` by `RADIN_LIB/radin-complexity-rule.md` and
-  pass `--complexity <low|high>`.
+  pass `--complexity <low|medium|high>`.
 - **Tackle now**: add every agreed group as above, journal the findings (next
   paragraph), then invoke `/radin-batch` once, naming the new task ids as its
   scope. One session runs one Phase 4.5 gate and one Phase 5 report for the

@@ -105,6 +105,17 @@ impl Dispatch {
             String::new(),
         )
     }
+
+    /// Takes the template's `model-<level>` and `effort-<level>` lines.
+    fn use_level(&mut self, template: &str, level: &str, path: &Path) -> R<()> {
+        let key = format!("model-{level}");
+        let Some(model) = tick_line(template, &key).filter(|m| !m.is_empty()) else {
+            return die(format!("no {key} line in {}", path.display()));
+        };
+        self.model = model;
+        self.effort = tick_line(template, &format!("effort-{level}")).unwrap_or_default();
+        Ok(())
+    }
 }
 
 /// `task-next` counts the attempt before it renders. A task with no claim has no failed attempt either.
@@ -236,10 +247,13 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
                 (false, true) => " GATE_PREVIOUS GATE_REVIEW ",
             }
         } else if ns.join("state/gate-reviewed").exists() {
-            " GATE_SESSION GATE_CLOSE "
+            " GATE_SESSION "
         } else {
             " GATE_SESSION GATE_FILE GATE_REVIEW "
         };
+        if lane && !high && previous.is_empty() && !d.model.is_empty() {
+            d.use_level(&ttext, "medium", &template)?;
+        }
         let mut active = active.to_string();
         if !from.is_empty() {
             active += "GATE_FROM ";
@@ -383,17 +397,11 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         return die(format!("task file is empty or missing: {task_file}"));
     };
 
-    if kind == "execution"
-        && !plan_first
-        && !d.model.is_empty()
-        && field("COMPLEXITY").as_deref() == Some("low")
-        && first_attempt(c, &root, &task_id)
-    {
-        let Some(low) = tick_line(&ttext, "model-low").filter(|m| !m.is_empty()) else {
-            return die(format!("no model-low line in {}", template.display()));
-        };
-        d.model = low;
-        d.effort = tick_line(&ttext, "effort-low").unwrap_or_default();
+    if kind == "execution" && !plan_first && !d.model.is_empty() {
+        let level = field("COMPLEXITY").unwrap_or_default();
+        if ["low", "medium"].contains(&level.as_str()) && first_attempt(c, &root, &task_id) {
+            d.use_level(&ttext, &level, &template)?;
+        }
     }
 
     let mut depends_on = String::new();

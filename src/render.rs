@@ -234,18 +234,34 @@ pub struct Tokens {
     pub lib_dir: String,
 }
 
+/// Well-scoped work goes to sonnet, held between the two models the user picked.
+fn medium_model<'a>(major: &'a str, minor: &'a str) -> &'a str {
+    match (major, minor) {
+        ("sonnet" | "haiku", _) => major,
+        (_, "opus" | "fable") => minor,
+        _ => "sonnet",
+    }
+}
+
 pub fn apply_tokens(text: &str, t: &Tokens) -> String {
     let mut s = text.to_string();
     if t.host == Host::Claude {
-        for (kind, major, minor) in [
-            ("MODEL", &t.model_major, &t.model_minor),
-            ("EFFORT", &t.effort_major, &t.effort_minor),
+        let medium = medium_model(&t.model_major, &t.model_minor);
+        let effort = if medium == t.model_major {
+            &t.effort_major
+        } else {
+            &t.effort_minor
+        };
+        for (kind, major, medium, minor) in [
+            ("MODEL", &t.model_major, medium, &t.model_minor),
+            ("EFFORT", &t.effort_major, effort.as_str(), &t.effort_minor),
         ] {
             for (role, v) in [
-                ("PLANNING", major),
+                ("PLANNING", major.as_str()),
                 ("EXECUTION", major),
                 ("REVIEW", major),
                 ("DEBUG", major),
+                ("MEDIUM", medium),
                 ("FACTFIND", minor),
                 ("LOW", minor),
             ] {
@@ -559,6 +575,19 @@ mod tests {
         assert!(!agents.contains("RADIN_MODEL_") && !agents.contains("RADIN_EFFORT_"));
         assert!(lib_render("claude", f)
             .contains("`model: \"RADIN_MODEL_REVIEW\"`, `effort: \"RADIN_EFFORT_REVIEW\"`"));
+    }
+
+    #[test]
+    fn medium_work_runs_on_sonnet_within_the_picked_models() {
+        for (major, minor, medium) in [
+            ("opus", "haiku", "sonnet"),
+            ("opus", "sonnet", "sonnet"),
+            ("sonnet", "haiku", "sonnet"),
+            ("haiku", "haiku", "haiku"),
+            ("fable", "opus", "opus"),
+        ] {
+            assert_eq!(medium_model(major, minor), medium, "{major}/{minor}");
+        }
     }
 
     #[test]

@@ -3,7 +3,7 @@ name: radin-batch
 description: |
   Use for "work through my backlog", or name an epic or task to run only those.
   Works tasks via sub-agents, one commit each, with epics running in parallel
-  lanes, and plans the entries radin-record flagged as needing a plan.
+  lanes, and picks a model per task from its size.
 <!-- host:claude -->
 argument-hint: "[epic | task id | title]"
 <!-- /host -->

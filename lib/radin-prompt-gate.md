@@ -1,18 +1,28 @@
 # Template: radin-batch session gate prompt (Phase 4.5)
 
 Rendered by `radin prompt gate`. `src/prompt.rs` holds the format. The
-`GATE_REVIEW` and `GATE_FILE` blocks give way to `GATE_CLOSE` once `radin state
-gate-filed` marks the session's one review round used: the closing run only checks. `gate --lane <epic>` turns on `GATE_LANE`, keeps the review only when the lane is
+session gate reviews first and runs the full checks last. When the review files
+tasks, it stops, and `radin state gate-filed` makes the next render drop
+`GATE_FILE` and the review: that run only checks. `gate --lane <epic>` turns on `GATE_LANE`, keeps the review only when the lane is
 high risk (`lane-gate --map` prints a `risk<TAB>high` line) and fills
 `GATE_PREVIOUS` from the lane's failed attempts.
 
 <!-- host:claude -->
 `model: "RADIN_MODEL_EXECUTION"`
-
+`model-medium: "RADIN_MODEL_MEDIUM"`
 `effort: "RADIN_EFFORT_EXECUTION"`
+`effort-medium: "RADIN_EFFORT_MEDIUM"`
+
+The first gate of a lane that needs no review runs on the `-medium` lines.
 <!-- /host -->
 
 ```
+<!-- if:GATE_FILE -->
+Do the review at the end of this prompt first. When it files an entry, stop there
+and report: the batch lands those tasks, then the full checks run once.
+Otherwise go on with the checks.
+
+<!-- end -->
 <!-- if:GATE_SESSION -->
 Run this repo's full test suite, lint and format checks, as its own docs or CI
 config define them.
@@ -57,26 +67,22 @@ RADIN_CLI backlog add fix "<check> red on <branch>" --complexity high <<'EOF'
 **Tried:** <what you changed and why it did not turn the check green>
 EOF
 <!-- end -->
-<!-- if:GATE_FILE -->
+<!-- if:GATE_SESSION -->
 
-Each entry you file is one id in the final line's `filed` list.
-<!-- end -->
-<!-- if:GATE_CLOSE -->
-
-This is the last run of the batch. An entry you file waits for the next batch.
+Nothing runs after these checks, so an entry you file for a red waits for the next batch.
 <!-- end -->
 
 <!-- if:GATE_REVIEW -->
-Review: once the checks are green, read RADIN_LIB/radin-review-core.md and
+Review: read RADIN_LIB/radin-review-core.md and
 follow it at level session, one branch line at a time. The scope of a line is
-`<oldest session commit>^..<tip>`, your fix commits included. Invoke each pass
+`<oldest session commit>^..<tip>`. Invoke each pass
 yourself.
 
 Pipe every finding line through `RADIN_CLI scope --bucket`. Drop each
 `consider` and `noted` line. Run `RADIN_CLI backlog list --meta` first: it prints each entry's location. Append an `act-on` line to an open entry that has the same location file, with `RADIN_CLI backlog append`. File each other `act-on` line as one backlog entry, `fix`
 for incorrect behavior and `refactor` for the rest:
 
-RADIN_CLI backlog add <fix|refactor> "<short title>" --location "<path:line>" [--planning needed] [--complexity low|high] <<'EOF'
+RADIN_CLI backlog add <fix|refactor> "<short title>" --location "<path:line>" [--planning needed] [--complexity low|medium|high] <<'EOF'
 **Finding:** <the line, opened with the spec line it quotes>
 **Severity:** <critical|warning|nit>
 **Evidence:** <rung> — <the reasoning or output>
@@ -88,7 +94,7 @@ Pass `--planning needed` unless this rule says the entry needs no plan:
 PLANNING_RULE
 
 Size an entry with no `--planning needed` by this rule and pass
-`--complexity <low|high>`:
+`--complexity <low|medium|high>`:
 COMPLEXITY_RULE
 
 For each filed entry that has a `**Pattern:**` line, run
@@ -100,11 +106,11 @@ Your final message is exactly one of these lines, and nothing else:
 `STATUS: SUCCESS — <"checks green at <hash>", "fixed in <hash(es)>", or "no new red; earlier red: <checks>">[; chose: <the product choice you made>]`
 `STATUS: FAILED — <failing check>, <why no fix landed>`
 `STATUS: INCONCLUSIVE — <check that could not run, and why>`
-<!-- if:GATE_CLOSE -->
-When you filed entries, end a FAILED line with `; next batch <id>,<id>`.
+<!-- if:GATE_SESSION -->
+When you filed an entry for a red, end the FAILED line with `; next batch <id>,<id>`.
 <!-- end -->
 <!-- if:GATE_FILE -->
-When you filed entries, end a SUCCESS or FAILED line with `; filed <id>,<id>`.
+When the review filed entries, the line is `STATUS: SUCCESS — reviewed; filed <id>,<id>`.
 <!-- end -->
 <!-- if:GATE_REVIEW -->
 When you left a branch line unreviewed, end the line with `; unreviewed <branch>,<branch>`.

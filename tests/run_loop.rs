@@ -106,9 +106,8 @@ fn step_drives_two_lanes_through_tasks_merges_a_retried_gate_and_an_exclusive_ta
     assert_eq!(w.state(&["gate-filed", "late-fix"]).code, 0);
     let r = w.state(&["step"]);
     assert!(r.out.contains("task\tlate-fix\t"), "{}", r.all());
-    // One closing run covers the fix, and only once the fix has landed.
-    assert_eq!(w.state(&["gate-done"]).code, 0);
-    assert_eq!(w.state(&["gate-map"]).code, 1);
+    // The full checks run once, after the fix, and stay due until they pass.
+    assert_eq!(w.state(&["gate-map"]).code, 0);
     play(&w, &r.out, &mut fails);
     while !{
         let r = w.state(&["step"]);
@@ -118,10 +117,9 @@ fn step_drives_two_lanes_through_tasks_merges_a_retried_gate_and_an_exclusive_ta
     let due = w.state(&["gate-map"]);
     assert_eq!(due.code, 0, "{}", due.all());
     let report = || w.state(&["report"]).out;
-    assert!(report().contains("except 1 that landed after it: late-fix."));
     assert_eq!(w.state(&["gate-done"]).code, 0);
     assert_eq!(w.state(&["gate-map"]).code, 1);
-    assert!(report().contains("late-fix. The closing run passed the full checks on them."));
+    assert!(report().contains("late-fix. The full checks passed on them."));
     let done = w.state(&["completed-list"]).out;
     for id in ["a-one", "a-two", "b-one"] {
         assert!(done.contains(id), "{id} not completed: {done}");

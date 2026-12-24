@@ -459,6 +459,8 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
         }
         let size = if detail.contains("complexity low:") {
             "low"
+        } else if detail.contains("complexity medium:") {
+            "medium"
         } else if detail.contains("complexity high:") {
             "high"
         } else {
@@ -467,7 +469,7 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
         if size.is_empty() {
             let _ = writeln!(
                 io.err,
-                "radin-state: PLANNED line for {id} has no \"complexity low|high:\"; left unsized"
+                "radin-state: PLANNED line for {id} has no \"complexity low|medium|high:\"; left unsized"
             );
         } else {
             s.bl_must(&["set-meta", id, "complexity", size], "")?;

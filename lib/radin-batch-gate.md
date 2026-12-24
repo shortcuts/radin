@@ -6,8 +6,8 @@ Run `RADIN_CLI prompt gate`. Exit 1 means that no commit waits for a gate: skip 
 
 Run `RADIN_CLI state gate-fix <hash>...` for every hash after `fixed in` in a `STATUS: SUCCESS` line.
 
-Run `RADIN_CLI state gate-done` once the gate returns a `STATUS: SUCCESS` line or a line with a `filed` list. Phase 5 then reports the session as reviewed.
+A `SUCCESS` line with a `filed` list means that the gate reviewed and ran no check yet. Run `RADIN_CLI state gate-filed <id>...` with those ids. The entries are `pending` steps, so go back to Phase 4. When the loop exits again, follow this file once more: `prompt gate` then prints the full checks with no review.
 
-Run `RADIN_CLI state gate-filed <id>...` for every id after `filed` in a `SUCCESS` or `FAILED` line. The entries are `pending` steps, so go back to Phase 4. When the loop exits again, follow this file once more: `prompt gate` prints the closing run, which reviews nothing and runs the full checks once over what landed since.
+Run `RADIN_CLI state gate-done` on a `SUCCESS` line with no `filed` list. Phase 5 then reports the session as checked.
 
-A `FAILED` or `INCONCLUSIVE` line with no `filed` list, or a last line that is not a `STATUS:` line, goes to the user after the Phase 5 summary, verbatim.
+A `FAILED` or `INCONCLUSIVE` line, or a last line that is not a `STATUS:` line, goes to the user after the Phase 5 summary, verbatim.

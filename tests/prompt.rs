@@ -294,21 +294,26 @@ fn the_printed_name_fits_the_agent_tool_limit() {
 }
 
 #[test]
-fn a_complexity_low_task_gets_one_attempt_on_the_low_model_on_claude_and_none_on_agents() {
-    let low = |e: &E| {
+fn a_task_gets_one_attempt_on_the_model_of_its_level_on_claude_and_none_on_agents() {
+    let sized = |e: &E, level: &str| {
         e.go_with(&["execution", "t-one"], &|n| {
             if n == "COMPLEXITY" {
-                Some("low\n".into())
+                Some(format!("{level}\n"))
             } else {
                 e.fixture(n)
             }
         })
     };
+    let low = |e: &E| sized(e, "low");
     let e = env(Host::Claude);
     let out = low(&e);
     let default = e.go(&["execution", "t-one"]);
     assert!(default.1.starts_with("model\tRADIN_MODEL_EXECUTION\n"));
     assert!(out.1.starts_with("model\tRADIN_MODEL_LOW\n"));
+    assert!(sized(&e, "medium")
+        .1
+        .starts_with("model\tRADIN_MODEL_MEDIUM\n"));
+    assert_eq!(sized(&e, "high").1, default.1);
     let stuck = e.ns.join("state/stuck-fixture");
     fs::write(&stuck, "t-one-b\t2\t\nt-one\t1\t\n").unwrap();
     assert!(low(&e).1.starts_with("model\tRADIN_MODEL_LOW\n"));
@@ -415,7 +420,7 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
         text.contains("An earlier run on this tip failed: lint red; tests red. Fix forward"),
         "{text}"
     );
-    assert!(!text.contains("Review: once"), "{text}");
+    assert!(!text.contains("Review: read"), "{text}");
     assert!(text.contains("also fails at fedcba987654"), "{text}");
     assert!(
         text.contains("git diff --name-only fedcba987654 abc123def456"),
@@ -449,8 +454,13 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
     let close = e.prompt_of(&e.go(&["gate"]));
     assert!(close.contains("full test suite, lint"), "{close}");
     assert!(close.contains("waits for the next batch"), "{close}");
-    assert!(!close.contains("Review: once"), "{close}");
+    assert!(!close.contains("Review: read"), "{close}");
     assert!(!close.contains("; filed <id>"), "{close}");
+    assert!(
+        session.contains("Do the review at the end of this prompt first"),
+        "{session}"
+    );
+    assert!(session.contains("; filed <id>"), "{session}");
     assert_eq!(e.go(&["gate", "--lane"]).0, 1);
 }
 
@@ -458,7 +468,14 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
 fn prompt_gate_lane_reviews_a_high_risk_lane() {
     let e = env(Host::Claude);
     let high = e.prompt_of(&e.go(&["gate", "--lane", "eb"]));
-    assert!(high.contains("Review: once the checks are green"), "{high}");
+    let out = e.go(&["gate", "--lane", "eb"]);
+    assert!(
+        out.1.starts_with("model\tRADIN_MODEL_EXECUTION\n"),
+        "{}",
+        out.1
+    );
+    assert!(high.contains("Review: read"), "{high}");
+    assert!(!high.contains("Do the review at the end"), "{high}");
     assert!(high.contains("state pattern-seen"), "{high}");
 }
 
@@ -563,7 +580,7 @@ fn a_plan_first_prompt_names_the_unmerged_branch_of_a_done_dependency() {
 }
 
 #[test]
-fn a_flagged_task_with_no_plan_plans_inside_its_execution_prompt() {
+fn a_flagged_task_settles_its_approach_and_writes_no_plan_file() {
     let e = env(Host::Claude);
     let render = |planning: bool| {
         let out = e.go_with(&["execution", "t-one"], &|n| match n {
@@ -575,13 +592,14 @@ fn a_flagged_task_with_no_plan_plans_inside_its_execution_prompt() {
     };
     let flagged = render(true);
     assert!(
-        flagged.contains("invoke\n   `/radin-plan` scoped to the backlog task \"t-one\""),
+        flagged.contains("This task has an open approach."),
         "{flagged}"
     );
+    assert!(!flagged.contains("/radin-plan"), "{flagged}");
     assert!(!flagged.contains("This task has no plan"), "{flagged}");
     let plain = render(false);
     assert!(plain.contains("This task has no plan"), "{plain}");
-    assert!(!plain.contains("/radin-plan` scoped"), "{plain}");
+    assert!(!plain.contains("open approach"), "{plain}");
 }
 
 #[test]

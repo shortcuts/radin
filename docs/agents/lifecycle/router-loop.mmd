@@ -19,10 +19,9 @@ flowchart TD
   sync -- FAILED: abort lane-sync or lane-merge --> step
   sync -- SUCCESS --> step
   step -- exclusive task held until a round has nothing else --> step
-  step -- done: reconcile ran --> p45[Phase 4.5<br/>session gate on main: full tests, lint, format, review]
-  p45 -- reds or findings filed, once per batch --> step
-  p45 -. a filed task landed: one closing run, full checks only .-> p45
-  leafE[[Execution leaf<br/>plans first when flagged]]
+  step -- done: reconcile ran --> p45[Phase 4.5<br/>session gate on main: review, then full tests, lint, format]
+  p45 -- review filed tasks, once per batch: no check ran yet --> step
+  leafE[[Execution leaf<br/>first attempt on the model of its size]]
   leafE -- task-status saves the STATUS line --> report[task-report]
   leafE -. idle, no STATUS .-> nudge[claude: ListAgents, one nudge]
   hb([claude: one session cron heartbeat, 20 min]) -. fires .-> nudge

@@ -1525,7 +1525,7 @@ fn capital_m_sets_a_free_meta_field_and_picks_an_enumerated_one() {
         press(a, "it works; it is fast\r");
         press(a, "Mjjjj\r");
         assert!(render(a, 80, 24).has("(none) -- clear the field"));
-        press(a, "j\r");
+        press(a, "jj\r");
     });
     let meta = fx.bl(&["meta", &id], "").1;
     assert!(

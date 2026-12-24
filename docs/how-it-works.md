@@ -42,8 +42,8 @@ The worker that writes a diff is a weak reviewer of it. radin checks work at fou
    A failing check gets three rounds before radin marks the task `FAILED`.
 3. **Merge time.** After a parallel lane merges, a gate runs the checks that the merged files reach.
    A red check gets a fix, never a revert. A high-risk lane gets its review here.
-4. **Session time.** One review gate runs at the end. It runs lint and format, reviews every commit of the session,
-   and files its findings as new tasks. The loop runs those tasks, and the gate does not run a second review.
+4. **Session time.** One review gate runs at the end. It reviews every commit of the session and files its findings as new tasks.
+   The loop runs those tasks. Then the full test suite, lint and format run once, on the final tree.
    A risky change gets a stricter review than a safe one.
 
 This is a verify loop with a review gate. It is not an eval loop:
@@ -54,7 +54,7 @@ radin does not score model output against a benchmark.
 Four choices lower token use.
 
 - **A small router.** Its context grows by one status line per task, so it stays cheap over a long run.
-- **The cheaper model for fact-finding and easy tasks.** A task rated `low` complexity gets its first attempt on the minor model. A retry runs on the major model.
+- **A model per task.** Each task has a size. A mechanical one starts on the cheapest model, a well-scoped one on sonnet, and an open or risky one on the strongest model you picked. A retry always runs on the strongest model.
   Category does not decide it, because a `chore` can be hard.
 - **Deterministic work in code.** Ordering, status and merging run in the CLI, so no model call pays for them.
 - **A tool stack** that compresses command output and agent prose, described next.

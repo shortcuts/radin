@@ -112,7 +112,7 @@ impl Session<'_> {
         loop {
             match st {
                 1 => {
-                    let msg = "Choose radin-batch's sub-agent models? (defaults: sonnet, haiku for fact-finding and low-complexity tasks)";
+                    let msg = "Choose radin-batch's sub-agent models? radin picks between them per task (defaults: sonnet, haiku for fact-finding and mechanical tasks)";
                     let opts = ["yes".to_string(), "no".to_string()];
                     match self.pick_one(msg, 2, &opts, outer_back)? {
                         Answer::Back => return Ok(Models::Back),
@@ -121,7 +121,7 @@ impl Session<'_> {
                     }
                 }
                 2 => {
-                    let msg = "planning, execution, review and debug sub-agents";
+                    let msg = "strongest model: hard tasks, review, debug and retries (well-scoped tasks run on sonnet when this is above it)";
                     match self.pick_one(msg, SONNET_INDEX, &names, true)? {
                         Answer::Back => st = 1,
                         Answer::Value(i) => {
@@ -131,7 +131,7 @@ impl Session<'_> {
                     }
                 }
                 _ => {
-                    let msg = "fact-finding and low-complexity sub-agents";
+                    let msg = "cheapest model: fact-finding and mechanical tasks";
                     match self.pick_one(msg, HAIKU_INDEX, &names, true)? {
                         Answer::Back => st = 2,
                         Answer::Value(i) => {
@@ -171,11 +171,11 @@ impl Session<'_> {
         if self.is_selected("claude") {
             rows.push(row(
                 "Models",
-                &format!("{}: planning, execution, review, debug", self.major),
+                &format!("{}: hard tasks, review, debug, retries", self.major),
             ));
             rows.push(row(
                 "",
-                &format!("{}: fact-finding, low-complexity", self.minor),
+                &format!("{}: fact-finding, mechanical tasks", self.minor),
             ));
         } else {
             rows.push(row("Models", "n/a, Claude Code not selected"));

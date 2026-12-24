@@ -383,7 +383,7 @@ fn update_asks_nothing_prints_the_recap_and_keeps_the_answers() {
     assert_eq!(r.code, 0, "{o}");
     assert!(o.contains("┌─ Recap "), "{o}");
     assert!(
-        o.contains("Models           opus: planning, execution, review, debug"),
+        o.contains("Models           opus: hard tasks, review, debug, retries"),
         "{o}"
     );
     assert!(o.contains("Package manager  curl"), "{o}");

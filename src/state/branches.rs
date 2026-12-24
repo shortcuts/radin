@@ -212,7 +212,7 @@ fn holder(s: &S, history: &mut [(String, Vec<String>)], commit: &str) -> String 
     String::new()
 }
 
-/// Tasks done after this session's first gate, and after its last one.
+/// Tasks done after this session's review, and after its last full checks.
 pub(super) fn landed_after_gate(s: &S) -> (Vec<String>, Vec<String>) {
     let lines = s.journal_lines();
     let at = |e: &str, l: &str| get(l, "event") == e;
@@ -228,7 +228,10 @@ pub(super) fn landed_after_gate(s: &S) -> (Vec<String>, Vec<String>) {
         ids
     };
     (
-        done(run.iter().position(|l| at("gate-done", l))),
+        done(
+            run.iter()
+                .position(|l| at("gate-filed", l) || at("gate-done", l)),
+        ),
         done(run.iter().rposition(|l| at("gate-done", l))),
     )
 }
@@ -237,8 +240,7 @@ pub fn gate_map(s: &S, io: &mut Io) -> R {
     let Some(commits) = session_commits(s) else {
         return Ok(1);
     };
-    // The closing run covers the fixes that the gate filed. With none landed, the first run stands.
-    if s.exists("gate-reviewed") && landed_after_gate(s).1.is_empty() {
+    if s.exists("gate-done") && landed_after_gate(s).1.is_empty() {
         return Ok(1);
     }
     let mut map: Vec<(String, String)> = Vec::new();

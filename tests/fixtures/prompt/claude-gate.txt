@@ -1,3 +1,7 @@
+Do the review at the end of this prompt first. When it files an entry, stop there
+and report: the batch lands those tasks, then the full checks run once.
+Otherwise go on with the checks.
+
 Run this repo's full test suite, lint and format checks, as its own docs or CI
 config define them.
 Run the checks once at the tip of each
@@ -38,18 +42,18 @@ RADIN_CLI backlog add fix "<check> red on <branch>" --complexity high <<'EOF'
 **Tried:** <what you changed and why it did not turn the check green>
 EOF
 
-Each entry you file is one id in the final line's `filed` list.
+Nothing runs after these checks, so an entry you file for a red waits for the next batch.
 
-Review: once the checks are green, read RADIN_LIB/radin-review-core.md and
+Review: read RADIN_LIB/radin-review-core.md and
 follow it at level session, one branch line at a time. The scope of a line is
-`<oldest session commit>^..<tip>`, your fix commits included. Invoke each pass
+`<oldest session commit>^..<tip>`. Invoke each pass
 yourself.
 
 Pipe every finding line through `RADIN_CLI scope --bucket`. Drop each
 `consider` and `noted` line. Run `RADIN_CLI backlog list --meta` first: it prints each entry's location. Append an `act-on` line to an open entry that has the same location file, with `RADIN_CLI backlog append`. File each other `act-on` line as one backlog entry, `fix`
 for incorrect behavior and `refactor` for the rest:
 
-RADIN_CLI backlog add <fix|refactor> "<short title>" --location "<path:line>" [--planning needed] [--complexity low|high] <<'EOF'
+RADIN_CLI backlog add <fix|refactor> "<short title>" --location "<path:line>" [--planning needed] [--complexity low|medium|high] <<'EOF'
 **Finding:** <the line, opened with the spec line it quotes>
 **Severity:** <critical|warning|nit>
 **Evidence:** <rung> — <the reasoning or output>
@@ -63,12 +67,16 @@ obvious approach. Anything else needs a plan: more files, a new module boundary
 or data shape, or an approach with a real alternative.
 
 Size an entry with no `--planning needed` by this rule and pass
-`--complexity <low|high>`:
-`complexity low` means the change is mechanical and low-stakes: every edit is
-known before it starts, no step needs measuring, tuning, debugging or a device
-run, and a mistake touches no user data, money, auth or release. Anything else
-is `complexity high`, and so is any doubt. Judge the work, not the category: a
-chore can be hard. A low task gets its first attempt on the cheaper model.
+`--complexity <low|medium|high>`:
+Judge the work, not the category: a chore can be hard.
+`low`: mechanical. Every edit is known before it starts.
+`medium`: well scoped. The entry names the change and the check that proves it,
+and one obvious approach covers it.
+`high`: the rest. The cause or the approach is still open, a step needs
+measuring, tuning or a device run, or a mistake can reach user data, money,
+auth or a release.
+In doubt, go one level up. The level picks the model of the first attempt, and
+a retry runs on the strongest model.
 
 For each filed entry that has a `**Pattern:**` line, run
 `RADIN_CLI state pattern-seen <slug>`.
@@ -78,5 +86,6 @@ Your final message is exactly one of these lines, and nothing else:
 `STATUS: SUCCESS — <"checks green at <hash>", "fixed in <hash(es)>", or "no new red; earlier red: <checks>">[; chose: <the product choice you made>]`
 `STATUS: FAILED — <failing check>, <why no fix landed>`
 `STATUS: INCONCLUSIVE — <check that could not run, and why>`
-When you filed entries, end a SUCCESS or FAILED line with `; filed <id>,<id>`.
+When you filed an entry for a red, end the FAILED line with `; next batch <id>,<id>`.
+When the review filed entries, the line is `STATUS: SUCCESS — reviewed; filed <id>,<id>`.
 When you left a branch line unreviewed, end the line with `; unreviewed <branch>,<branch>`.

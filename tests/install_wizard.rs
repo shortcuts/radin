@@ -109,18 +109,15 @@ fn arrow_keys_move_the_selection_and_enter_confirms_it() {
     let s = Sandbox::new();
     let mut t = term(&s, &["--only", "claude"]);
     t.wait_for(MODELS);
-    t.keys(
-        "\x1b[A\r",
-        "planning, execution, review and debug sub-agents",
-    );
-    t.keys("\x1b[B\r", "fact-finding and low-complexity sub-agents");
+    t.keys("\x1b[A\r", "strongest model");
+    t.keys("\x1b[B\r", "cheapest model");
     t.keys("\r", LANES);
     t.keys("\x1b[A\r", PKG);
     t.send("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     for want in [
-        "Models           haiku: planning, execution, review, debug",
+        "Models           haiku: hard tasks, review, debug, retries",
         "Parallel lanes   off",
     ] {
         assert!(o.contains(want), "{want}\n{o}");

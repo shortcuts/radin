@@ -5,9 +5,13 @@ writes the fence into the gate prompt at the `COMPLEXITY_RULE` token.
 `radin-record` Step 4 reads this file.
 
 ```
-`complexity low` means the change is mechanical and low-stakes: every edit is
-known before it starts, no step needs measuring, tuning, debugging or a device
-run, and a mistake touches no user data, money, auth or release. Anything else
-is `complexity high`, and so is any doubt. Judge the work, not the category: a
-chore can be hard. A low task gets its first attempt on the cheaper model.
+Judge the work, not the category: a chore can be hard.
+`low`: mechanical. Every edit is known before it starts.
+`medium`: well scoped. The entry names the change and the check that proves it,
+and one obvious approach covers it.
+`high`: the rest. The cause or the approach is still open, a step needs
+measuring, tuning or a device run, or a mistake can reach user data, money,
+auth or a release.
+In doubt, go one level up. The level picks the model of the first attempt, and
+a retry runs on the strongest model.
 ```

@@ -205,7 +205,7 @@ EOF
 For each approved item:
 
 ```bash
-RADIN_CLI backlog add <category> "<short title>" [--skill <skill-name>] [--acceptance "<criterion>"] [--planning needed] [--complexity low|high] [--epic <epic-slug>] <<'EOF'
+RADIN_CLI backlog add <category> "<short title>" [--skill <skill-name>] [--acceptance "<criterion>"] [--planning needed] [--complexity low|medium|high] [--epic <epic-slug>] <<'EOF'
 <the description: what was being worked on, the item close to how the user
 stated it, why it matters>
 
@@ -231,7 +231,7 @@ session already stated as `--acceptance "<criterion>"` (repeatable), as bare tex
 with no bullet and no checkbox. Never ask for criteria, never synthesise one.
 
 Pass `--planning needed` on each approved entry whose verdict is "needed", and
-`--complexity <low|high>` on every other entry.
+`--complexity <low|medium|high>` on every other entry.
 
 Pass `--epic <epic-slug>` on each item that belongs to an epic.
 

@@ -349,8 +349,8 @@ pub fn require_meta_value(key: &str, v: &str) -> Result<(), Fail> {
     }
     match key {
         "planning" if v != "needed" => Err(die(format!("planning takes only \"needed\", got: {v}"))),
-        "complexity" if v != "low" && v != "high" => Err(die(format!(
-            "complexity takes only \"low\" or \"high\", got: {v}"
+        "complexity" if !["low", "medium", "high"].contains(&v) => Err(die(format!(
+            "complexity takes only \"low\", \"medium\" or \"high\", got: {v}"
         ))),
         "exclusive" if v != "yes" => Err(die(format!("exclusive takes only \"yes\", got: {v}"))),
         "acceptance" if ["- ", "[ ]", "[x]", "[X]"].iter().any(|p| v.starts_with(p)) => Err(die(format!(

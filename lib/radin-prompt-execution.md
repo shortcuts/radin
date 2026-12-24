@@ -5,10 +5,12 @@ Rendered by `radin prompt execution <id>`. `src/prompt.rs` holds the format.
 <!-- host:claude -->
 `model: "RADIN_MODEL_EXECUTION"`
 `model-low: "RADIN_MODEL_LOW"`
+`model-medium: "RADIN_MODEL_MEDIUM"`
 `effort: "RADIN_EFFORT_EXECUTION"`
 `effort-low: "RADIN_EFFORT_LOW"`
+`effort-medium: "RADIN_EFFORT_MEDIUM"`
 
-The first attempt of a `complexity low` task runs on the `-low` lines.
+The first attempt of a `low` or `medium` task runs on the lines of its level.
 <!-- /host -->
 
 ```
@@ -132,30 +134,20 @@ ACCEPTANCE
 3. This task has no plan, so implement directly from the entry text.
 <!-- end -->
 <!-- if:PLAN_FIRST -->
-3. This task was flagged for a plan. Judge it by this rule:
-
-PLANNING_RULE
-
-   It needs no plan: implement directly from the entry text. Otherwise invoke
-   `/radin-plan` scoped to the backlog task "TASK_ID", with the task above as
-   its scope, and run it through its Step 4 review. Where the skill would ask,
-   take the non-destructive path: no split, no overwrite. Settle every open
-   choice by this rule, and write each one as `chose: <question> → <answer>`
-   in the plan's Decisions:
+3. This task has an open approach. Read the code it reaches, settle the approach
+   before the first edit, then implement it. Write no plan file: nobody else
+   reads it. Settle every open choice by this rule, and name it in `chose:`:
 
 OPEN_DECISIONS_RULE
 
-   Write code only once no `critical` or `warning` review finding stands. The
-   plan is in your context: implement from it without reading it again. Each
-   `You see:` line and each `## Testing` box is a check you run.
-   When an acceptance criterion or the plan's Testing section measures time,
-   frame rate, latency, throughput or memory as a pass or fail number, write
-   no code: end with `STATUS: PLANNED — <plan path>; complexity high: <reason>; exclusive: <reason>; checks: plan-review=pass`.
+   When an acceptance criterion measures time, frame rate, latency, throughput
+   or memory as a pass or fail number, write no code: end with
+   `STATUS: PLANNED — none needed; complexity high: <reason>; exclusive: <reason>`.
    The router then runs this task alone.
 <!-- end -->
 <!-- if:PLAN_BASE -->
    Work a dependency left on another branch, not yet on your tree:
-   PLAN_BASE_HINT. Plan against it through `git show <branch>:<path>`, never
+   PLAN_BASE_HINT. Design against it through `git show <branch>:<path>`, never
    by checkout or merge.
 <!-- end -->
 <!-- if:SKILLS -->

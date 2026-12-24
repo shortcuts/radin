@@ -1164,7 +1164,7 @@ impl<'a> App<'a> {
     fn meta_value(&mut self, id: String, field: &str) {
         let choices: &[&str] = match field {
             "planning" => &["needed"],
-            "complexity" => &["low", "high"],
+            "complexity" => &["low", "medium", "high"],
             "exclusive" => &["yes"],
             _ => &[],
         };

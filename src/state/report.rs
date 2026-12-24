@@ -286,7 +286,7 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
                     late.join(", ")
                 );
                 if unchecked.is_empty() {
-                    except += ". The closing run passed the full checks on them";
+                    except += ". The full checks passed on them";
                 }
             }
             let _ = writeln!(io.out, "Net-new backlog entries this session: {added}. Reviewed by the session gate{except}.");

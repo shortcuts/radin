@@ -25,7 +25,7 @@ pub const USAGE: &[(&str, &str)] = &[
     ),
     (
         "add",
-        r##"add <category> <title> [--skill <name>]... [--acceptance <criterion>]... [--planning needed] [--complexity low|high] [--location <path:line>] [--origin <task-id>] [--deps <csv-of-ids-or-titles>] [--epic <epic-id>]  # create task (default epic: maintenance, created on first use), body read from stdin, prints its bare id on stdout (the human sentence goes to stderr)"##,
+        r##"add <category> <title> [--skill <name>]... [--acceptance <criterion>]... [--planning needed] [--complexity low|medium|high] [--location <path:line>] [--origin <task-id>] [--deps <csv-of-ids-or-titles>] [--epic <epic-id>]  # create task (default epic: maintenance, created on first use), body read from stdin, prints its bare id on stdout (the human sentence goes to stderr)"##,
     ),
     (
         "add-plan",
@@ -77,7 +77,7 @@ pub const USAGE: &[(&str, &str)] = &[
     ),
     (
         "meta",
-        r##"meta <id-or-title>          # print "plan<TAB><path>" / "skill<TAB><instruction>" / "acceptance<TAB><criterion>" / "facts<TAB><path>" / "location<TAB><path:line>" / "planning<TAB>needed" / "complexity<TAB>low|high" / "exclusive<TAB>yes" / "origin<TAB><task-id>" lines from the task's entry"##,
+        r##"meta <id-or-title>          # print "plan<TAB><path>" / "skill<TAB><instruction>" / "acceptance<TAB><criterion>" / "facts<TAB><path>" / "location<TAB><path:line>" / "planning<TAB>needed" / "complexity<TAB>low|medium|high" / "exclusive<TAB>yes" / "origin<TAB><task-id>" lines from the task's entry"##,
     ),
     (
         "order",
