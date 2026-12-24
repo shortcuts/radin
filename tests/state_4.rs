@@ -153,6 +153,15 @@ fn task_report_success_journals_the_summary_and_each_unproven_criterion() {
     let line = format!(
         "STATUS: SUCCESS — {h}; built: p; chose: none; open: q; checks: test=pass, lint=pass"
     );
+    for (bad, why) in [
+        (line.replace(&h, "done"), "no commit hash"),
+        (line.replace(&h, "deadbeefdead"), "is not a commit"),
+        (line.replace(", lint=pass", ""), "lint"),
+        (line.replace("SUCCESS", "OK"), "SUCCESS/FAILED"),
+    ] {
+        let r = w.state_in(&["task-status", "t-two"], &bad);
+        assert!(r.code == 1 && r.err.contains(why), "{bad}: {}", r.all());
+    }
     assert_eq!(w.state_in(&["task-status", "t-two"], &line).code, 0);
     w.state(&["task-next", "t-two"]);
     assert!(

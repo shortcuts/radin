@@ -31,23 +31,19 @@ pub fn is_verify_path(p: &str) -> bool {
         || p.starts_with("eslint.config.")
 }
 
-/// Comma-joined verification files commit `hash` changes that the plan does not list.
-pub fn verify_edits(dir: &Path, hash: &str, plan: &[String]) -> String {
+/// Comma-joined verification files that `from..hash`, or commit `hash` alone when `from` is empty, changes and the plan does not list.
+pub fn verify_edits(dir: &Path, from: &str, hash: &str, plan: &[String]) -> String {
     if hash.is_empty() {
         return String::new();
     }
-    let files = g(
-        dir,
-        &[
-            "diff-tree",
-            "--no-commit-id",
-            "--name-only",
-            "-r",
-            "--root",
-            hash,
-        ],
-    )
-    .unwrap_or_default();
+    let alone = ["diff-tree", "--no-commit-id", "--name-only", "-r", "--root"];
+    let mut args = if from.is_empty() {
+        alone.to_vec()
+    } else {
+        vec!["diff", "--name-only", from]
+    };
+    args.push(hash);
+    let files = g(dir, &args).unwrap_or_default();
     files
         .lines()
         .filter(|f| is_verify_path(f) && !plan_covers_file(dir, f, plan))
@@ -168,12 +164,18 @@ pub fn weakened_in(diff: &str) -> Vec<String> {
     out
 }
 
-/// `weakened_in` over commit `hash`, joined with "; ".
-pub fn weakened(dir: &Path, hash: &str) -> String {
+/// `weakened_in` over `from..hash`, or commit `hash` alone when `from` is empty, joined with "; ".
+pub fn weakened(dir: &Path, from: &str, hash: &str) -> String {
     if hash.is_empty() {
         return String::new();
     }
-    let diff = g(dir, &["show", "--format=", "-U0", "--no-color", hash]).unwrap_or_default();
+    let mut args = if from.is_empty() {
+        vec!["show", "--format="]
+    } else {
+        vec!["diff", from]
+    };
+    args.extend(["-U0", "--no-color", hash]);
+    let diff = g(dir, &args).unwrap_or_default();
     weakened_in(&diff).join("; ")
 }
 

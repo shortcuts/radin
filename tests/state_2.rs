@@ -143,6 +143,15 @@ fn report_says_the_session_gate_reviewed_the_session_once_gate_done_is_set() {
         "{}",
         r.out
     );
+    w.commit_files(&["lib/a.sh"]);
+    w.report_success();
+    let r = w.state(&["report"]);
+    assert!(
+        r.out
+            .contains("Reviewed by the session gate, except 1 that landed after it: t-one."),
+        "{}",
+        r.out
+    );
     assert!(!r.out.contains("Nothing verified"));
 }
 

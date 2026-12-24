@@ -371,6 +371,24 @@ fn commit_with_trailer(w: &W, files: &[&str], trailer: &str) {
 const JOURNAL: &str = ".radin/state/journal.jsonl";
 
 #[test]
+fn task_report_judges_every_commit_of_a_lane_task_not_only_the_reported_one() {
+    let w = W::new();
+    w.plan_with(&["lib/a.sh"]);
+    w.write(
+        ".radin/state/lane-base/t-one",
+        &w.git(&["rev-parse", "HEAD"]),
+    );
+    w.commit_files(&["lib/a.sh", "Makefile"]);
+    w.write("lib/a.sh", "# shellcheck disable=SC2086\n");
+    w.git(&["commit", "-qam", "c", "--amend"]);
+    w.commit_files(&["lib/b.sh"]);
+    assert_eq!(w.report_success().code, 0);
+    let j = w.read(JOURNAL);
+    assert!(j.contains("lib/a.sh (suppression added)"), "{j}");
+    assert!(j.contains("\"event\":\"verify-edit\""), "{j}");
+}
+
+#[test]
 fn task_report_journals_a_verification_file_edit_a_weakened_check_and_a_commit_with_no_trailer() {
     let w = W::new();
     w.plan_with(&["lib/a.sh"]);

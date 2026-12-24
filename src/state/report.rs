@@ -146,7 +146,7 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
         .map(|(i, d)| format!("- {i} — {d}"))
         .collect();
     for h in s.read("gate-fixes").split_whitespace() {
-        let w = super::plan_cover::weakened(&s.root, h);
+        let w = super::plan_cover::weakened(&s.root, "", h);
         if !w.is_empty() {
             weakened_block.push(format!("- gate fix {h} — {w}"));
         }
@@ -277,10 +277,24 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
             .unwrap_or(0);
         let added = (now - bb + (n_ok + n_fu) as i64).max(0);
         if s.exists("gate-done") {
-            let _ = writeln!(
-                io.out,
-                "Net-new backlog entries this session: {added}. Reviewed by the session gate."
-            );
+            let lines = s.journal_lines();
+            let gate = lines.iter().rposition(|l| get(l, "event") == "gate-done");
+            let mut late: Vec<String> = lines[gate.map_or(lines.len(), |i| i + 1)..]
+                .iter()
+                .filter(|l| get(l, "event") == "done")
+                .map(|l| get(l, "id"))
+                .collect();
+            late.dedup();
+            let except = if late.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ", except {} that landed after it: {}",
+                    late.len(),
+                    late.join(", ")
+                )
+            };
+            let _ = writeln!(io.out, "Net-new backlog entries this session: {added}. Reviewed by the session gate{except}.");
         } else {
             let _ = writeln!(io.out, "Net-new backlog entries this session: {added}. Nothing verified these commits yet -- /radin-review is that pass.");
         }

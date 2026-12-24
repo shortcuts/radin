@@ -1,5 +1,5 @@
 use super::done::{record_done, task_done};
-use super::git::{dirty_files, ok, wip_commit};
+use super::git::{dirty_files, gt, ok, wip_commit};
 use super::plan_cover::{verify_edits, weakened};
 use super::store::{get, num, MAX_ATTEMPTS};
 use super::{arg, die, S};
@@ -245,6 +245,50 @@ fn next_continue(io: &mut Io) -> R {
     Ok(0)
 }
 
+/// The commits to judge for a task: all of them in a lane that recorded where the task began, else the reported one with an empty start. A merge in the range brings in other work, so it falls back too.
+fn task_range(s: &S, id: &str, hash: &str) -> (String, String) {
+    let dir = s.task_dir(id);
+    let from = s.read(&format!("lane-base/{id}")).trim().to_string();
+    let linear = !hash.is_empty()
+        && !from.is_empty()
+        && ok(&dir, &["merge-base", "--is-ancestor", &from, hash])
+        && ok(&dir, &["merge-base", "--is-ancestor", hash, "HEAD"])
+        && gt(
+            &dir,
+            &["rev-list", "--merges", "--count", &format!("{from}..HEAD")],
+        ) == "0";
+    if linear {
+        (from, "HEAD".into())
+    } else {
+        (String::new(), hash.to_string())
+    }
+}
+
+/// Why `task-report` could not accept this SUCCESS line, told while the leaf still has its context to fix it.
+fn success_gap(s: &S, id: &str, line: &str) -> Option<String> {
+    let lacks: Vec<_> = missing_checks(line, &EXEC_CHECKS)
+        .into_iter()
+        .filter(|k| !failed_checks(line, &EXEC_CHECKS).contains(k))
+        .collect();
+    if !lacks.is_empty() {
+        return Some(format!(
+            "the checks: clause lacks {} (pass|na)",
+            lacks.join(", ")
+        ));
+    }
+    let detail = line.split_once('—').map_or(line, |x| x.1).trim_start();
+    if let Some(paths) = ignored_paths(detail) {
+        return ignored_gap(s, &paths);
+    }
+    let Some(hash) = first_hash(detail) else {
+        return Some("no commit hash in the line".into());
+    };
+    let commit = format!("{hash}^{{commit}}");
+    let dir = s.task_dir(id);
+    (!ok(&dir, &["rev-parse", "--verify", "--quiet", &commit]))
+        .then(|| format!("{hash} is not a commit in {}", dir.display()))
+}
+
 /// Saves a leaf's `STATUS:` line from stdin, so the router's `task-report <id>` never retypes it.
 pub fn task_status(s: &S, a: &[String]) -> R {
     let id = arg(a, 0);
@@ -253,6 +297,20 @@ pub fn task_status(s: &S, a: &[String]) -> R {
         return Err(die("usage: task-status <id> (stdin: the STATUS: line)"));
     }
     s.need_entry(id)?;
+    let head = line.split_once("STATUS:").map_or("", |x| x.1).trim_start();
+    let words = ["SUCCESS", "FAILED", "INCONCLUSIVE", "BLOCKED", "PLANNED"];
+    let gap = if head.starts_with("SUCCESS") {
+        success_gap(s, id, line)
+    } else if words.iter().any(|w| head.starts_with(w)) {
+        None
+    } else {
+        Some(format!("no {} after STATUS:", words.join("/")))
+    };
+    if let Some(why) = gap {
+        return Err(die(format!(
+            "line not saved: {why}. Fix it and save it again"
+        )));
+    }
     super::mkdir(s, "status");
     super::write(s, &format!("status/{id}.txt"), line);
     Ok(0)
@@ -514,7 +572,8 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
             let (order, title) = order_title(s, id);
             let unproven = unproven_criteria(s, id);
             let plan = s.plan_files(id);
-            let edits = verify_edits(&s.task_dir(id), &hash, &plan);
+            let (from, tip) = task_range(s, id, &hash);
+            let edits = verify_edits(&s.task_dir(id), &from, &tip, &plan);
             if !edits.is_empty() {
                 s.journal("verify-edit", id, &edits);
                 s.telemetry(
@@ -526,7 +585,7 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
                     ],
                 );
             }
-            let weak = weakened(&s.task_dir(id), &hash);
+            let weak = weakened(&s.task_dir(id), &from, &tip);
             if !weak.is_empty() {
                 s.journal("weakened", id, &weak);
                 s.telemetry(
