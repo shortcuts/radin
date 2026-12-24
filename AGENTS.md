@@ -24,7 +24,8 @@ Every hard rule has a row in [the enforcer table](docs/agents/enforcers.md): the
 | Rare-need part of `radin-batch` | `lib/radin-batch-*.md`, read on demand. |
 | A constraint, a decision, or a rule with its reason | `docs/agents/DECISIONS.md`, one bullet: the rule, then `**Why:**`. No layout, verb list or format table: the code holds those. |
 | A skill's flow, a `radin-run.md` phase, a leaf step, or a task status | `docs/agents/lifecycle/*.mmd`, then `make diagrams` ([diagrams](docs/agents/lifecycle.md)). Commit the `.mmd` and `.svg` together. |
-| The README screenshot | `make screenshot`, then commit `docs/img/tui.svg`. |
+| The README screenshot | `make screenshot`, then commit `docs/img/tui.svg` and its copy `site/tui.svg`. |
+| What the README says about install, hosts or a command | `site/index.html`, the page at <https://radin.shrtcts.fr>. Each text there has a long and a short version: change both. |
 | What ships, a renamed or removed skill or lib file | `SHIPPED`; `cargo test --test shipped` names any step you missed ([how](docs/agents/DECISIONS.md#platform-and-install)). |
 | Sub-agent model, CLI invocation | Nothing. Write a token and `radin install` resolves it ([how](docs/agents/DECISIONS.md#platform-and-install)). |
 

@@ -85,7 +85,8 @@ screenshot:
 	@set -e; work=$$(mktemp -d); trap 'rm -rf "$$work" node_modules' EXIT; \
 		RADIN_SCREENSHOT_RAW="$$work/screen" cargo test -q --test tui_pty screenshot_dump -- --ignored >/dev/null; \
 		npm i --no-save --no-package-lock @xterm/headless@5.5.0 >/dev/null; \
-		node scripts/tui-svg.mjs "$$work/screen" docs/img/tui.svg 150 26
+		node scripts/tui-svg.mjs "$$work/screen" docs/img/tui.svg 150 26; \
+		cp docs/img/tui.svg site/tui.svg
 
 SH_FILES = install.sh
 

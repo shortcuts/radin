@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>radin: a cheap agent backlog for Claude Code and Codex</title>
+<meta name="description" content="radin keeps a backlog in your repo and works it with coding agents: one task, one fresh sub-agent, one commit. For Claude Code, Codex CLI and opencode.">
+<link rel="canonical" href="https://radin.shrtcts.fr/">
+<meta name="theme-color" content="#1e1e1e">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="radin">
+<meta property="og:title" content="radin: a cheap agent backlog for Claude Code and Codex">
+<meta property="og:description" content="A backlog in your repo, worked by coding agents. One task, one fresh sub-agent, one commit.">
+<meta property="og:url" content="https://radin.shrtcts.fr/">
+<meta property="og:image" content="https://radin.shrtcts.fr/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@graph":[
+{"@type":"WebSite","@id":"https://radin.shrtcts.fr/#website","name":"radin","url":"https://radin.shrtcts.fr/","inLanguage":"en"},
+{"@type":"SoftwareSourceCode","name":"radin","description":"A backlog and an agent harness for Claude Code, Codex CLI and opencode that keeps token use low.","url":"https://radin.shrtcts.fr/","codeRepository":"https://github.com/shortcuts/radin","programmingLanguage":"Rust","runtimePlatform":"macOS, Linux","license":"https://opensource.org/license/mit","author":{"@type":"Person","name":"Clément Vannicatte","alternateName":"shortcuts","url":"https://shrtcts.fr/"}}]}
+</script>
+<style>
+@font-face{font-family:Archivo;font-weight:400 700;font-stretch:62% 125%;src:url(archivo.woff2) format("woff2");font-display:swap}
+/* The colours of the radin terminal interface. */
+:root{--ground:#1e1e1e;--raised:#272727;--ink:#ececec;--soft:#b4b4b4;--line:#454545;--accent:#f5f543;color-scheme:dark}
+*{box-sizing:border-box}
+html{background:var(--ground);color:var(--ink);font:18px/1.5 Archivo,sans-serif;font-stretch:100%;-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:1120px;padding:0 40px}
+a{color:inherit;text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+h1,h2,h3,p,dl,dd,ol,pre,figure{margin:0}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-stretch:normal}
+code{font-size:.88em}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding:28px 0}
+header strong{font-weight:700}
+nav{display:flex;gap:24px}nav a{text-decoration:none}nav a:hover{text-decoration:underline}
+h1{font-size:clamp(44px,6.6vw,84px);line-height:.98;letter-spacing:-.035em;font-weight:700;margin-top:56px;max-width:13em;text-wrap:balance}
+.lead{font-size:21px;line-height:1.45;max-width:32em;margin-top:26px;color:var(--soft);text-wrap:pretty}
+/* The miser's switch: every text has a long and a short version. The bar stays in view, so the count is always there to check. */
+.bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 24px;margin-top:34px;padding:10px 0;background:var(--ground);border-bottom:1px solid var(--line)}
+.bar label{display:inline-flex;align-items:center;gap:12px;min-height:44px;cursor:pointer;font-weight:600}
+.bar input{appearance:none;width:42px;height:24px;margin:0;border:1.5px solid var(--ink);border-radius:12px;cursor:pointer;display:grid;align-items:center;padding:0 3px}
+.bar input::before{content:"";width:15px;height:15px;border-radius:50%;background:var(--ink);transition:transform .2s ease-out}
+.bar input:checked{background:var(--accent);border-color:var(--accent)}
+.bar input:checked::before{background:var(--ground);transform:translateX(18px)}
+.count{color:var(--soft);font-variant-numeric:tabular-nums}
+.count b{color:var(--ink);font-weight:700}
+:root:has(#less:checked) .count b{color:var(--accent)}
+.s{display:none}
+:root:has(#less:checked) .l{display:none}
+:root:has(#less:checked) .s{display:inline}
+:root:has(#less:checked) :is(h1,h2,h3,dt,dd,p,figcaption){font-stretch:75%}
+.shot{margin-top:40px}
+.shot div{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+.shot img{display:block;width:100%;min-width:760px;height:auto}
+figcaption{margin-top:12px;color:var(--soft);font-size:16px}
+section{display:grid;grid-template-columns:300px minmax(0,1fr);gap:60px;padding-top:104px;scroll-margin-top:40px}
+h2{font-size:31px;line-height:1.1;letter-spacing:-.025em;font-weight:700;text-wrap:balance}
+.rows>*{border-top:1px solid var(--line);padding:18px 0 19px}
+.rows>:first-child{border-top:0;padding-top:4px}
+dt,h3{font-size:18px;font-weight:700}
+dt code{font-size:16px}
+dd,.rows p{color:var(--soft);max-width:36em}
+ol.rows{list-style:none;padding:0}
+.block{position:relative;margin-top:12px}
+pre{background:var(--raised);border-radius:8px;padding:16px 88px 16px 18px;font-size:14.5px;line-height:1.6;overflow-x:auto}
+button{position:absolute;right:8px;top:9px;min-height:36px;padding:0 12px;border:0;border-radius:6px;background:var(--raised);color:var(--ink);font:600 14px Archivo,sans-serif;cursor:pointer}
+button:hover{background:var(--line)}
+footer{margin-top:112px;border-top:1px solid var(--line);padding:24px 0 44px;color:var(--soft);display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+@media(max-width:860px){section{grid-template-columns:200px minmax(0,1fr);gap:40px}}
+@media(max-width:700px){
+html{font-size:17px}body{padding:0 20px}header{padding:20px 0}nav{gap:16px}
+h1{margin-top:32px}.lead{font-size:19px;margin-top:20px}
+.shot{margin:28px -20px 0}.shot div{border-width:1px 0;border-radius:0}figcaption{padding:0 20px}
+section{grid-template-columns:minmax(0,1fr);gap:16px;padding-top:76px}
+pre{font-size:13px;padding-right:18px;padding-bottom:54px}button{top:auto;bottom:8px}
+footer{margin-top:84px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<strong>radin</strong>
+<nav aria-label="Page and project links"><a href="#install">Install</a><a href="https://github.com/shortcuts/radin/blob/main/docs/tutorial.md">Tutorial</a><a href="https://github.com/shortcuts/radin">GitHub</a></nav>
+</header>
+<main>
+<h1><span class="l">A backlog your coding agents can work for less.</span><span class="s">Agent backlog. Cheap.</span></h1>
+<p class="lead"><span class="l">radin is French slang for a miser. It keeps your tasks as files in your repo, then gives each one to a fresh sub-agent that commits it. It works with Claude Code, Codex CLI and opencode.</span><span class="s">radin: French for miser. Tasks in repo. One agent, one commit each. Claude Code, Codex, opencode.</span></p>
+
+<div class="bar">
+<label><input type="checkbox" role="switch" id="less">Spend fewer words</label>
+<span class="count" id="count" role="status" hidden></span>
+</div>
+
+<figure class="shot">
+<div tabindex="0" role="region" aria-label="Screenshot of the terminal interface"><img src="tui.svg" width="1292" height="528" alt="The radin terminal interface: a backlog with epics and tasks on the left, and the details of the selected task on the right."></div>
+<figcaption><span class="l">Run <code>radin</code> in your terminal to browse the backlog.</span><span class="s"><code>radin</code>: browse backlog.</span></figcaption>
+</figure>
+
+<section aria-labelledby="why">
+<h2 id="why"><span class="l">Why it costs less</span><span class="s">Why cheap</span></h2>
+<dl class="rows">
+<div><dt><span class="l">The router never reads your code</span><span class="s">Router reads no code</span></dt><dd><span class="l">It holds task ids and exit codes, so the context that lasts the whole session stays small.</span><span class="s">Holds ids and exit codes.</span></dd></div>
+<div><dt><span class="l">Each sub-agent starts empty</span><span class="s">Agents start empty</span></dt><dd><span class="l">It sees one task and nothing from the task before.</span><span class="s">One task. No leftovers.</span></dd></div>
+<div><dt><span class="l">A program does the clerical work</span><span class="s">Clerk is a program</span></dt><dd><span class="l">Ordering, status and merging run in a command-line tool. No model call pays for them.</span><span class="s">Order, status, merge: no model call.</span></dd></div>
+<div><dt><span class="l">Small tasks get a small model</span><span class="s">Small task, small model</span></dt><dd><span class="l">Each task starts on the cheapest model that fits its size. A failed attempt retries on the strongest model you picked.</span><span class="s">Fail: retry on strongest.</span></dd></div>
+<div><dt><span class="l">Less text goes in and out</span><span class="s">Less text</span></dt><dd><span class="l"><a href="https://github.com/rtk-ai/rtk">rtk</a> shortens command output and <a href="https://github.com/JuliusBrussee/caveman">caveman</a> shortens what the agent writes. The switch above does the same to this page.</span><span class="s"><a href="https://github.com/rtk-ai/rtk">rtk</a> cuts output. <a href="https://github.com/JuliusBrussee/caveman">caveman</a> cuts prose.</span></dd></div>
+</dl>
+</section>
+
+<section aria-labelledby="use">
+<h2 id="use"><span class="l">From an aside to a commit</span><span class="s">Use</span></h2>
+<dl class="rows">
+<div><dt><code>/radin-record</code></dt><dd><span class="l">Save a bug or an idea from this session as a task, before the conversation ends.</span><span class="s">Save task.</span></dd></div>
+<div><dt><code>/radin-plan</code></dt><dd><span class="l">Write a step-by-step plan for one task. It touches no code.</span><span class="s">Plan task. No code.</span></dd></div>
+<div><dt><code>/radin-batch</code></dt><dd><span class="l">Work the backlog in priority order, one commit per task. Stop it at any point, and the next run goes on from there.</span><span class="s">Work backlog. Resumes.</span></dd></div>
+<div><dt><code>/radin-do</code></dt><dd><span class="l">Record one prompt as a task, then run only that task.</span><span class="s">Run one prompt.</span></dd></div>
+<div><dt><code>/radin-review</code></dt><dd><span class="l">Review a commit, a pull request or a folder. The findings you keep become tasks.</span><span class="s">Review. Findings become tasks.</span></dd></div>
+<div><dt><code>/radin-stats</code></dt><dd><span class="l">Show what each tool saved on your machine.</span><span class="s">Show savings.</span></dd></div>
+</dl>
+</section>
+
+<section aria-labelledby="install">
+<h2 id="install">Install</h2>
+<ol class="rows">
+<li><h3><span class="l">Run the installer</span><span class="s">Run</span></h3><p><span class="l">You need macOS or Linux, and the command-line tool of each agent you use. The installer asks which agents to set up.</span><span class="s">macOS or Linux.</span></p>
+<div class="block"><pre tabindex="0"><code>curl -fsSL https://raw.githubusercontent.com/shortcuts/radin/main/install.sh | bash</code></pre></div></li>
+<li><h3><span class="l">Or build it with cargo</span><span class="s">Or cargo</span></h3><p><span class="l">This needs Rust 1.89 or newer.</span><span class="s">Rust 1.89+.</span></p>
+<div class="block"><pre tabindex="0"><code>cargo install --git https://github.com/shortcuts/radin --locked
+radin install</code></pre></div></li>
+<li><h3><span class="l">See the changes first</span><span class="s">Check first</span></h3><p><span class="l">radin adds skills, a block of instructions and hooks to your agent’s settings. Add <code>-s -- --dry-run</code> after <code>bash</code> to print each write without making it. <a href="https://github.com/shortcuts/radin/blob/main/docs/install.md">Install guide</a></span><span class="s">It edits agent settings. <code>--dry-run</code> prints writes. <a href="https://github.com/shortcuts/radin/blob/main/docs/install.md">Guide</a></span></p></li>
+</ol>
+</section>
+
+<section aria-labelledby="questions">
+<h2 id="questions">Questions</h2>
+<div class="rows">
+<div><h3><span class="l">How much does it save?</span><span class="s">Saves how much?</span></h3><p><span class="l">It depends on your work, so this page gives no number. Run <code>/radin-stats</code> after a few sessions. Fewer tokens of output is not the same share off the bill.</span><span class="s">Depends. Run <code>/radin-stats</code>.</span></p></div>
+<div><h3><span class="l">Where do my tasks live?</span><span class="s">Tasks where?</span></h3><p><span class="l">In a <code>.radin</code> folder in your repo, as Markdown files. git ignores that folder.</span><span class="s"><code>.radin</code>, Markdown, ignored by git.</span></p></div>
+<div><h3><span class="l">Who checks the work?</span><span class="s">Who checks?</span></h3><p><span class="l">Each sub-agent runs the checks that its change reaches. One review at the end reads every commit, and its findings become new tasks. Read the commits yourself before you ship them.</span><span class="s">Agent, then one review. Then you.</span></p></div>
+<div><h3><span class="l">Can it run tasks in parallel?</span><span class="s">Parallel?</span></h3><p><span class="l">Yes, in two lanes by default. You can turn that off.</span><span class="s">Yes. Two lanes.</span></p></div>
+</div>
+</section>
+</main>
+<footer><span>MIT licence. <a href="https://github.com/shortcuts/radin/blob/main/docs/how-it-works.md">How radin works</a></span><span>Made by <a href="https://shrtcts.fr/">shortcuts</a></span></footer>
+<script>
+const less = document.getElementById('less'), out = document.getElementById('count'), main = document.querySelector('main');
+// innerText leaves out what is not displayed, so this counts what you read.
+const words = () => { out.hidden = true; const n = main.innerText.trim().split(/\s+/).length; out.hidden = false; return n; };
+const say = () => { const n = document.createElement('b'); n.textContent = words(); out.replaceChildren('This page: ', n, ' words'); };
+// The switch sits above most of the page, so keep the section you read in place when the text shrinks.
+less.addEventListener('change', () => {
+  const near = [...document.querySelectorAll('h2')].findLast((h) => h.getBoundingClientRect().top < innerHeight * .5);
+  say();
+  if (near) near.parentElement.scrollIntoView({ block: 'start' });
+});
+for (const pre of document.querySelectorAll('pre')) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = 'Copy'; b.setAttribute('aria-label', 'Copy the command');
+  b.onclick = async () => {
+    try { await navigator.clipboard.writeText(pre.textContent); b.textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren(pre); b.textContent = 'Selected'; }
+    setTimeout(() => { b.textContent = 'Copy'; }, 1500);
+  };
+  pre.after(b);
+}
+// After the buttons, because their labels count too.
+say();
+</script>
+</body>
+</html>
