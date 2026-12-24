@@ -1639,3 +1639,14 @@ fn a_prompt_wider_than_the_screen_keeps_its_question_and_the_typed_text() {
         assert_eq!(s.cursor, Some((79, 23)));
     });
 }
+
+#[test]
+fn the_cursor_follows_a_task_its_own_edit_moves() {
+    let fx = Fx::new();
+    fx.seed();
+    fx.with(|a| {
+        press(a, "j\u{10}priority\r\r");
+        assert_eq!(a.m.tasks[a.m.cur_task().unwrap()].id, "broken-auth");
+        assert_eq!(a.m.sel, 0);
+    });
+}
