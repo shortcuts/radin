@@ -1,4 +1,5 @@
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 pub fn dwidth(s: &str) -> usize {
     s.width()
@@ -14,32 +15,31 @@ pub fn clean(s: &str) -> String {
 /// Byte offset where a line of at most `width` columns ends: the last space before the cut, else mid-word.
 pub fn wrap_at(text: &str, width: usize) -> usize {
     let (mut col, mut last_sp) = (0, None);
-    for (off, c) in text.char_indices() {
-        let cw = c.width().unwrap_or(0);
-        if col + cw > width {
+    for (off, g) in text.grapheme_indices(true) {
+        let gw = dwidth(g);
+        if col + gw > width {
             return match last_sp {
                 Some(sp) if sp > 0 => sp,
                 _ if off > 0 => off,
-                _ => c.len_utf8(),
+                _ => g.len(),
             };
         }
-        if c == ' ' {
+        if g == " " {
             last_sp = Some(off);
         }
-        col += cw;
+        col += gw;
     }
     text.len()
 }
 
-/// Truncates to `width` display columns without splitting a wide glyph.
+/// Truncates to `width` display columns without splitting a glyph.
 pub fn fit(text: &str, width: usize) -> &str {
     let mut col = 0;
-    for (off, c) in text.char_indices() {
-        let cw = c.width().unwrap_or(0);
-        if col + cw > width {
+    for (off, g) in text.grapheme_indices(true) {
+        col += dwidth(g);
+        if col > width {
             return &text[..off];
         }
-        col += cw;
     }
     text
 }
@@ -170,6 +170,20 @@ mod tests {
     fn fit_never_splits_a_wide_glyph() {
         assert_eq!(fit("\u{3042}\u{3042}\u{3042}", 5), "\u{3042}\u{3042}");
         assert_eq!(dwidth(fit("\u{3042}\u{3042}\u{3042}", 5)), 4);
+    }
+
+    #[test]
+    fn an_emoji_with_a_variation_selector_counts_two_columns() {
+        let hearts = "\u{2764}\u{fe0f}".repeat(4);
+        assert_eq!(
+            ellipsize(&hearts, 5),
+            "\u{2764}\u{fe0f}\u{2764}\u{fe0f}\u{2026}"
+        );
+        assert_eq!(wrap_at(&hearts, 4), 12);
+        assert_eq!(
+            fit("\u{1f468}\u{200d}\u{1f469}x", 2),
+            "\u{1f468}\u{200d}\u{1f469}"
+        );
     }
 
     #[test]
