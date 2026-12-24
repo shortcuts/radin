@@ -127,6 +127,5 @@ Test cost is process spawns. A spawn is a wall-clock wait of 10 to 30 ms on macO
 - **One owner per behavior.** Before you add a test, grep `tests/` for the behavior. Extend the owning test with an assertion instead of adding a second install.
 - **Parallelism.** Each `tests/*.rs` file is one test binary, and its tests run in parallel threads. Keep each file under about 30 s, and split a longer one (`tests/state_1.rs` to `tests/state_4.rs` is the pattern).
 - **Profile before you optimize.** Run `time cargo test --test <file>` alone. Times from a full run include contention and mislead.
-- **Dev loop.** `cargo test --test <file>` runs one file. `make golden` rewrites the golden sums through `tests/golden_render.rs`.
 
 See [decisions](docs/agents/DECISIONS.md) · [lifecycle diagrams](docs/agents/lifecycle.md) · [contributing](CONTRIBUTING.md).

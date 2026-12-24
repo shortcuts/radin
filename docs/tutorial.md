@@ -52,7 +52,7 @@ Press `h` to go back to the task body.
 ```
 
 radin prints the execution order and starts the run.
-A sub-agent reads the plan, makes the change, checks its own diff, and commits.
+A sub-agent reads the plan, makes the change, runs the checks it reaches, and commits.
 
 ## 5. Check the result
 

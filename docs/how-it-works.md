@@ -33,14 +33,16 @@ in context and make one failure spoil several tasks.
 
 ## The verify loop
 
-The worker that writes a diff is a weak reviewer of it. radin checks work at three points.
+The worker that writes a diff is a weak reviewer of it. radin checks work at four points.
 
 1. **Plan time.** radin lints a plan for missing sections before a task uses it.
    Plans are written one task at a time, because a plan for the whole backlog goes stale
    when an earlier commit changes the tree.
 2. **Task time.** The worker picks its checks from what its diff reaches in the code graph.
-   It reviews its own staged diff, and a failing check gets three rounds before radin marks the task `FAILED`.
-3. **Session time.** One review gate runs at the end. It runs lint and format, reviews every commit of the session,
+   A failing check gets three rounds before radin marks the task `FAILED`.
+3. **Merge time.** After a parallel lane merges, a gate runs the checks that the merged files reach.
+   A red check gets a fix, never a revert. A high-risk lane gets its review here.
+4. **Session time.** One review gate runs at the end. It runs lint and format, reviews every commit of the session,
    and files its findings as new tasks. The loop runs those tasks, and the gate does not run a second review.
    A risky change gets a stricter review than a safe one.
 
@@ -72,4 +74,4 @@ what each tool measured on your machine.
 - A code graph answer is a pointer, never proof that something does not exist. Read the file before you edit it.
 - `codebase-memory-mcp update` rewrites config and can drop other tools' hooks.
   radin snapshots the config first and `radin repair` restores the hooks.
-- The worker that wrote a diff also reviews it. The session gate adds a second look, which is cheaper than a reviewer per task.
+- No one reviews a task until the gate runs. One review per session costs less than a reviewer per task.

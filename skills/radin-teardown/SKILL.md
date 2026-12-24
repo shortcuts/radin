@@ -15,7 +15,7 @@ picks no new task, so the run loop reaches its end on its own.
 **Carry on the run.** When this thread holds a running `/radin-batch` or
 `/radin-do` loop, continue it from where it paused. Let every outstanding
 sub-agent finish and record its `task-report`. Dispatch nothing new, and run
-Phase 4.5 (gate), Phase 4.7 (merge) and Phase 5 (summary) as written in
+Phase 4.5 (gate), Phase 4.7 (lanes) and Phase 5 (summary) as written in
 `RADIN_LIB/radin-run.md`. Unstarted tasks stay `pending` for the next run.
 
 **The test:** is a task already claimed? Yes: it finishes. No: it waits for the next run.

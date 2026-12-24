@@ -42,7 +42,7 @@ radin update
 ```
 
 It asks no question and keeps your sub-agent models.
-It reapplies every companion's configuration and installs only the companions that are missing.
+It runs every companion's installer again and reapplies its configuration.
 To update the companions too, run `install.sh` again.
 
 The first install after the move to `~/.radin` relocates `~/.claude/.radin` there.

@@ -27,7 +27,7 @@ radin never adds the line back.
 
 Run `/radin-review` on a commit, a PR or a directory.
 Choose which findings to keep. Kept findings become backlog tasks,
-or go straight to `/radin-do`.
+or go straight to `/radin-batch`.
 
 ## Add a task by hand
 

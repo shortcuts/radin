@@ -115,7 +115,7 @@ Dispatch one sub-agent named `radin-review` with a self-contained brief:
   purpose; the scope's behaviour they describe is settled, so raise it again
   only when a changed line contradicts the decision."
 - The skills Step 1's `passes` line names, as extra passes to invoke after
-  the core's two.
+  the core's passes.
 
 - A report path, `<repo root>/.radin/reviews/<UTC YYYYMMDDTHHMMSS>-<scope slug>.md`,
   as "write the report there".

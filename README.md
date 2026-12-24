@@ -24,7 +24,7 @@ It works with Claude Code, Codex CLI and opencode. It has two parts.
 1. **A backlog that outlives the conversation.** Tasks and epics are files in your repo.
    You record a bug or an idea mid-session and come back to it later.
 2. **A harness that works the backlog cheaply.** A small router plans a task, hands it to a fresh
-   sub-agent, reviews the diff, and commits. One task, one commit. A run resumes where it stopped.
+   sub-agent that commits it, and reviews every commit at the end. One task, one commit. A run resumes where it stopped.
 
 The harness keeps the expensive context small. A stack of token-saving tools handles the rest.
 radin installs that stack and wires it into your host.
@@ -108,7 +108,7 @@ dependencies, and can sit under an epic. Every field: `radin backlog help`. Ever
 ## The harness
 
 `/radin-batch` and `/radin-do` run the same loop: a thin router drives, and one fresh sub-agent works each task.
-The worker checks its own diff, and one review gate at the end of the session reviews every commit.
+The worker runs the checks its diff reaches, and one review gate at the end of the session reviews every commit.
 Interrupt a run at any point and the next run picks up from there.
 
 Why it works this way: [docs/how-it-works.md](docs/how-it-works.md).
