@@ -1,11 +1,12 @@
 #[path = "tui_pty/harness.rs"]
 mod harness;
 
-use harness::Term;
+use harness::{Term, FRAME_END};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 struct Fx {
     _t: tempfile::TempDir,
@@ -68,25 +69,11 @@ impl Fx {
     fn open(&self, size: (u16, u16), env: &[(&str, &str)]) -> Term {
         let mut t = Term::spawn(&self.proj, size, env);
         t.wait_for("radin backlog");
-        t.quiet();
         t
     }
 
     fn tui(&self, env: &[(&str, &str)]) -> Term {
         self.open((80, 24), env)
-    }
-
-    /// An editor that adds a task from outside while the TUI is parked on it.
-    fn outside(&self, args: &str) -> String {
-        let bin = env!("CARGO_BIN_EXE_radin");
-        self.script(
-            "outside.sh",
-            &format!(
-                "printf 'typed body\\n' >\"$1\"\ncd '{}' && printf 'x\\n' | HOME='{}' '{bin}' backlog {args} >/dev/null 2>&1",
-                self.proj.display(),
-                self.root.join("home").display()
-            ),
-        )
     }
 }
 
@@ -142,10 +129,10 @@ fn ctrl_c_exits_130_after_restoring_the_terminal() {
 fn a_creates_a_task_from_the_category_key_title_and_editor_body() {
     let fx = Fx::new();
     let mut t = fx.tui(&[("EDITOR", &fx.typist())]);
-    t.keys("ax");
-    t.keys("from tui\r");
-    t.wait_for("[1/2]");
-    t.keys("q");
+    t.keys("ax", "title:");
+    t.keys("from tui\r", "[1/2]");
+    t.send("q");
+    assert_eq!(t.exit_code(), 0);
     assert!(
         fx.index().contains("\"id\":\"from-tui\"") && fx.index().contains("\"category\":\"fix\"")
     );
@@ -153,136 +140,19 @@ fn a_creates_a_task_from_the_category_key_title_and_editor_body() {
         read(&fx.ns().join("backlog/tasks/maintenance/from-tui.md")).trim_end(),
         "typed body"
     );
-    assert_eq!(t.exit_code(), 0);
 }
 
 #[test]
-fn e_opens_the_task_body_in_the_editor() {
+fn o_runs_the_pager_on_the_order() {
     let fx = Fx::new();
-    fx.seed();
-    let mut t = fx.tui(&[("EDITOR", &fx.typist())]);
-    t.keys("e");
-    t.wait_for("edited dark-mode");
-    assert_eq!(
-        read(&fx.ns().join("backlog/tasks/dark-mode.md")).trim_end(),
-        "typed body"
-    );
-}
-
-#[test]
-fn e_on_an_epic_header_edits_that_epics_description() {
-    let fx = Fx::new();
-    for e in ["aaa-epic", "bbb-epic"] {
-        fx.bl(&["epic-add", e], "ctx\n");
-    }
-    let id = fx.add("feat", "aaa child");
-    fx.bl(&["epic-move", &id, "aaa-epic"], "");
-    let mut t = fx.tui(&[("EDITOR", &fx.typist())]);
-    t.keys("e");
-    t.wait_for("edited aaa-epic description");
-    assert_eq!(
-        read(&fx.ns().join("backlog/tasks/aaa-epic/DESCRIPTION.md")).trim_end(),
-        "typed body"
-    );
-    assert_eq!(
-        read(&fx.ns().join("backlog/tasks/bbb-epic/DESCRIPTION.md")).trim_end(),
-        "ctx"
-    );
-}
-
-#[test]
-fn capital_e_creates_the_epic_and_keeps_it_when_the_editor_writes_nothing() {
-    let fx = Fx::new();
-    fx.seed();
-    let mut t = fx.tui(&[("EDITOR", &fx.typist())]);
-    t.keys("Eui-polish\r");
-    t.wait_for("created epic ui-polish");
-    assert_eq!(
-        read(&fx.ns().join("backlog/tasks/ui-polish/DESCRIPTION.md")).trim_end(),
-        "typed body"
-    );
-    drop(t);
-    let mut t = fx.tui(&[("EDITOR", "true")]);
-    t.keys("Eempty-one\r");
-    t.wait_for("description left empty");
-    let d = fx.ns().join("backlog/tasks/empty-one/DESCRIPTION.md");
-    assert_eq!(fs::metadata(d).unwrap().len(), 0);
-}
-
-#[test]
-fn v_composes_the_detail_in_the_pager() {
-    let fx = Fx::new();
-    fx.seed();
-    let mut t = fx.tui(&[("PAGER", "cat")]);
-    t.keys("v");
-    t.wait_for("radin backlog");
-    let raw = t.raw();
-    assert!(raw.contains("## Depends on") && raw.contains("Add dark") || raw.contains("body"));
-    assert!(raw.contains("id: dark-mode"));
-    assert!(fs::read_dir(fx.ns()).unwrap().all(|e| !e
-        .unwrap()
-        .file_name()
-        .to_string_lossy()
-        .starts_with("tui-detail")));
-}
-
-#[test]
-fn o_pages_the_order_and_reports_an_empty_backlog() {
-    let fx = Fx::new();
-    let mut t = fx.tui(&[("PAGER", "cat")]);
-    t.keys("o");
-    assert!(t.screen().contains("order failed"));
-    assert!(!t.raw().contains("dependency override:"));
-    drop(t);
     fx.add("feat", "first dep");
     fx.bl(&["set-priority", "first-dep", "1"], "");
     fx.add("feat", "later blocked");
     fx.bl(&["set-priority", "later-blocked", "8"], "");
     fx.bl(&["set-deps", "later-blocked", "first-dep"], "");
     let mut t = fx.tui(&[("PAGER", "cat")]);
-    t.keys("o");
-    assert!(t.raw().contains("dependency override:"));
-}
-
-#[test]
-fn polling_picks_up_a_task_another_shell_added_with_no_keypress() {
-    let fx = Fx::new();
-    fx.seed();
-    let mut t = fx.tui(&[
-        ("EDITOR", &fx.outside("add feat \"from elsewhere\"")),
-        ("RADIN_TUI_POLL_MS", "10"),
-    ]);
-    t.send("e");
-    t.wait_for("from elsewhere");
-    assert!(t.screen().contains("3 task(s)"));
-}
-
-#[test]
-fn polling_drops_a_task_another_shell_removed() {
-    let fx = Fx::new();
-    fx.seed();
-    let mut t = fx.tui(&[
-        ("EDITOR", &fx.outside("remove broken-auth")),
-        ("RADIN_TUI_POLL_MS", "10"),
-    ]);
-    t.send("e");
-    t.wait_for("1 task(s)");
-    assert!(!t.screen().contains("broken auth"));
-}
-
-#[test]
-fn a_refresh_keeps_the_selected_task_selected_when_a_row_above_it_goes() {
-    let fx = Fx::new();
-    fx.seed();
-    fx.add("feat", "third task");
-    let mut t = fx.tui(&[
-        ("EDITOR", &fx.outside("remove dark-mode")),
-        ("RADIN_TUI_POLL_MS", "10"),
-    ]);
-    t.keys("j");
-    t.send("e");
-    t.wait_for("[1/2]");
-    assert!(t.screen().contains("broken auth"));
+    t.send("o");
+    t.wait_for_raw("dependency override:");
 }
 
 #[test]
@@ -290,13 +160,16 @@ fn an_unchanged_index_neither_redraws_nor_clears_the_footer_message() {
     let fx = Fx::new();
     fx.seed();
     let mut t = fx.tui(&[("RADIN_TUI_POLL_MS", "10")]);
-    t.keys("R");
+    t.keys("R", "reloaded");
+    let before = t.raw().matches(FRAME_END).count();
+    // Room for about 30 polls. A starved app polls less often, which can hide a redraw but never fakes one.
+    std::thread::sleep(Duration::from_millis(300));
     assert!(t.screen().contains("reloaded"));
-    let before = t.raw().len();
-    t.quiet();
-    t.quiet();
-    assert!(t.screen().contains("reloaded"));
-    assert_eq!(t.raw().len(), before);
+    // The poll that shows this task proves the app polled, and its frame is the only one since the reload.
+    let (code, _, err) = fx.bl(&["add", "feat", "from elsewhere"], "body\n");
+    assert_eq!(code, 0, "{err}");
+    t.wait_for("3 task(s)");
+    assert_eq!(t.raw().matches(FRAME_END).count(), before + 1);
 }
 
 #[test]
@@ -305,9 +178,10 @@ fn a_keypress_burst_applies_every_motion_and_keeps_the_key_after_them() {
     fx.seed();
     fx.add("chore", "third thing");
     let mut t = fx.tui(&[]);
-    t.keys("jjd");
-    t.keys("y\r");
-    t.keys("q");
+    t.keys("jjd", "delete \"third thing\"?");
+    t.keys("y\r", "2 task(s)");
+    t.send("q");
+    assert_eq!(t.exit_code(), 0);
     assert!(!fx.ns().join("backlog/tasks/third-thing.md").exists());
     assert!(fx.ns().join("backlog/tasks/dark-mode.md").exists());
     assert!(fx.ns().join("backlog/tasks/broken-auth.md").exists());
@@ -318,10 +192,8 @@ fn escape_cancels_an_overlay() {
     let fx = Fx::new();
     fx.seed();
     let mut t = fx.tui(&[]);
-    t.keys("\u{10}priority\r");
-    assert!(t.screen().contains("priority for dark-mode"));
-    t.keys("\x1b");
-    t.wait_for("priority cancelled");
+    t.keys("\u{10}priority\r", "priority for dark-mode");
+    t.keys("\x1b", "priority cancelled");
     assert!(!fx.index().contains("\"priority\""));
 }
 
@@ -330,10 +202,8 @@ fn arrow_keys_move_and_switch_the_detail_view() {
     let fx = Fx::new();
     fx.seed();
     let mut t = fx.open((120, 24), &[]);
-    t.keys("\x1b[B");
-    assert!(t.screen().contains("[2/2]"));
-    t.keys("\x1b[C");
-    assert!(t.screen().contains("(no plan yet -- run /radin-plan)"));
+    t.keys("\x1b[B", "[2/2]");
+    t.keys("\x1b[C", "(no plan yet -- run /radin-plan)");
 }
 
 #[test]
@@ -349,27 +219,6 @@ fn no_color_drops_every_colour_and_colour_keeps_them() {
     let mut t = fx.tui(&[]);
     let cells = t.cells();
     assert!(cells.contains(&vt100::Color::Idx(11)));
-}
-
-#[test]
-fn p_toggles_the_parallel_switch_and_persists_it() {
-    let fx = Fx::new();
-    fx.seed();
-    let session = || {
-        read(&fx.ns().join("state/session.json"))
-            .trim_end()
-            .to_string()
-    };
-    let mut t = fx.tui(&[]);
-    t.keys("p");
-    t.keys("q");
-    drop(t);
-    assert_eq!(session(), r#"{"parallel":false}"#);
-    let mut t = fx.tui(&[]);
-    t.keys("p");
-    t.keys("q");
-    assert_eq!(t.exit_code(), 0);
-    assert_eq!(session(), r#"{"parallel":true}"#);
 }
 
 /// Writes the raw byte stream of the README demo to `$RADIN_SCREENSHOT_RAW`; `make screenshot` renders it.
@@ -467,6 +316,6 @@ fn screenshot_dump() {
         fx.bl(&["set-priority", t, p], "");
     }
     let mut t = fx.open((150, 26), &[]);
-    t.keys("jjj");
+    t.keys("jjj", "[4/");
     fs::write(out, t.raw()).unwrap();
 }

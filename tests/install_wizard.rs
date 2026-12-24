@@ -26,6 +26,12 @@ fn term(s: &Sandbox, args: &[&str]) -> Term {
     )
 }
 
+// The question each step asks. Keys sent before a step reads them can land while the terminal is out of raw mode.
+const HOSTS: &str = "Install radin for";
+const MODELS: &str = "Choose radin-batch's sub-agent models?";
+const LANES: &str = "Parallel lanes for radin-batch";
+const PKG: &str = "install rtk through";
+
 fn screen_text(t: &mut Term) -> String {
     let esc = Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").unwrap();
     esc.replace_all(&t.raw(), "").replace('\r', "")
@@ -42,11 +48,11 @@ fn the_wizard_walks_hosts_models_lanes_and_package_manager_then_prints_the_revie
 {
     let s = codex_box();
     let mut t = term(&s, &[]);
-    t.wait_for("Install radin for");
-    t.keys("\r");
-    t.keys("\r");
-    t.keys("\r");
-    t.keys("\r");
+    t.wait_for(HOSTS);
+    t.keys("\r", MODELS);
+    t.keys("\r", LANES);
+    t.keys("\r", PKG);
+    t.send("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     for want in [
@@ -66,15 +72,13 @@ fn the_wizard_walks_hosts_models_lanes_and_package_manager_then_prints_the_revie
 fn left_returns_to_the_previous_step_and_keeps_its_answer() {
     let s = codex_box();
     let mut t = term(&s, &[]);
-    t.wait_for("Install radin for");
-    t.keys("j");
-    t.keys(" ");
-    t.keys("\r");
-    t.keys("\x1b[D");
-    t.keys("\r");
-    t.keys("\r");
-    t.keys("\r");
-    t.keys("\r");
+    t.wait_for(HOSTS);
+    t.keys("j \r", MODELS);
+    t.keys("\x1b[D", HOSTS);
+    t.keys("\r", MODELS);
+    t.keys("\r", LANES);
+    t.keys("\r", PKG);
+    t.send("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     assert!(o.matches("Step 1/4").count() >= 2, "{o}");
@@ -85,15 +89,12 @@ fn left_returns_to_the_previous_step_and_keeps_its_answer() {
 fn unticking_every_host_is_refused_and_the_list_stays() {
     let s = codex_box();
     let mut t = term(&s, &[]);
-    t.wait_for("Install radin for");
-    t.keys("a");
-    t.keys("\r");
-    t.wait_for("pick at least one host");
-    t.keys("a");
-    t.keys("\r");
-    t.keys("\r");
-    t.keys("\r");
-    t.keys("\r");
+    t.wait_for(HOSTS);
+    t.keys("a\r", "pick at least one host");
+    t.keys("a\r", MODELS);
+    t.keys("\r", LANES);
+    t.keys("\r", PKG);
+    t.send("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     assert!(
@@ -107,15 +108,15 @@ fn unticking_every_host_is_refused_and_the_list_stays() {
 fn arrow_keys_move_the_selection_and_enter_confirms_it() {
     let s = Sandbox::new();
     let mut t = term(&s, &["--only", "claude"]);
-    t.wait_for("Choose radin-batch's sub-agent models?");
-    t.keys("\x1b[A\r");
-    t.wait_for("planning, execution, review and debug sub-agents");
-    t.keys("\x1b[B\r");
-    t.wait_for("fact-finding sub-agents");
-    t.keys("\r");
-    t.wait_for("Parallel lanes");
-    t.keys("\x1b[A\r");
-    t.keys("\r");
+    t.wait_for(MODELS);
+    t.keys(
+        "\x1b[A\r",
+        "planning, execution, review and debug sub-agents",
+    );
+    t.keys("\x1b[B\r", "fact-finding sub-agents");
+    t.keys("\r", LANES);
+    t.keys("\x1b[A\r", PKG);
+    t.send("\r");
     assert_eq!(t.exit_code(), 0);
     let o = screen_text(&mut t);
     for want in [
@@ -130,8 +131,8 @@ fn arrow_keys_move_the_selection_and_enter_confirms_it() {
 fn ctrl_c_in_the_picker_aborts_with_status_130_and_installs_nothing() {
     let s = Sandbox::new();
     let mut t = term(&s, &["--only", "claude"]);
-    t.wait_for("Choose radin-batch's sub-agent models?");
-    t.keys("\x03");
+    t.wait_for(MODELS);
+    t.send("\x03");
     assert_eq!(t.exit_code(), 130);
     let o = screen_text(&mut t);
     assert!(o.contains("aborted."), "{o}");

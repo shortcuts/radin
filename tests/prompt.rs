@@ -6,6 +6,7 @@ use radin::render::{render, Rules};
 use radin::{Ctx, Host, Out};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/prompt")
@@ -56,7 +57,28 @@ fn render_libs(dir: &Path, host: Host) {
 }
 
 /// The repo the golden prompts were generated from by the retired bash script, built with the same commits and dates.
+fn golden_repo(proj: &Path) {
+    cli::git(proj, &["init", "-q", "-b", "main"]);
+    fs::write(proj.join(".gitignore"), ".radin/\n").unwrap();
+    cli::git(proj, &["add", ".gitignore"]);
+    commit(proj, &["--allow-empty", "-m", "init"], 1);
+    fs::write(proj.join("a.txt"), "1\n").unwrap();
+    cli::git(proj, &["add", "a.txt"]);
+    commit(proj, &["-m", "add a"], 2);
+    let base = cli::git(proj, &["rev-parse", "HEAD"]);
+    let ns = proj.join(".radin");
+    fs::create_dir_all(ns.join("plans")).unwrap();
+    fs::create_dir_all(ns.join("state/stash-claims")).unwrap();
+    fs::write(ns.join("plans/t-one.head"), base.trim()).unwrap();
+    fs::write(ns.join("state/stash-claims/t-one"), "x\n").unwrap();
+    fs::write(proj.join("a.txt"), "2\n").unwrap();
+    cli::git(proj, &["add", "a.txt"]);
+    commit(proj, &["-m", "touch a"], 3);
+    cli::git(proj, &["branch", "radin/t-one"]);
+}
+
 fn env(host: Host) -> E {
+    static SEED: OnceLock<PathBuf> = OnceLock::new();
     let t = tempfile::tempdir().unwrap();
     let root = t.path().canonicalize().unwrap();
     let (home, proj) = (root.join("home"), root.join("proj"));
@@ -64,31 +86,15 @@ fn env(host: Host) -> E {
         &home.join(format!(".radin/hosts/{}/lib", host.as_str())),
         host,
     );
-    fs::create_dir_all(&proj).unwrap();
-    cli::git(&proj, &["init", "-q", "-b", "main"]);
-    fs::write(proj.join(".gitignore"), ".radin/\n").unwrap();
-    cli::git(&proj, &["add", ".gitignore"]);
-    commit(&proj, &["--allow-empty", "-m", "init"], 1);
-    fs::write(proj.join("a.txt"), "1\n").unwrap();
-    cli::git(&proj, &["add", "a.txt"]);
-    commit(&proj, &["-m", "add a"], 2);
-    let base = cli::git(&proj, &["rev-parse", "HEAD"]).trim().to_string();
+    common::copy_seed(&SEED, golden_repo, &proj);
     let ns = proj.join(".radin");
-    fs::create_dir_all(ns.join("plans")).unwrap();
-    fs::create_dir_all(ns.join("state/stash-claims")).unwrap();
-    fs::write(ns.join("plans/t-one.head"), &base).unwrap();
-    fs::write(ns.join("state/stash-claims/t-one"), "x\n").unwrap();
-    fs::write(proj.join("a.txt"), "2\n").unwrap();
-    cli::git(&proj, &["add", "a.txt"]);
-    commit(&proj, &["-m", "touch a"], 3);
-    cli::git(&proj, &["branch", "radin/t-one"]);
     E {
         _t: t,
         home,
+        base: fs::read_to_string(ns.join("plans/t-one.head")).unwrap(),
         proj,
         ns,
         host,
-        base,
     }
 }
 

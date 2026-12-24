@@ -696,6 +696,13 @@ fn lane_merge_fast_forwards_one_lane_at_a_time_and_lane_done_frees_the_queue() {
     finish_lane_task(&w, "b-one", "b1.txt");
     w.state(&["lane-queue", "ea"]);
     w.state(&["lane-queue", "eb"]);
+    std::fs::write(ea.join("late.txt"), "not committed\n").unwrap();
+    let r = w.state(&["lane-merge"]);
+    assert_eq!(
+        (r.code, r.err.as_str()),
+        (1, "radin-state: lane ea has uncommitted changes\n")
+    );
+    std::fs::remove_file(ea.join("late.txt")).unwrap();
     let r = w.state(&["lane-merge"]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.out.starts_with("merged\tea\t"), "{}", r.out);

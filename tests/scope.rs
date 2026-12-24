@@ -6,6 +6,7 @@ use cli::git;
 use radin::{Ctx, Host, Out};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 type Cli<'a> = &'a dyn Fn(&Path, &[&str], &str) -> Out;
 
@@ -48,18 +49,22 @@ fn gh_stub(dir: &Path) {
 }
 
 /// main holds two commits; a.txt has three lines.
+fn two_commits(p: &Path) {
+    git(p, &["init", "-q", "-b", "main"]);
+    fs::write(p.join("a.txt"), "1\n2\n3\n").unwrap();
+    git(p, &["add", "a.txt"]);
+    commit(p, "first", "2020-01-01T00:00:00Z");
+    fs::write(p.join("b.txt"), "b\n").unwrap();
+    git(p, &["add", "b.txt"]);
+    commit(p, "second", "2020-01-02T00:00:00Z");
+}
+
 fn w() -> W {
+    static SEED: OnceLock<PathBuf> = OnceLock::new();
     let t = tempfile::tempdir().unwrap();
     let root = t.path().canonicalize().unwrap();
     let p = root.join("proj");
-    fs::create_dir(&p).unwrap();
-    git(&p, &["init", "-q", "-b", "main"]);
-    fs::write(p.join("a.txt"), "1\n2\n3\n").unwrap();
-    git(&p, &["add", "a.txt"]);
-    commit(&p, "first", "2020-01-01T00:00:00Z");
-    fs::write(p.join("b.txt"), "b\n").unwrap();
-    git(&p, &["add", "b.txt"]);
-    commit(&p, "second", "2020-01-02T00:00:00Z");
+    common::copy_seed(&SEED, two_commits, &p);
     gh_stub(&root.join("bin"));
     let path = format!(
         "{}:{}",
