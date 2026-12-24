@@ -62,17 +62,11 @@ Ground rules, applying to every step below:
   step names one, and never commit it. It is the router's state.
 - Explore by this rule:
 
-Explore with these tools, in this order:
-- Load the `codebase-memory-mcp` and `fff` tools with `ToolSearch` before
-  first use.
-- A question about a symbol, its callers, or what a change reaches goes to
-  `codebase-memory-mcp`'s MCP tools. Skip the per-file coverage check that its
-  notes ask for: it costs more than reading the file.
-- A file name, a literal string, a config value or a non-code file goes to
-  `fff`'s MCP tools. Grep is only for a path outside the git repo, which `fff`
-  does not index. Ask for zero context lines when you need only the matches.
-- A graph hit is a pointer: read the file before you cite or edit it. A caller
-  list or an empty result can miss calls, so confirm it with `fff`.
+Load the `fff` tools with `ToolSearch` before first use.
+Search file names, symbols, callers and literal strings with `fff`'s MCP tools.
+Grep is only for a path outside the git repo, which `fff` does not index. Ask
+for zero context lines when you need only the matches. Read the file before you
+cite or edit it.
 
 - Your only stops are the `STATUS:` lines above. Work beyond the task that you think would help goes
   in a `**Fact:**` line, not in the diff. A check red on the base is the

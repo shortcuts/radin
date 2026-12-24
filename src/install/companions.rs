@@ -7,16 +7,13 @@ use std::process::{Command, Stdio};
 const PSTACK_RAW: &str =
     "https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/pstack/skills";
 pub(crate) const PSTACK_SKILLS: [&str; 4] = ["unslop", "technical-writing", "sharpen", "reframe"];
-const CBM_INSTALL: &str = "curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash -s -- --skip-config";
 const CAVEMAN_CODEX: &str = "curl -fsSL https://raw.githubusercontent.com/JuliusBrussee/caveman/main/install.sh | bash -s -- --only codex --non-interactive";
 const PONYTAIL_CODEX: &str =
     "codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail";
 const RTK_CODEX: &str = "rtk init -g --codex";
-const CBM_CODEX: &str = "\"$CBM_BIN\" install -y --clients=codex";
 const CAVEMAN_OPENCODE: &str = "curl -fsSL https://raw.githubusercontent.com/JuliusBrussee/caveman/main/install.sh | bash -s -- --only opencode --non-interactive";
 const PONYTAIL_OPENCODE: &str = "opencode plugin add @dietrichgebert/ponytail";
 const RTK_OPENCODE: &str = "rtk init -g --opencode";
-const CBM_OPENCODE: &str = "\"$CBM_BIN\" install -y --clients=opencode";
 const THERMO_INSTALL: &str = "npx -y skills@latest add \"https://github.com/cursor/plugins/tree/main/cursor-team-kit/skills/thermo-nuclear-code-quality-review\" -g -a claude-code -y";
 const THERMO_RAW: &str = "https://raw.githubusercontent.com/cursor/plugins/refs/heads/main/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md";
 
@@ -51,12 +48,9 @@ struct ToolCfg {
 
 /// Runs a shell command with stdin closed. Returns whether it succeeded and its combined output.
 /// bash with pipefail: a failed `curl` in `curl ... | bash` must fail the install step.
-fn sh(cmd: &str, verbose: bool, cbm_bin: Option<&Path>) -> (bool, String) {
+fn sh(cmd: &str, verbose: bool) -> (bool, String) {
     let mut c = Command::new("bash");
     c.args(["-o", "pipefail"]).stdin(Stdio::null());
-    if let Some(b) = cbm_bin {
-        c.env("CBM_BIN", b);
-    }
     if verbose {
         let ok = c.arg("-c").arg(cmd).status().is_ok_and(|s| s.success());
         return (ok, String::new());
@@ -76,8 +70,8 @@ fn tail20(log: &str) -> String {
     lines[lines.len().saturating_sub(20)..].join("\n")
 }
 
-fn install_tool_job(cfg: &ToolCfg, name: &str, cmd: &str, cbm_bin: Option<&Path>) -> Report {
-    let (ok, log) = sh(cmd, cfg.verbose, cbm_bin);
+fn install_tool_job(cfg: &ToolCfg, name: &str, cmd: &str) -> Report {
+    let (ok, log) = sh(cmd, cfg.verbose);
     if ok {
         return vec![Line::Ok(format!("{name} installed."))];
     }
@@ -129,12 +123,7 @@ impl Session<'_> {
     }
 
     fn install_tool(&self, name: &str, cmd: &str) {
-        let cbm = self.cbm_bin();
-        self.emit(install_tool_job(&self.cfg(), name, cmd, cbm.as_deref()));
-    }
-
-    pub(super) fn cbm_bin(&self) -> Option<PathBuf> {
-        crate::cbm::which(self.c).map(PathBuf::from)
+        self.emit(install_tool_job(&self.cfg(), name, cmd));
     }
 
     fn rtk_cmd(&self, mgr: &str) -> String {
@@ -157,11 +146,7 @@ impl Session<'_> {
             None if self.mise.is_some() => "mise".into(),
             None => "curl".into(),
         };
-        println!(
-            "run {}\nrun {CBM_INSTALL}\nrun {}",
-            self.rtk_cmd(&mgr),
-            self.fff_cmd(&mgr)
-        );
+        println!("run {}\nrun {}", self.rtk_cmd(&mgr), self.fff_cmd(&mgr));
         if self.is_selected("claude") {
             println!("run {THERMO_INSTALL}");
             for n in PSTACK_SKILLS {
@@ -175,7 +160,7 @@ impl Session<'_> {
         }
         if self.is_selected("codex") {
             println!("write {}", self.codex_home.join("AGENTS.md").display());
-            for c in [CAVEMAN_CODEX, PONYTAIL_CODEX, RTK_CODEX, CBM_CODEX] {
+            for c in [CAVEMAN_CODEX, PONYTAIL_CODEX, RTK_CODEX] {
                 println!("run {c}");
             }
             let fff = fff::cli_args("codex", true, fff::BIN).join(" ");
@@ -187,12 +172,7 @@ impl Session<'_> {
             for p in self.opencode_paths() {
                 println!("write {}", p.display());
             }
-            for c in [
-                CAVEMAN_OPENCODE,
-                PONYTAIL_OPENCODE,
-                RTK_OPENCODE,
-                CBM_OPENCODE,
-            ] {
+            for c in [CAVEMAN_OPENCODE, PONYTAIL_OPENCODE, RTK_OPENCODE] {
                 println!("run {c}");
             }
         }
@@ -287,7 +267,7 @@ impl Session<'_> {
     }
 
     fn run_plugin_cmds(&self, cmds: &[String]) -> bool {
-        let (ok, log) = sh(&cmds.join("; "), self.o.verbose, None);
+        let (ok, log) = sh(&cmds.join("; "), self.o.verbose);
         if !ok && !log.is_empty() {
             eprintln!("{}", tail20(&log));
         }
@@ -351,7 +331,7 @@ impl Session<'_> {
         let skills = self.claude.join("skills");
         let skill = skills.join("thermo-nuclear/SKILL.md");
         if self.which("npx").is_some() {
-            let (ok, log) = sh(THERMO_INSTALL, false, None);
+            let (ok, log) = sh(THERMO_INSTALL, false);
             if !ok {
                 eprint!("{log}");
                 return Err(Stop::Fail(1));
@@ -418,8 +398,8 @@ impl Session<'_> {
             .unwrap_or(false)
     }
 
-    /// The pstack fetches and the rtk, codebase-memory-mcp and fff-mcp installs touch disjoint paths and wait on the network, so they run at once.
-    fn rtk_cbm_and_pstack(&mut self) -> Result<(), Stop> {
+    /// The pstack fetches and the rtk and fff-mcp installs touch disjoint paths and wait on the network, so they run at once.
+    fn rtk_fff_and_pstack(&mut self) -> Result<(), Stop> {
         let claude = self.is_selected("claude");
         let tmp = std::env::temp_dir().join(format!("radin-pstack-{}", std::process::id()));
         fs::create_dir_all(&tmp)?;
@@ -427,7 +407,7 @@ impl Session<'_> {
         let rtk = self.rtk_cmd(&self.pkg);
         let fff = self.fff_cmd(&self.pkg);
         let verbose = self.o.verbose;
-        let (mut rtk_r, mut cbm_r, mut fff_r) = (vec![], vec![], vec![]);
+        let (mut rtk_r, mut fff_r) = (vec![], vec![]);
         std::thread::scope(|sc| {
             if claude {
                 for n in PSTACK_SKILLS {
@@ -436,12 +416,9 @@ impl Session<'_> {
                 }
             }
             if !verbose {
-                let a = sc.spawn(|| install_tool_job(&cfg, "rtk", &rtk, None));
-                let b =
-                    sc.spawn(|| install_tool_job(&cfg, "codebase-memory-mcp", CBM_INSTALL, None));
-                let f = sc.spawn(|| install_tool_job(&cfg, fff::BIN, &fff, None));
+                let a = sc.spawn(|| install_tool_job(&cfg, "rtk", &rtk));
+                let f = sc.spawn(|| install_tool_job(&cfg, fff::BIN, &fff));
                 rtk_r = a.join().unwrap_or_default();
-                cbm_r = b.join().unwrap_or_default();
                 fff_r = f.join().unwrap_or_default();
             }
         });
@@ -458,18 +435,16 @@ impl Session<'_> {
         }
         if verbose {
             self.install_tool("rtk", &rtk);
-            self.install_tool("codebase-memory-mcp", CBM_INSTALL);
             self.install_tool(fff::BIN, &fff);
         } else {
             self.emit(rtk_r);
-            self.emit(cbm_r);
             self.emit(fff_r);
         }
         let _ = fs::remove_dir(&tmp);
         Ok(())
     }
 
-    fn agent_hosts(&self, host: &str, steps: [(&str, &str); 4]) {
+    fn agent_hosts(&self, host: &str, steps: [(&str, &str); 3]) {
         let cli = super::assets::host(host).unwrap().3;
         if self.which(cli).is_none() {
             return;
@@ -482,14 +457,6 @@ impl Session<'_> {
         } else {
             self.ui.warn(&format!(
                 "rtk not found: skipping rtk init for {}.",
-                if host == "codex" { "Codex" } else { host }
-            ));
-        }
-        if self.cbm_bin().is_some() {
-            self.install_tool(&tag("codebase-memory-mcp"), steps[3].1);
-        } else {
-            self.ui.warn(&format!(
-                "codebase-memory-mcp not found: skipping its {} config.",
                 if host == "codex" { "Codex" } else { host }
             ));
         }
@@ -592,7 +559,7 @@ impl Session<'_> {
         if self.is_selected("claude") {
             self.thermo()?;
         }
-        self.rtk_cbm_and_pstack()?;
+        self.rtk_fff_and_pstack()?;
         if self.is_selected("claude") {
             for (name, id, src) in PLUGINS {
                 self.install_plugin(name, id, src);
@@ -617,7 +584,6 @@ impl Session<'_> {
                     ("caveman", CAVEMAN_CODEX),
                     ("ponytail", PONYTAIL_CODEX),
                     ("rtk", RTK_CODEX),
-                    ("cbm", CBM_CODEX),
                 ],
             );
         }
@@ -633,7 +599,6 @@ impl Session<'_> {
                     ("caveman", CAVEMAN_OPENCODE),
                     ("ponytail", PONYTAIL_OPENCODE),
                     ("rtk", RTK_OPENCODE),
-                    ("cbm", CBM_OPENCODE),
                 ],
             );
             self.opencode_allow_rule()?;
@@ -646,7 +611,7 @@ impl Session<'_> {
             self.agents_owned = m.agents_skills.clone();
         }
         if self.is_selected("codex") && self.which("codex").is_some() {
-            self.ui.info("Codex: open /hooks and trust the new hooks once (caveman, ponytail, rtk, codebase-memory-mcp). radin cannot do this for you.");
+            self.ui.info("Codex: open /hooks and trust the new hooks once (caveman, ponytail, rtk). radin cannot do this for you.");
         }
         for host in ["claude", "codex", "opencode"] {
             if self.is_selected(host) {
@@ -655,7 +620,7 @@ impl Session<'_> {
                 self.fff_owned.push(format!("fff:{host}"));
             }
         }
-        self.wire_cbm();
+        self.allow_reads();
         self.wire_comment_hook();
         Ok(())
     }

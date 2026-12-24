@@ -80,7 +80,6 @@ fn fresh_install_writes_layout_manifest_and_matching_digests() {
     assert_eq!(m["cli_on_path"], true);
     assert_eq!(m["claude_md_guidance"], true);
     assert_eq!(m["companion_tools"]["rtk"], true);
-    assert_eq!(m["companion_tools"]["codebase-memory-mcp"], false);
     assert!(strs(&m, "hostlib").contains(&"radin-run.md".into()));
     assert!(strs(&m, "skills").contains(&"thermo-nuclear".into()));
     assert!(!s.read(".radin/manifest.json").contains("headroom"));
@@ -483,7 +482,6 @@ fn update_upgrades_present_companions() {
     let s = Sandbox::new();
     assert_eq!(s.install(&["--yes"]).code, 0);
     s.add("rtk");
-    s.add("codebase-memory-mcp");
     let list: String = [
         "caveman@caveman",
         "ponytail@ponytail",
@@ -515,8 +513,8 @@ fn a_foreign_cli_link_stays_and_present_tools_reinstall() {
     let s = Sandbox::new();
     s.put(".local/bin/radin", "someone else's");
     s.add("rtk");
-    s.add("codebase-memory-mcp");
-    let r = s.run_env(&["install", "--yes"], "", &[("MOCK_CBM", "fail-install")]);
+    s.put(".radin/cbm-wired.stamp", "1.0");
+    let r = s.run_env(&["install", "--yes"], "", &[]);
     let o = r.all();
     assert_eq!(r.code, 0, "{o}");
     assert_eq!(s.read(".local/bin/radin"), "someone else's");
@@ -524,11 +522,10 @@ fn a_foreign_cli_link_stays_and_present_tools_reinstall() {
     assert!(s.log("brew").contains("install rtk"));
     assert!(s.log("npx").contains("skills@latest add"));
     assert!(
-        o.contains("codebase-memory-mcp configuration failed -- radin itself is unaffected."),
+        o.contains("radin no longer uses codebase-memory-mcp."),
         "{o}"
     );
-    assert!(o.contains("cbm-config.log") && !o.contains("OpenCode:"));
-    assert!(s.read(".radin/cbm-config.log").contains("OpenCode:"));
+    assert!(!s.p(".radin/cbm-wired.stamp").exists());
     assert_eq!(s.manifest()["cli_on_path"], false);
 }
 
@@ -1012,28 +1009,4 @@ fn step_total_matches_the_step_calls() {
         .parse()
         .unwrap();
     assert_eq!(calls, total);
-}
-
-#[test]
-fn a_partial_cbm_wiring_warns_that_hooks_and_mcp_entry_are_in_place() {
-    let s = Sandbox::new();
-    s.add("codebase-memory-mcp");
-    let r = s.run_env(
-        &["install", "--yes"],
-        "",
-        &[("MOCK_CBM", "fail-after-wiring")],
-    );
-    let o = r.all();
-    assert_eq!(r.code, 0, "{o}");
-    assert!(
-        o.contains("reported a failure while configuring Claude Code"),
-        "{o}"
-    );
-    assert!(o.contains("cbm-config.log") && !o.contains("wired: skill"));
-    assert!(s
-        .read(".radin/cbm-config.log")
-        .lines()
-        .any(|l| l.starts_with("PARTIAL ")));
-    assert_eq!(s.manifest()["cbm_agent_config"], true);
-    assert!(!s.p(".radin/cbm-wired.stamp").exists());
 }

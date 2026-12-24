@@ -73,7 +73,7 @@ impl Session<'_> {
         }
     }
 
-    /// Goes in after the companions: plugin add and cbm both write opencode's global config.
+    /// Goes in after the companions: plugin add and rtk both write opencode's global config.
     pub(super) fn opencode_allow_rule(&mut self) -> Result<(), Stop> {
         let f = self.opencode_config.clone();
         fs::create_dir_all(&self.rh)?;

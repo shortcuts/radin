@@ -13,15 +13,10 @@ quote its output, and delete it. `[measured]` then names the probe.
 Prefer primary sources on this machine over recollection. Explore by this
 rule:
 
-Explore with these tools, in this order:
-- A question about a symbol, its callers, or what a change reaches goes to
-  `codebase-memory-mcp`'s MCP tools. Skip the per-file coverage check that its
-  notes ask for: it costs more than reading the file.
-- A file name, a literal string, a config value or a non-code file goes to
-  `fff`'s MCP tools. Grep is only for a path outside the git repo, which `fff`
-  does not index. Ask for zero context lines when you need only the matches.
-- A graph hit is a pointer: read the file before you cite or edit it. A caller
-  list or an empty result can miss calls, so confirm it with `fff`.
+Search file names, symbols, callers and literal strings with `fff`'s MCP tools.
+Grep is only for a path outside the git repo, which `fff` does not index. Ask
+for zero context lines when you need only the matches. Read the file before you
+cite or edit it.
 
 You are a leaf: no user, no question tool, no sub-agent of your own. A skill
 that asks a human, or spawns and waits, hangs the router: invoke none. One that

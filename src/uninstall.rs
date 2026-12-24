@@ -1,7 +1,7 @@
 use crate::doctor::which;
 use crate::manifest::Manifest;
 use crate::shipped::shipped;
-use crate::{cbm, hook, jsonedit, Ctx, Out};
+use crate::{allow, hook, jsonedit, Ctx, Out};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs;
@@ -291,7 +291,6 @@ impl U<'_, '_> {
         };
         for (n, how) in [
             ("rtk", rtk.as_str()),
-            ("codebase-memory-mcp", "codebase-memory-mcp uninstall"),
             ("fff-mcp", fff_rm.as_str()),
             ("headroom", headroom),
             ("caveman", "claude plugin uninstall caveman@caveman"),
@@ -312,10 +311,9 @@ impl U<'_, '_> {
             .is_ok_and(|t| t.contains("<!-- codebase-memory-mcp MCP tools -->"))
         {
             self.line(&format!(
-                "  {claude}/CLAUDE.md keeps the codebase-memory-mcp section written by radin hooks -- delete it by hand"
+                "  {claude}/CLAUDE.md keeps the codebase-memory-mcp section an older radin wrote -- delete it by hand"
             ));
         }
-        self.line("  Any <repo-root>/.mcp.json entry for codebase-memory-mcp -- per-repo config, delete it by hand");
         if self.rh.join("backups").is_dir() {
             self.line(&format!(
                 "  {rh}/backups holds copies of your settings.json -- your data, your call"
@@ -372,7 +370,7 @@ impl U<'_, '_> {
             if self.dry {
                 self.line("  WOULD REMOVE the Read(.../.radin/**) rules");
             } else {
-                let (code, out, err) = cbm::unallow(self.c);
+                let (code, out, err) = allow::unallow(self.c);
                 self.out.push_str(&out);
                 self.err.push_str(&err);
                 if code != 0 {

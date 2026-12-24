@@ -252,7 +252,7 @@ fn companion_tools_are_informational() {
     let r = w.doctor();
     assert_eq!(r.code, 0);
     assert!(r.out.contains("\n  rtk                  found\n"));
-    assert!(r.out.contains("\n  codebase-memory-mcp  not found\n"));
+    assert!(r.out.contains("\n  fff-mcp              not found\n"));
     assert!(r.out.contains("\n  fff server (claude)  not found\n"));
     put(&w.p(".claude.json"), "{\"mcpServers\":{\"fff\":{}}}\n");
     let r = w.doctor();
@@ -301,27 +301,6 @@ fn doctor_writes_nothing() {
     let before = (snap(&w.home), snap(&w.work));
     assert_eq!(w.doctor().code, 0);
     assert_eq!(before, (snap(&w.home), snap(&w.work)));
-}
-
-#[test]
-fn cbm_hooks_in_settings_are_reported_ok() {
-    let w = w();
-    w.install_all_expected();
-    w.mock("codebase-memory-mcp", "exit 0\n");
-    put(
-        &w.p(".claude/settings.json"),
-        &format!(
-            "{{\"hooks\":{{\"SessionStart\":[{{\"hooks\":[{{\"type\":\"command\",\"command\":\"{}/codebase-memory-mcp\"}}]}}]}}}}\n",
-            w.bin.display()
-        ),
-    );
-    let r = w.doctor();
-    assert_eq!(r.code, 0, "{}", r.out);
-    assert!(r.out.contains(&format!(
-        "  OK       hooks in {}/.claude/settings.json\n",
-        w.home.display()
-    )));
-    assert!(r.out.contains("  MISSING  MCP server entry"));
 }
 
 #[test]

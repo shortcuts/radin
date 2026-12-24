@@ -1,6 +1,6 @@
 use crate::manifest::Manifest;
 use crate::shipped::{shipped, Shipped};
-use crate::{cbm, jsonedit, Ctx, Out};
+use crate::{jsonedit, Ctx, Out};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::fs;
@@ -507,7 +507,11 @@ impl Doctor<'_, '_> {
             self.line("  OK       no settings.json, no hooks to check");
             return;
         }
-        let (code, dead, _) = jsonedit::dead_hooks(&cbm::jctx(self.c), &settings.to_string_lossy());
+        let jctx = jsonedit::Ctx {
+            home: Some(self.c.home.to_string_lossy().into_owned()),
+            path: (self.c.env)("PATH"),
+        };
+        let (code, dead, _) = jsonedit::dead_hooks(&jctx, &settings.to_string_lossy());
         if code == 0 {
             self.line("  OK       every hook command resolves");
             return;
@@ -556,31 +560,6 @@ impl Doctor<'_, '_> {
             } else {
                 self.found(&name, found);
             }
-        }
-    }
-
-    fn cbm_wiring(&mut self) {
-        self.line("\ncodebase-memory-mcp wiring (informational):");
-        let has = |p: &Path| fs::read_to_string(p).is_ok_and(|t| t.contains("codebase-memory-mcp"));
-        let settings = self.claude.join("settings.json");
-        if has(&settings) {
-            self.line(&format!("  OK       hooks in {}", settings.display()));
-        } else {
-            self.line(&format!(
-                "  MISSING  hooks in {} (re-run install.sh, or radin hooks all)",
-                settings.display()
-            ));
-        }
-        if has(&self.home.join(".claude.json")) || has(&self.c.cwd.join(".mcp.json")) {
-            self.line("  OK       MCP server entry (user scope or this repo)");
-        } else {
-            self.line("  MISSING  MCP server entry -- re-run install.sh, or radin hooks mcp here");
-        }
-        if self.rh.join("backups").is_dir() {
-            self.line(&format!(
-                "  OK       config snapshots in {}/backups",
-                self.rh.display()
-            ));
         }
     }
 
@@ -689,7 +668,7 @@ impl Doctor<'_, '_> {
             self.check_opencode();
         }
         self.line("\nCompanion tools (optional, advisory-only):");
-        for t in ["rtk", "codebase-memory-mcp", "fff-mcp"] {
+        for t in ["rtk", "fff-mcp"] {
             self.found(t, which(self.c, t).is_some());
         }
         self.fff_servers();
@@ -709,9 +688,6 @@ impl Doctor<'_, '_> {
         }
         if !self.m.agents_clis.is_empty() {
             self.agents_companions();
-        }
-        if claude && cbm::which(self.c).is_some() {
-            self.cbm_wiring();
         }
         self.out.push('\n');
     }

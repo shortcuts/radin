@@ -124,7 +124,6 @@ configures it, and names it in the loop. It forks none of them.
 | [rtk](https://github.com/rtk-ai/rtk) | Shortens the output of dev commands before the model reads it |
 | [caveman](https://github.com/JuliusBrussee/caveman) | Terse agent prose, 8.5% fewer output tokens in [JetBrains' paired test](https://blog.jetbrains.com/ai/2026/07/speak-to-ai-agents-like-cavemen-tosave-tokens/) |
 | [ponytail](https://github.com/DietrichGebert/ponytail) | Makes the agent write the smallest change that works |
-| [codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | Indexes the repo into a graph, so the agent asks instead of grepping |
 | [fff](https://github.com/dmtrKovalenko/fff) | Fast file and literal search as MCP tools, in place of Grep |
 | [thermo-nuclear](https://github.com/cursor/plugins/tree/main/cursor-team-kit/skills/thermo-nuclear-code-quality-review) | Strict maintainability review |
 | [mattpocock-skills](https://github.com/mattpocock/skills) | Interviewing, research, diagnosis and design skills |

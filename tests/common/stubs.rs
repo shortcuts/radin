@@ -2,7 +2,7 @@
 //! One `/bin/sh` script stands in for every command the installer reaches for, so no test touches the network or a real device setup.
 //!
 //! The script logs `"$*"` to `$MOCK_LOG_DIR/<name>.log` and obeys:
-//! `MOCK_FAIL` (names that exit 1), `MOCK_NPX` (`fail`), `MOCK_CBM` (`fail-install`, `fail-after-wiring`),
+//! `MOCK_FAIL` (names that exit 1), `MOCK_NPX` (`fail`),
 //! `MOCK_CLAUDE_LIST` (file that `claude plugin list` prints), `MOCK_CURL` (`pstack-fail`),
 //! `claude` and `codex` `mcp get` (exits 1 until `mcp add` creates `$MOCK_BIN/.mcp-<name>`),
 //! `MOCK_CURL_FAIL` (curl exits 1 when an argument contains it).
@@ -54,24 +54,6 @@ claude | codex)
 	"mcp add") touch "$MOCK_BIN/.mcp-$me" ;;
 	"mcp remove") rm -f "$MOCK_BIN/.mcp-$me" ;;
 	esac
-	;;
-codebase-memory-mcp)
-	if [ "${MOCK_CBM:-}" = fail-after-wiring ]; then
-		case " $* " in *" install "*)
-			mkdir -p "$HOME/.claude"
-			printf '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"%s/codebase-memory-mcp hook"}]}]}}\n' "$MOCK_BIN" >"$HOME/.claude/settings.json"
-			printf '{"mcpServers":{"codebase-memory-mcp":{"command":"%s/codebase-memory-mcp"}}}\n' "$MOCK_BIN" >"$HOME/.claude.json"
-			exit 1
-			;;
-		esac
-	fi
-	if [ "${MOCK_CBM:-}" = fail-install ]; then
-		case " $* " in *" install "*)
-			printf 'Claude Code:\n  hooks: SessionStart (MCP usage reminder on startup)\nOpenCode:\n  mcp: /dev/null/opencode.json\n'
-			exit 1
-			;;
-		esac
-	fi
 	;;
 esac
 exit 0
@@ -194,7 +176,6 @@ impl Sandbox {
             "HOMEBREW_NO_AUTO_UPDATE",
             "MOCK_FAIL",
             "MOCK_NPX",
-            "MOCK_CBM",
             "MOCK_CLAUDE_LIST",
             "MOCK_CURL",
             "MOCK_CURL_FAIL",

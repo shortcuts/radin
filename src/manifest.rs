@@ -34,7 +34,6 @@ pub struct Manifest {
     pub codex_guidance: bool,
     pub opencode_guidance: bool,
     pub opencode_allow: String,
-    pub cbm_agent_config: bool,
     pub cli_on_path: bool,
     pub hosts: Vec<String>,
     pub agents_clis: Vec<String>,
@@ -102,7 +101,6 @@ impl Manifest {
         o += &b("codex_guidance", self.codex_guidance);
         o += &b("opencode_guidance", self.opencode_guidance);
         o += &s("opencode_allow", &self.opencode_allow);
-        o += &b("cbm_agent_config", self.cbm_agent_config);
         o += &b("cli_on_path", self.cli_on_path);
         o += &a("hosts", &self.hosts);
         o += &a("agents_clis", &self.agents_clis);
@@ -191,8 +189,8 @@ mod tests {
             .lines()
             .filter_map(|l| l.strip_prefix("  \"")?.split('"').next())
             .collect();
-        assert_eq!(keys.len(), 33);
+        assert_eq!(keys.len(), 32);
         assert_eq!(&keys[..3], ["manifest_version", "version", "installed_at"]);
-        assert_eq!(&keys[30..], ["companion_tools", "files", "backups"]);
+        assert_eq!(&keys[29..], ["companion_tools", "files", "backups"]);
     }
 }

@@ -61,21 +61,9 @@ The installer checks every skill and lib file it writes against `~/.radin/manife
 
 `--dry-run` prints `conflict`, `keep` and `backup` lines for the same cases and writes nothing.
 
-## Repair hooks after a companion update
-
-After `codebase-memory-mcp update`, run:
-
-```sh
-radin repair
-```
-
-That update reruns a config write that drops other tools' hooks. `radin repair` restores them.
-radin keeps a snapshot of `~/.claude/settings.json` and `~/.claude.json` in
-`~/.radin/backups/` and never deletes one.
-
 ## Uninstall radin
 
 Run `/radin-uninstall`, or `radin uninstall`. It removes radin's files from every installed host in one run, strips the radin block from each `CLAUDE.md` and `AGENTS.md`, and removes the opencode allow rule.
 It keeps a file you edited since install. `radin uninstall --dry-run` lists every action and changes nothing. `radin uninstall --force` removes the edited files too.
 Companion tools and `~/.radin/backups` stay.
-To remove codebase-memory-mcp's own changes, run `codebase-memory-mcp uninstall`.
+An older radin installed codebase-memory-mcp. radin no longer uses it. To remove it, run `codebase-memory-mcp uninstall`.

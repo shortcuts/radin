@@ -21,7 +21,6 @@
   "codex_guidance": false,
   "opencode_guidance": false,
   "opencode_allow": "",
-  "cbm_agent_config": true,
   "cli_on_path": false,
   "hosts": ["claude", "agents"],
   "agents_clis": [],

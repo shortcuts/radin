@@ -5,7 +5,7 @@ radin is a Claude Code plugin of skills, a CLI, and install glue.
 ## Hard rules
 
 - **Rust, one binary.** Every deterministic behavior is a `radin` subcommand in `src/`. `install.sh` stays POSIX `sh`, because it runs before the binary exists. Resolve tools with `command -v` or `brew shellenv`. Branch only where a tool differs (`md5` versus `md5sum`).
-- **`~/.claude` is not ours.** `~/.radin` is. `radin install` writes `.txt` only under `~/.radin/lib` and `.md` only under `~/.radin/hosts/<host>/lib`. It copies only radin's own named files, plus the directories they need. It never deletes with a wildcard or overwrites a file radin does not ship. Read [the twelve exceptions](docs/agents/DECISIONS.md#writes-outside-radin) before you change `install`, `wire`, `update` or `uninstall` code. Call out every `install.sh` edit. It is a stub that fetches the release installer and runs `radin install`.
+- **`~/.claude` is not ours.** `~/.radin` is. `radin install` writes `.txt` only under `~/.radin/lib` and `.md` only under `~/.radin/hosts/<host>/lib`. It copies only radin's own named files, plus the directories they need. It never deletes with a wildcard or overwrites a file radin does not ship. Read [the eleven exceptions](docs/agents/DECISIONS.md#writes-outside-radin) before you change `install`, `update` or `uninstall` code. Call out every `install.sh` edit. It is a stub that fetches the release installer and runs `radin install`.
 - **Companion install is advisory.** A failed install prints a warning and the run continues. The installer asks for the hosts, the sub-agent models, the lane cap and the package manager that installs the companions (`brew`, `mise`, or `curl`). radin adds no package manager the user has not already run.
 - **Tests never touch the real device setup.** No test reads or writes the real `~/.claude`, `~/.config/.claude`, `~/.claude.json`, `~/.codex`, `~/.config/opencode`, the `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `OPENCODE_CONFIG` target or the keychain. Tests use mocks and stubs under an isolated `HOME`, `XDG_CONFIG_HOME` and `CODEX_HOME`.
 
@@ -22,7 +22,7 @@ Every hard rule has a row in [the enforcer table](docs/agents/enforcers.md): the
 | Anything deterministic (install, update, doctor, uninstall, backlog, state, TUI) | A `radin` subcommand in `src/`, never a skill. |
 | Backlog loop of `radin-batch` and `radin-do` | `lib/radin-run.md`. |
 | Rare-need part of `radin-batch` | `lib/radin-batch-*.md`, read on demand. |
-| A constraint, a decision, or a rule with its reason | `docs/agents/DECISIONS.md`, one bullet: the rule, then `**Why:**`. No layout, verb list or format table: the code and the graph hold those. |
+| A constraint, a decision, or a rule with its reason | `docs/agents/DECISIONS.md`, one bullet: the rule, then `**Why:**`. No layout, verb list or format table: the code holds those. |
 | A skill's flow, a `radin-run.md` phase, a leaf step, or a task status | `docs/agents/lifecycle/*.mmd`, then `make diagrams` ([diagrams](docs/agents/lifecycle.md)). Commit the `.mmd` and `.svg` together. |
 | The README screenshot | `make screenshot`, then commit `docs/img/tui.svg`. |
 | What ships, a renamed or removed skill or lib file | `SHIPPED`; `cargo test --test shipped` names any step you missed ([how](docs/agents/DECISIONS.md#platform-and-install)). |
@@ -84,17 +84,14 @@ When a shipped tool does a job, name that tool. Never write a radin version. Nam
 | Minimal change · quality review · debt ledger | `/ponytail:ponytail` · `-review`/`-audit` · `-debt` |
 | Maintainability review · commit message | `/thermo-nuclear` · `/caveman:caveman-commit` |
 | Implementation discipline | `/caveman:surgical-patch` (fix), `safe-refactor`, `lean-build` (feat) |
-| Code structure questions | codebase-memory-mcp's MCP tools |
 | File and literal search | `fff`'s MCP tools |
 | Output compression | `rtk` |
 | Agent-doc writing rules | `/mattpocock-skills:writing-for-agents` |
 | Prompt and harness audit for current models | `/claude-api prompt-audit` · `harness-audit` (claude host) |
 
-The graph tool name lives in one file and must exist in the upstream table ([which files, and the pointer rule](docs/agents/DECISIONS.md#limits-of-the-codebase-memory-mcp-bracket)).
-
 ## Decisions that look like bugs
 
-Before you "fix" the run loop, lanes, the TUI order or `radin wire`, read [decisions that look like bugs](docs/agents/DECISIONS.md#decisions-that-look-like-bugs).
+Before you "fix" the run loop, lanes or the TUI order, read [decisions that look like bugs](docs/agents/DECISIONS.md#decisions-that-look-like-bugs).
 
 ## Context budget
 

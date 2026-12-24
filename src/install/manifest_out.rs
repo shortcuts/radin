@@ -87,10 +87,6 @@ impl Session<'_> {
         let companion = {
             let mut m = Map::new();
             m.insert("rtk".into(), self.which("rtk").is_some().into());
-            m.insert(
-                "codebase-memory-mcp".into(),
-                self.cbm_bin().is_some().into(),
-            );
             for (name, id, _) in [
                 ("caveman", "caveman@caveman", ()),
                 ("ponytail", "ponytail@ponytail", ()),
@@ -143,7 +139,6 @@ impl Session<'_> {
             } else {
                 self.opencode_allow.clone()
             },
-            cbm_agent_config: sel("claude", self.cbm_cfg, prev.cbm_agent_config),
             cli_on_path: self.cli_on_path,
             hosts,
             agents_clis,

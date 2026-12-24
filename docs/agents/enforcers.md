@@ -8,7 +8,7 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | Rust style and lint | `make lint` and `make check` (`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `shellcheck` and `shfmt` on `install.sh`) | None. |
 | `install.sh` is the only shell file and has no `uname` branch | `tests/lints.rs` shell lint (`*.sh` at the root, in `src/`, `lib/`, `skills/`, `hosts/`, `scripts/`) | A runtime OS branch written without `uname`; review only. |
 | A skill description is a trigger | `tests/lints.rs` trigger lint (starts "Use for" or "Apply when") | Whether the trigger phrases match real asks; review only. |
-| `~/.claude` ownership | `tests/cbm_config.rs` and `src/cbm/config.rs` (`allow` keeps foreign rules, follows a symlink, `unallow` removes only radin's), `tests/install_*.rs` ("never overwrites a skill radin did not install", the agents companion skill cases), `SHIPPED` (install copies and uninstall removes only listed names) | Foreign content in the `CLAUDE.md` block and settings restore is untested. |
+| `~/.claude` ownership | `src/allow.rs` (`allow` keeps foreign rules, follows a symlink, `unallow` removes only radin's), `tests/install_*.rs` ("never overwrites a skill radin did not install", the agents companion skill cases), `SHIPPED` (install copies and uninstall removes only listed names) | Foreign content in the `CLAUDE.md` block is untested. |
 | Migration of `~/.claude/.radin` aborts before any write | `tests/install_*.rs` (foreign `~/.radin`, failed `mv`, leftover staging directory, half-migrated, symlinked `~/.claude`, old updater) | An interrupted copy on a real second device is untested. |
 | Rendered `.md` only under `~/.radin/hosts/<host>/lib` | `tests/install_*.rs` layout test, `tests/shipped.rs` (`lib` versus `hostlib` kinds) | None. |
 | One list of shipped files | `tests/shipped.rs`, run by `make check` | README row text is hand-written. |
@@ -18,7 +18,7 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | Install changes only paths radin owns | `tests/install_*.rs` (the unowned, edited and `--force` tests) | A foreign file inside a radin skill directory is overlaid, not checked. |
 | A forbid hit stops one host | `tests/install_*.rs` (the claude and agents render-failure tests) | None. |
 | Companion install is advisory | `tests/install_*.rs` ("a failing companion tool...") | None. |
-| One owner per delegation | `tests/lints.rs` (every name resolves) | Nothing for "one file per delegation" and graph tool names; review only. |
+| One owner per delegation | `tests/lints.rs` (every name resolves) | Nothing for "one file per delegation"; review only. |
 | One owner per prose rule | `LEAF_CONTRACT`, `EXPLORE_RULE`, `OPEN_DECISIONS_RULE` and `PLANNING_RULE` tokens, `tests/lints.rs` (new verbatim sentence copy) | A paraphrase or contradiction; review only. |
 | Name each companion directly, no guard or escape clause | `tests/lints.rs` guard phrases | A paraphrase escapes the phrase list. |
 | A test must be able to fail | `tests/lints.rs` bare `! cmd` lint | Other vacuous patterns; review only. |

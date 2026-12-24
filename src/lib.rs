@@ -1,5 +1,5 @@
+pub mod allow;
 pub mod backlog;
-pub mod cbm;
 pub mod context;
 pub mod doctor;
 pub mod eval;
@@ -45,7 +45,7 @@ pub const SUBCOMMANDS: [&str; 16] = [
     "repair",
 ];
 
-pub const USAGE: &str = "usage: radin [--host claude|agents] <backlog|state|scope|prompt|stats|context|telemetry|eval|hooks|hook|wire|repair|install|update|doctor|uninstall> [args]\n\
+pub const USAGE: &str = "usage: radin [--host claude|agents] <backlog|state|scope|prompt|stats|context|telemetry|eval|hook|install|update|doctor|uninstall> [args]\n\
 With no subcommand on a terminal, radin opens the TUI; \"radin help\" prints this text.\n\
 Each subcommand prints its own usage when run with no arguments.\n";
 
@@ -178,10 +178,7 @@ pub fn run_in(
         Some("update") => install::run_update(&ctx(), &rest[1..]),
         Some("doctor") => doctor::run(&ctx(), &rest[1..]),
         Some("uninstall") => uninstall::run(&ctx(), &rest[1..]),
-        Some("hooks") => cbm::run_hooks(&ctx(), &rest[1..]),
         Some("hook") => hook::run(&ctx(), &rest[1..]),
-        Some("wire") => cbm::run_wire(&ctx()),
-        Some("repair") => cbm::run_repair(&ctx()),
         Some(_) => fail(1, USAGE.to_string()),
     }
 }

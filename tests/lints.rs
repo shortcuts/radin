@@ -58,7 +58,7 @@ fn prose_files(root: &Path) -> Vec<String> {
 }
 
 fn lint_guard(root: &Path) -> Vec<String> {
-    let comp = "caveman|ponytail|rtk|thermo|mattpocock|codebase-memory|graph tool";
+    let comp = "caveman|ponytail|rtk|thermo|mattpocock";
     let guard = re(&format!(
         "(?i)command -v|if (it|the|that|a)[^.]{{0,40}}(is|are) (installed|wired|available|present)|(unavailable|not installed|absent|missing|without)[^.]{{0,50}}({comp})|({comp}|graph)[^.]{{0,50}}(unavailable|not installed|absent|is missing|when absent)"
     ));

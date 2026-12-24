@@ -38,7 +38,7 @@ The worker that writes a diff is a weak reviewer of it. radin checks work at fou
 1. **Plan time.** radin lints a plan for missing sections before a task uses it.
    Plans are written one task at a time, because a plan for the whole backlog goes stale
    when an earlier commit changes the tree.
-2. **Task time.** The worker picks its checks from what its diff reaches in the code graph.
+2. **Task time.** The worker picks its checks from what its diff reaches.
    A failing check gets three rounds before radin marks the task `FAILED`.
 3. **Merge time.** After a parallel lane merges, a gate runs the checks that the merged files reach.
    A red check gets a fix, never a revert. A high-risk lane gets its review here.
@@ -71,7 +71,4 @@ what each tool measured on your machine.
 
 - `unslop`, `technical-writing` and, on Codex and opencode, the companion skills are fetched unpinned on every install and update.
   An upstream edit changes agent behavior without review.
-- A code graph answer is a pointer, never proof that something does not exist. Read the file before you edit it.
-- `codebase-memory-mcp update` rewrites config and can drop other tools' hooks.
-  radin snapshots the config first and `radin repair` restores the hooks.
 - No one reviews a task until the gate runs. One review per session costs less than a reviewer per task.

@@ -72,8 +72,8 @@ fn agents_skills(s: &Sandbox) -> Vec<String> {
 }
 
 #[test]
-fn codex_runs_the_four_companion_steps_and_prints_the_hooks_trust_step() {
-    let s = with(&["codex", "rtk", "codebase-memory-mcp", "fff-mcp"]);
+fn codex_runs_the_companion_steps_and_prints_the_hooks_trust_step() {
+    let s = with(&["codex", "rtk", "fff-mcp"]);
     let r = run(&s, &["--only", "codex"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     let fff = format!(
@@ -89,18 +89,13 @@ fn codex_runs_the_four_companion_steps_and_prints_the_hooks_trust_step() {
     ));
     assert!(has_line(&s, "codex", "plugin add ponytail@ponytail"));
     assert!(has_line(&s, "rtk", "init -g --codex"));
-    assert!(has_line(
-        &s,
-        "codebase-memory-mcp",
-        "install -y --clients=codex"
-    ));
     assert!(s.log("curl").contains("caveman/main/install.sh"));
     assert!(r.all().contains("open /hooks and trust the new hooks"));
 }
 
 #[test]
 fn codex_agents_block_is_neutral_written_once_and_keeps_foreign_content() {
-    let s = with(&["codex", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["codex", "rtk"]);
     s.put(
         ".codex/AGENTS.md",
         "user text\n<!-- rtk:begin -->\nrtk block\n<!-- rtk:end -->\n",
@@ -121,7 +116,7 @@ fn codex_agents_block_is_neutral_written_once_and_keeps_foreign_content() {
 
 #[test]
 fn a_failing_codex_companion_warns_exits_zero_and_still_writes_the_block() {
-    let s = with(&["codex", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["codex", "rtk"]);
     let r = run(&s, &["--only", "codex"], &[("MOCK_FAIL", "codex")]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.all().contains("ponytail-codex install failed"));
@@ -134,7 +129,7 @@ fn a_failing_codex_companion_warns_exits_zero_and_still_writes_the_block() {
 
 #[test]
 fn a_missing_codex_cli_skips_the_steps_warns_and_still_writes_the_block() {
-    let s = with(&["rtk", "codebase-memory-mcp"]);
+    let s = with(&["rtk"]);
     let r = run(&s, &["--only", "codex"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.all().contains("codex CLI not found"));
@@ -146,7 +141,7 @@ fn a_missing_codex_cli_skips_the_steps_warns_and_still_writes_the_block() {
 
 #[test]
 fn codex_hooks_json_is_backed_up_and_config_and_roles_stay_untouched() {
-    let s = with(&["codex", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["codex", "rtk"]);
     s.put(".codex/hooks.json", "{\"hooks\":1}\n");
     s.put(".codex/config.toml", "model = \"x\"\n");
     s.put(".codex/agents/r.toml", "role\n");
@@ -179,7 +174,7 @@ fn codex_hooks_json_is_backed_up_and_config_and_roles_stay_untouched() {
 
 #[test]
 fn codex_dry_run_lists_write_and_run_lines_and_creates_nothing() {
-    let s = with(&["codex", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["codex", "rtk"]);
     let r = run(&s, &["--dry-run", "--only", "codex"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(!s.p(".codex").exists() && s.log("codex").is_empty());
@@ -188,12 +183,12 @@ fn codex_dry_run_lists_write_and_run_lines_and_creates_nothing() {
     assert!(o.contains("run codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail"));
     assert!(o.contains("run rtk init -g --codex"));
     assert!(o.contains("run codex mcp add fff -- fff-mcp --no-update-check"));
-    assert!(o.contains("--only codex --non-interactive") && o.contains("--clients=codex"));
+    assert!(o.contains("--only codex --non-interactive"));
 }
 
 #[test]
 fn only_claude_leaves_codex_and_opencode_alone() {
-    let s = with(&["codex", "opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["codex", "opencode", "rtk"]);
     let r = run(&s, &["--only", "claude"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(!s.p(".codex").exists() && !s.p(".config").exists());
@@ -207,8 +202,8 @@ fn only_claude_leaves_codex_and_opencode_alone() {
 }
 
 #[test]
-fn opencode_writes_seven_agent_files_and_runs_the_four_companion_steps() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp", "fff-mcp"]);
+fn opencode_writes_seven_agent_files_and_runs_the_companion_steps() {
+    let s = with(&["opencode", "rtk", "fff-mcp"]);
     let r = run(&s, &["--only", "opencode"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     let cfg: serde_json::Value =
@@ -242,17 +237,12 @@ fn opencode_writes_seven_agent_files_and_runs_the_four_companion_steps() {
         "plugin add @dietrichgebert/ponytail"
     ));
     assert!(has_line(&s, "rtk", "init -g --opencode"));
-    assert!(has_line(
-        &s,
-        "codebase-memory-mcp",
-        "install -y --clients=opencode"
-    ));
     assert!(s.log("curl").contains("caveman/main/install.sh"));
 }
 
 #[test]
 fn the_opencode_allow_rule_lands_once_keeps_foreign_keys_and_leaves_a_backup() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     s.put(
         ".config/opencode/opencode.json",
         "{\"plugin\":[\"a\"],\"mcp\":{\"x\":{}}}\n",
@@ -289,7 +279,7 @@ fn the_opencode_allow_rule_lands_once_keeps_foreign_keys_and_leaves_a_backup() {
 
 #[test]
 fn a_jsonc_config_or_a_string_external_directory_stays_byte_identical_and_the_rule_is_printed() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     s.put(
         ".config/opencode/opencode.jsonc",
         "{\n  // mine\n  \"plugin\": []\n}\n",
@@ -336,7 +326,7 @@ fn a_jsonc_config_or_a_string_external_directory_stays_byte_identical_and_the_ru
 
 #[test]
 fn opencode_config_takes_the_rule_only_and_xdg_unset_falls_back_to_dot_config() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     s.put("custom.json", "{}\n");
     let c = s.p("custom.json");
     let x = s.p("xdg");
@@ -362,7 +352,7 @@ fn opencode_config_takes_the_rule_only_and_xdg_unset_falls_back_to_dot_config() 
 
 #[test]
 fn the_opencode_agents_block_is_neutral_and_the_manifest_records_the_config() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     s.put(".config/opencode/AGENTS.md", "user text\n");
     run(&s, &["--only", "opencode"], &[]);
     let r = run(&s, &["--only", "opencode"], &[]);
@@ -381,7 +371,7 @@ fn the_opencode_agents_block_is_neutral_and_the_manifest_records_the_config() {
 
 #[test]
 fn a_failing_opencode_companion_warns_exits_zero_and_still_writes_the_files() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     let r = run(&s, &["--only", "opencode"], &[("MOCK_FAIL", "opencode")]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.all().contains("ponytail-opencode install failed"));
@@ -398,7 +388,7 @@ fn a_failing_opencode_companion_warns_exits_zero_and_still_writes_the_files() {
 
 #[test]
 fn a_missing_opencode_cli_skips_the_steps_and_still_writes_files_and_the_rule() {
-    let s = with(&["rtk", "codebase-memory-mcp"]);
+    let s = with(&["rtk"]);
     let r = run(&s, &["--only", "opencode"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(r.all().contains("opencode CLI not found"));
@@ -413,7 +403,7 @@ fn a_missing_opencode_cli_skips_the_steps_and_still_writes_files_and_the_rule() 
 
 #[test]
 fn an_edited_or_foreign_agent_file_is_kept_and_force_backs_it_up_and_replaces_it() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     run(&s, &["--only", "opencode"], &[]);
     let dir = ".config/opencode/agents";
     s.put(&format!("{dir}/radin-execution.md"), "mine\n");
@@ -448,7 +438,7 @@ fn an_edited_or_foreign_agent_file_is_kept_and_force_backs_it_up_and_replaces_it
 
 #[test]
 fn opencode_dry_run_lists_the_writes_and_runs_and_creates_nothing() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     let r = run(&s, &["--dry-run", "--only", "opencode"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert!(!s.p(".config").exists() && s.log("opencode").is_empty());
@@ -474,12 +464,11 @@ fn opencode_dry_run_lists_the_writes_and_runs_and_creates_nothing() {
         r.out.contains("run rtk init -g --opencode")
             && r.out.contains("--only opencode --non-interactive")
     );
-    assert!(r.out.contains("--clients=opencode"));
 }
 
 #[test]
 fn doctor_passes_on_a_fresh_only_opencode_install() {
-    let s = with(&["opencode", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["opencode", "rtk"]);
     let r = run(&s, &["--only", "opencode"], &[]);
     assert_eq!(r.code, 0, "{}", r.all());
     fs::remove_file(s.bin.join("opencode")).unwrap();
@@ -502,7 +491,7 @@ fn a_claude_only_install_fetches_no_agents_companion_skill() {
 
 #[test]
 fn a_failed_companion_skill_download_warns_exits_zero_and_lets_the_other_rows_land() {
-    let s = with(&["codex", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["codex", "rtk"]);
     let r = run(
         &s,
         &["--only", "codex"],
@@ -518,7 +507,7 @@ fn a_failed_companion_skill_download_warns_exits_zero_and_lets_the_other_rows_la
 
 #[test]
 fn update_refetches_an_owned_skill_keeps_one_on_a_failed_refetch_and_leaves_a_foreign_one() {
-    let s = with(&["codex", "rtk", "codebase-memory-mcp"]);
+    let s = with(&["codex", "rtk"]);
     assert_eq!(run(&s, &["--only", "codex"], &[]).code, 0);
     assert_eq!(agents_skills(&s).len(), agents_rows().len());
     s.put(".agents/skills/ponytail/SKILL.md", "stale\n");

@@ -1,5 +1,5 @@
 pub mod assets;
-mod cbm;
+mod claude_settings;
 mod companions;
 pub(crate) use companions::PSTACK_SKILLS;
 pub(crate) mod fff;
@@ -160,7 +160,6 @@ pub(crate) struct Session<'a> {
     codex_guidance: bool,
     opencode_guidance: bool,
     opencode_allow: String,
-    cbm_cfg: bool,
     stamp: String,
 }
 
@@ -219,7 +218,6 @@ impl<'a> Session<'a> {
             codex_guidance: false,
             opencode_guidance: false,
             opencode_allow: String::new(),
-            cbm_cfg: false,
             stamp,
             home,
             o,

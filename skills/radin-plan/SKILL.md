@@ -152,7 +152,7 @@ asserts on), trimmed to the decision-rich part.>
 
 ## Reach and reuse
 
-<One graph query pass per changed or new symbol.>
+<One search per changed or new symbol for its callers.>
 
 - `<symbol>` — <`path:line` of each caller or implementer, test doubles
   included> → <in Changes, or excluded: reason>

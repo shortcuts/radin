@@ -179,7 +179,6 @@ fn prints_removal_commands_for_advisory_tools() {
     let w = w();
     w.install_all_expected();
     let r = w.uninstall(&[]);
-    assert!(r.out.contains("codebase-memory-mcp uninstall"));
     assert!(r.out.contains("claude plugin uninstall caveman@caveman"));
     assert!(r.out.contains("pipx uninstall headroom-ai"));
     assert!(r.out.contains(&format!(

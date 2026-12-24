@@ -3,7 +3,7 @@
 This file holds what the code cannot say: a decision and its reason. The code says what radin does:
 
 - **Flow:** [lifecycle diagrams](lifecycle.md).
-- **Who calls what:** the codebase-memory-mcp graph.
+- **Who calls what:** a text search, then the compiler.
 - **CLI verbs and exit codes:** `radin help`, `src/backlog/usage.rs`, `src/state/help.txt`, `src/scope/help.txt`.
 - **Shipped files:** `SHIPPED`. **Plan template:** `skills/radin-plan/SKILL.md`.
 
@@ -34,11 +34,11 @@ A new rule goes here as one bullet: the rule, then `**Why:**`. It follows `lib/r
 - **Doctor reports Codex hook trust and the Codex skills listing as notes, and a digest mismatch as a failure.** **Why:** Codex stores trust as a hash it computes itself, and the skills probe has never run against a live Codex. A changed file is what the digests exist to find.
 - **No shipped file states the CLI path, a model, an effort or the lib path literally.** `radin install` resolves each token and fails when one survives. **Why:** each differs per machine, and the Read tool takes no `$HOME`. Effort stays empty: a default changes only after a before/after on tokens per task with `clean%`, failed rate and debug rate not worse.
 - **`radin update` is the one update path and needs no model.** A host whose render fails stays untouched and stays in the manifest. **Why:** the next update retries it. A host dropped from the manifest turns its own files into unowned ones.
-- **Install the whole companion, then bracket its destructive write.** **Why:** codebase-memory-mcp [#1200](https://github.com/DeusData/codebase-memory-mcp/issues/1200) replaces the whole `SessionStart` array and drops other tools' hooks. Keep the bracket after the fix: it then prints `INTACT` and catches the next regression. Apply the same test to any future companion.
 - **radin registers `fff` as each host's MCP server through the host's own command, and never rewrites an existing entry.** **Why:** upstream's installer only prints the wiring, and the explore rule sends every file search to `fff`, so a missing server fails every leaf's search. Each CLI owns its config format. radin upgrades the binary on every install, so the server's own update check only adds latency.
 - **A source edit that changes the Claude render commits new golden sums.** **Why:** the sums prove that Claude users see the same text after a change.
-- **Codex and opencode companions run after the companion installers.** **Why:** the per-host step runs during the render, before `rtk` and codebase-memory-mcp exist.
-- **radin edits no Codex config and only backs up `hooks.json`.** **Why:** the Codex `hooks.json` shape is unverified, and no Codex binary was available to test the codebase-memory-mcp step against #1200. The backup is the only guard.
+- **Codex and opencode companions run after the companion installers.** **Why:** the per-host step runs during the render, before `rtk` exists.
+- **radin ships no code graph and no language server.** Agents search text, and the compiler and the tests find a missed caller. **Why:** 744 leaves made 1 call to codebase-memory-mcp against 8,809 shell searches, although the prompt named it first. It returned 1 of 3 callers in a probe, and cost up to 0.7 s per hook, a 3.2 GB cache and a 350 MB binary. None of 11 popular agent setups we read (among them superpowers, mattpocock/skills, gstack and pi) ships a code graph. [Published tests](https://dev.to/neko1313_4/your-coding-agent-is-burning-tokens-grepping-your-repo-heres-a-one-command-fix-5067) of the alternatives show no significant gain, or [fewer calls at a higher cost](https://dev.to/harrisonsec/i-tested-codegraph-on-hono-the-tool-call-savings-reproduce-the-cost-savings-dont-389p). An older install keeps its hooks until the user runs `codebase-memory-mcp uninstall`, because radin removes no foreign tool.
+- **radin edits no Codex config and only backs up `hooks.json`.** **Why:** the Codex `hooks.json` shape is unverified, and a companion's installer may rewrite it. The backup is the only guard.
 - **Trusting new Codex hooks is the user's step.** **Why:** Codex asks the user to review new hooks once in `/hooks`.
 - **opencode agent files come from their own template, with no tools array, and deny `question` and `task`.** **Why:** Claude's tools array stops opencode 1.x booting ([caveman #386](https://github.com/JuliusBrussee/caveman/issues/386)), and a leaf that cannot ask or spawn cannot hang the router.
 - **The opencode allow rule goes in last, and an unsafe config gets the rule printed instead, unless the config already holds it.** **Why:** other installers write that config too, so the last write is the restore. A JSONC or hand-shaped config is the user's.
@@ -57,52 +57,34 @@ A new rule goes here as one bullet: the rule, then `**Why:**`. It follows `lib/r
 
 ### Writes outside radin
 
-`radin install` writes only radin's own named files, with twelve exceptions:
+`radin install` writes only radin's own named files, with eleven exceptions:
 
 1. The `<!-- radin:begin -->`…`<!-- radin:end -->` block in `~/.claude/CLAUDE.md`.
-2. The `radin wire` snapshot (kept in `~/.radin/backups`) and restore of `settings.json` and `~/.claude.json`.
-3. The `skills/<name>/SKILL.md` of each pstack skill (`unslop`, `technical-writing`, `sharpen`, `reframe`). `radin install` fetches each from upstream and overwrites one only when `manifest.json` lists it as radin's own. It also writes the skills of `lib/companion-skills.txt` into `~/.agents/skills`, and overwrites one only when `manifest.json` lists it in `agents_skills`.
-4. `skills/radin-execute`, `skills/radin-implement` and `skills/radin-run`, renamed to `radin-batch` and `radin-do`. `radin install` removes one only when its `SKILL.md` still has radin's own `name:` line.
-5. `skills/thermo-nuclear`. `radin install` removes it only when the fresh `thermo-nuclear-code-quality-review` copy is ready.
-6. `.ponytail-band`. `radin install` writes `off` only when the file is absent, so ponytail's band starts hidden.
-7. Two `Read(//…/.radin/**)` strings in `permissions.allow` of `settings.json`. `cbm::allow` adds them and `cbm::unallow` removes exactly those strings and the two legacy `Read(//…/.claude/.radin/**)` ones. `cbm::unallow_legacy` removes the legacy pair alone, after a migration. No other key or rule changes.
-8. `~/.claude/.radin`. `radin install` moves it once to `~/.radin` with `mv`, only when it holds a radin manifest, through `~/.radin.migrating`. A foreign `~/.radin` or a leftover staging directory aborts before any write.
-9. `--force` moves an unowned or edited radin-named path to `~/.radin/backups` with `mv`, then installs radin's file. It runs no `rm` there. Without `--force` that path stops its host or stays as the user left it.
-10. The `fff` MCP server entry. `radin install` adds it through `claude mcp add -s user` and `codex mcp add`, and writes `mcp.fff` into the opencode config, only when the host has no `fff` entry. `manifest.json` records each one it added as `fff:<host>` in `companion_tools`, and `radin uninstall` removes only those.
-11. `~/.radin/registry.json`. `radin install` removes it, because no code reads it. It is a leftover of the shell version.
-12. One `hooks.PostToolUse` entry in `settings.json`, with matcher `Edit|Write|MultiEdit` and command `<home>/.radin/bin/radin hook comments`. `radin install` keeps one copy and replaces another home's copy. `radin uninstall` removes only that entry. **Why:** the main thread writes comments with no checkpoint, and the comment rule reached only leaf prompts and review. The hook shows `lib/radin-comment-rule.md` with the comment lines an edit adds.
+2. The `skills/<name>/SKILL.md` of each pstack skill (`unslop`, `technical-writing`, `sharpen`, `reframe`). `radin install` fetches each from upstream and overwrites one only when `manifest.json` lists it as radin's own. It also writes the skills of `lib/companion-skills.txt` into `~/.agents/skills`, and overwrites one only when `manifest.json` lists it in `agents_skills`.
+3. `skills/radin-execute`, `skills/radin-implement` and `skills/radin-run`, renamed to `radin-batch` and `radin-do`. `radin install` removes one only when its `SKILL.md` still has radin's own `name:` line.
+4. `skills/thermo-nuclear`. `radin install` removes it only when the fresh `thermo-nuclear-code-quality-review` copy is ready.
+5. `.ponytail-band`. `radin install` writes `off` only when the file is absent, so ponytail's band starts hidden.
+6. Two `Read(//…/.radin/**)` strings in `permissions.allow` of `settings.json`. `allow::allow` adds them and `allow::unallow` removes exactly those strings and the two legacy `Read(//…/.claude/.radin/**)` ones. `allow::unallow_legacy` removes the legacy pair alone, after a migration. No other key or rule changes.
+7. `~/.claude/.radin`. `radin install` moves it once to `~/.radin` with `mv`, only when it holds a radin manifest, through `~/.radin.migrating`. A foreign `~/.radin` or a leftover staging directory aborts before any write.
+8. `--force` moves an unowned or edited radin-named path to `~/.radin/backups` with `mv`, then installs radin's file. It runs no `rm` there. Without `--force` that path stops its host or stays as the user left it.
+9. The `fff` MCP server entry. `radin install` adds it through `claude mcp add -s user` and `codex mcp add`, and writes `mcp.fff` into the opencode config, only when the host has no `fff` entry. `manifest.json` records each one it added as `fff:<host>` in `companion_tools`, and `radin uninstall` removes only those.
+10. `~/.radin/registry.json`. `radin install` removes it, because no code reads it. It is a leftover of the shell version.
+11. One `hooks.PostToolUse` entry in `settings.json`, with matcher `Edit|Write|MultiEdit` and command `<home>/.radin/bin/radin hook comments`. `radin install` keeps one copy and replaces another home's copy. `radin uninstall` removes only that entry. **Why:** the main thread writes comments with no checkpoint, and the comment rule reached only leaf prompts and review. The hook shows `lib/radin-comment-rule.md` with the comment lines an edit adds.
 
 The **Why:** of each exception is its bullet above.
 
-### Limits of the codebase-memory-mcp bracket
+### Rules for the Claude settings file
 
-Read these before you change `src/cbm/config.rs` or tell a user they are covered.
-
-- **Two files, one client.** The snapshot covers `~/.claude/settings.json` and `~/.claude.json`. Every other client upstream configures takes its write unbracketed. Never claim radin protects a config it did not copy.
 - **Install adds two `Read` rules for `~/.radin/**`, and no Bash rule.** **Why:** skills and leaves read lib files from outside the repo, and Claude Code asked before each read in every repo. A shell grant would cover far more than radin ships.
-- **Restore, not rollback.** It adds back entries the snapshot had and the file lacks. It never deletes an upstream entry: `codebase-memory-mcp uninstall` does that.
-- **Upstream's own entries are never restored.** **Why:** upstream rewrites those spellings between versions, and restoring an old one pins a dead path in `SessionStart`.
-- **A hook command naming a missing path is pruned, whoever wrote it. A bare name is never pruned.** **Why:** a `~/.claude` shared between machines carries the other machine's `$HOME`. A bare name resolves against Claude Code's `PATH`.
-- **Doctor fails on a hook command that is neither on `PATH` nor an executable path.** **Why:** a leaked test fixture left a bare command that failed every session start while doctor said OK. Prune stays path-only because it deletes.
-- **Upstream's hook scripts are moved, never deleted.** **Why:** they bake in an absolute path, and upstream writes them again for this machine.
+- **Doctor fails on a hook command that is neither on `PATH` nor an executable path.** **Why:** a leaked test fixture left a bare command that failed every session start while doctor said OK.
 - **A hook command must be an absolute, unquoted path.** **Why:** measured on Claude Code 2.1.236 and 2.1.24x: a single-word command is spawned verbatim, so `~/...` and a quoted path die with `ENOENT`.
-- **Newest snapshot wins.** That is right after an upstream update and wrong for rebuilding a much older config.
-- **Snapshots are the user's data.** They can hold `env` values. radin never deletes one.
-- **Uninstall is asymmetric.** Upstream's skill, agents and hooks are upstream's to remove.
-- **`radin hooks mcp` writes a machine-specific binary path.** Say so when a user asks about committing `.mcp.json`.
-- **A symlinked `~/.claude` is handled, not covered.** **Why:** upstream refuses to write under one and exits 0 ([#1722](https://github.com/DeusData/codebase-memory-mcp/issues/1722)). A user's own `CLAUDE_CONFIG_DIR` is left alone.
-- **Upstream runs with `SHELL=/bin/sh`.** **Why:** its PATH step exits 1 under fish or bash, and the run would end `PARTIAL`.
-- **An upstream exit 0 does not prove configuration.** radin checks for the hook and the MCP entry by name, so an upstream rename reads as absent until the check changes.
-- **Install raises each codebase-memory-mcp hook timeout to 10 s and never lowers one.** **Why:** upstream writes 5 s, and on a 248 MB graph Claude Code cancelled about 1 in 5 session-start hooks.
-- **One file says which tool answers which question.** **Why:** five paraphrases drifted apart, and only some said to confirm an empty graph result with Grep.
-- **The CLAUDE.md section check is not locked.** **Why:** no duplicate has a traced cause, a lock adds state to fix a guess, and a duplicate section costs only prompt tokens.
-- **MCP tool names exist in one file, and each must exist in upstream's MCP Tools table.** Prose names the server, never its verbs. **Why:** a wrong name costs a failed call in every sub-agent. No test pins this, so review does.
+- **Backups are the user's data.** They can hold `env` values. radin never deletes one.
+- **One file says which tool answers which question.** **Why:** five paraphrases drifted apart.
 
 ## Skills and sub-agents
 
 - **`task-status` refuses a SUCCESS line that `task-report` would reject.** **Why:** the leaf can fix the line while it still has its context. In one repo, 7 of 13 debug dispatches came only from a missing or invalid hash.
 - **No prompt tells an agent to run `backlog show`. It prints every body.** Agents run `list --meta` and open what they need, and the user's question gets `order --report`. **Why:** `show` cost 19,000 to 25,000 tokens in three real repos, and `list` cost 1,900 to 3,100.
-- **A prompt skips the graph's per-file coverage check, and confirms a caller list with a text search.** **Why:** the check printed more than the file itself for 77 of 81 `src/` files. The graph also returned 1 of the 3 callers of `cbm::which` as the full list.
 - **No prompt tells an agent to type `rtk`. Only its hook adds it.** **Why:** the hook leaves a piped command alone, and a typed prefix does not. `rtk grep -rn unwrap src | wc -l` returned 206 of 591 matches, with exit code 0.
 - **A companion skill name is a token, spelled by one table per host.** **Why:** a name then lives in one place per host. The instruction format on the agents hosts is not settled.
 - **Every entry point is a skill.** **Why:** Claude Code removes `AskUserQuestion` from every sub-agent, and a sub-agent's prose reaches only the calling session. A skill runs in the user's thread, asks, accepts interruption and resumes from disk.
@@ -302,7 +284,6 @@ The router's per-task verification and just-in-time planning are in [the run loo
 - **`radin-batch` lane mode never reaches a prompt.** Only `radin state lanes-init` and `radin state prepare` turn it into git commands. **Why:** a model that receives a tree name can eventually override the mode.
 - **A task's lane, branch and worktree are derived, not recorded.** `task_lane`, `task_branch` and `task_worktree` read the lane mode and the task's epic at call time. **Why:** no `prepared/` file exists to go stale.
 - **The TUI `p` key is the parallel switch, and priority is palette-only.** **Why:** `ACTIONS` allows one action per key, and the epic assigns `p` to the switch.
-- **`radin wire` snapshots before the upstream write.** **Why:** the upstream installer replaces the whole hook array and does not merge ([limits](#limits-of-the-codebase-memory-mcp-bracket)).
 - **`order` moves a dependency up, never a dependent down.** **Why:** Kahn's algorithm with a priority tie-break discards more of the human ranking.
 - **The TUI task list is a dependency tree in execution order: glyph, tree guide, title.** A task hangs under the dependency that runs last among those in its epic. The guide stops at a quarter of the pane, so deeper tasks share one column and keep their titles. An epic header names the epics it runs after. A glyph shows only a running, failed or blocked task. Execution number, other dependencies, type, priority, plan state and age stay in the detail pane. **Why:** radin is a software factory. The human reads the backlog, its run order and its links, and priority and planning are inputs to the agent.
 - **`COLORTERM=truecolor` or `24bit` selects the GitHub dark (Primer `dark_default`) palette.** Other 256-colour and 16-colour terminals keep their palettes. **Why:** the owner's terminal and editor use that theme, and 24-bit colour is the only way to match it exactly.

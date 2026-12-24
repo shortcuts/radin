@@ -64,6 +64,5 @@ Reply with the number or the text of your choice.
 The other hosts still install. Move the file yourself, or run the installer again with `--only codex --force`.
 `--force` moves the file to `~/.radin/backups/<timestamp>/` and installs radin's file.
 
-**A companion replaced your hooks.** codebase-memory-mcp's installer may replace the `SessionStart` array in `hooks.json`.
-This is not verified on Codex ([#1200](https://github.com/DeusData/codebase-memory-mcp/issues/1200)).
+**A companion replaced your hooks.** A companion's installer may rewrite `hooks.json`.
 Compare `$CODEX_HOME/hooks.json` with `~/.radin/backups/hooks.json.<stamp>.bak`, and restore it by hand if needed.
