@@ -24,11 +24,13 @@ impl W {
         let root = t.path().canonicalize().unwrap();
         let proj = root.join("proj");
         // The least git accepts as a repo: radin reads it from its files, where a bare directory costs a git process per call.
-        for d in ["objects", "refs"] {
+        for d in ["objects", "refs", "info"] {
             fs::create_dir_all(proj.join(".git").join(d)).unwrap();
         }
         fs::write(proj.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
         fs::write(proj.join(".git/config"), "").unwrap();
+        // Ignored here, so the first call writes no .gitignore on any machine; tests/migrate.rs owns that write.
+        fs::write(proj.join(".git/info/exclude"), ".radin/\n").unwrap();
         W { _t: t, root, proj }
     }
 
