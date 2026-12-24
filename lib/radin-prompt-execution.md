@@ -4,7 +4,11 @@ Rendered by `radin prompt execution <id>`. `src/prompt.rs` holds the format.
 
 <!-- host:claude -->
 `model: "RADIN_MODEL_EXECUTION"`
+`model-low: "RADIN_MODEL_LOW"`
 `effort: "RADIN_EFFORT_EXECUTION"`
+`effort-low: "RADIN_EFFORT_LOW"`
+
+The first attempt of a `complexity low` task runs on the `-low` lines.
 <!-- /host -->
 
 ```

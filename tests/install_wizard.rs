@@ -113,7 +113,7 @@ fn arrow_keys_move_the_selection_and_enter_confirms_it() {
         "\x1b[A\r",
         "planning, execution, review and debug sub-agents",
     );
-    t.keys("\x1b[B\r", "fact-finding sub-agents");
+    t.keys("\x1b[B\r", "fact-finding and low-complexity sub-agents");
     t.keys("\r", LANES);
     t.keys("\x1b[A\r", PKG);
     t.send("\r");

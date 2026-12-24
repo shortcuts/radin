@@ -34,7 +34,7 @@ radin installs that stack and wires it into your host.
 - The router holds ids and exit codes. It never reads your code.
 - Each sub-agent starts empty and sees one task. No context carries over from task to task.
 - Ordering, status and merging run in a CLI. No model call pays for them.
-- The cheaper model runs fact-finding only. Every execution task runs on sonnet.
+- The cheaper model runs fact-finding and the first attempt of a mechanical, low-stakes task. Everything else runs on sonnet.
 - [rtk](https://github.com/rtk-ai/rtk) and [caveman](https://github.com/JuliusBrussee/caveman) cut command output and agent prose.
   Fewer tokens of output is not the same share off the bill.
 

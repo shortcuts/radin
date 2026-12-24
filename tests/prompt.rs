@@ -134,6 +134,12 @@ impl E {
                     ),
                     String::new(),
                 ),
+                ("state", "stuck") => {
+                    match fs::read_to_string(self.ns.join("state/stuck-fixture")) {
+                        Ok(t) => (0, t, String::new()),
+                        Err(_) => (1, String::new(), String::new()),
+                    }
+                }
                 ("state", "leftovers") => {
                     (0, "base\tmain\nbranch\tradin/t-one\n".into(), String::new())
                 }
@@ -288,7 +294,7 @@ fn the_printed_name_fits_the_agent_tool_limit() {
 }
 
 #[test]
-fn a_complexity_low_task_runs_on_the_execution_model_on_claude_and_none_on_agents() {
+fn a_complexity_low_task_gets_one_attempt_on_the_low_model_on_claude_and_none_on_agents() {
     let low = |e: &E| {
         e.go_with(&["execution", "t-one"], &|n| {
             if n == "COMPLEXITY" {
@@ -301,8 +307,13 @@ fn a_complexity_low_task_runs_on_the_execution_model_on_claude_and_none_on_agent
     let e = env(Host::Claude);
     let out = low(&e);
     let default = e.go(&["execution", "t-one"]);
-    assert_eq!(out.1, default.1);
-    assert!(out.1.starts_with("model\tRADIN_MODEL_EXECUTION\n"));
+    assert!(default.1.starts_with("model\tRADIN_MODEL_EXECUTION\n"));
+    assert!(out.1.starts_with("model\tRADIN_MODEL_LOW\n"));
+    let stuck = e.ns.join("state/stuck-fixture");
+    fs::write(&stuck, "t-one-b\t2\t\nt-one\t1\t\n").unwrap();
+    assert!(low(&e).1.starts_with("model\tRADIN_MODEL_LOW\n"));
+    fs::write(&stuck, "t-one\t2\t\n").unwrap();
+    assert_eq!(low(&e).1, default.1);
     let a = env(Host::Agents);
     let out = low(&a);
     assert_eq!(out.0, 0);
@@ -435,7 +446,11 @@ fn prompt_gate_lane_renders_the_root_map_line_and_the_earlier_failures() {
         "{session}"
     );
     fs::write(e.ns.join("state/gate-reviewed"), "").unwrap();
-    assert_eq!(e.go(&["gate"]).0, 1, "the session gate runs once per batch");
+    let close = e.prompt_of(&e.go(&["gate"]));
+    assert!(close.contains("full test suite, lint"), "{close}");
+    assert!(close.contains("waits for the next batch"), "{close}");
+    assert!(!close.contains("Review: once"), "{close}");
+    assert!(!close.contains("; filed <id>"), "{close}");
     assert_eq!(e.go(&["gate", "--lane"]).0, 1);
 }
 

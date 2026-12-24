@@ -1,8 +1,8 @@
 # Template: radin-batch session gate prompt (Phase 4.5)
 
 Rendered by `radin prompt gate`. `src/prompt.rs` holds the format. The
-`GATE_REVIEW` block drops once `radin state gate-filed` marks the session's
-one review round used. `gate --lane <epic>` turns on `GATE_LANE`, keeps the review only when the lane is
+`GATE_REVIEW` and `GATE_FILE` blocks give way to `GATE_CLOSE` once `radin state
+gate-filed` marks the session's one review round used: the closing run only checks. `gate --lane <epic>` turns on `GATE_LANE`, keeps the review only when the lane is
 high risk (`lane-gate --map` prints a `risk<TAB>high` line) and fills
 `GATE_PREVIOUS` from the lane's failed attempts.
 
@@ -56,8 +56,14 @@ RADIN_CLI backlog add fix "<check> red on <branch>" --complexity high <<'EOF'
 **Failure:** <the failing check and its shortest decisive output line>
 **Tried:** <what you changed and why it did not turn the check green>
 EOF
+<!-- end -->
+<!-- if:GATE_FILE -->
 
 Each entry you file is one id in the final line's `filed` list.
+<!-- end -->
+<!-- if:GATE_CLOSE -->
+
+This is the last run of the batch. An entry you file waits for the next batch.
 <!-- end -->
 
 <!-- if:GATE_REVIEW -->
@@ -94,7 +100,10 @@ Your final message is exactly one of these lines, and nothing else:
 `STATUS: SUCCESS — <"checks green at <hash>", "fixed in <hash(es)>", or "no new red; earlier red: <checks>">[; chose: <the product choice you made>]`
 `STATUS: FAILED — <failing check>, <why no fix landed>`
 `STATUS: INCONCLUSIVE — <check that could not run, and why>`
-<!-- if:GATE_SESSION -->
+<!-- if:GATE_CLOSE -->
+When you filed entries, end a FAILED line with `; next batch <id>,<id>`.
+<!-- end -->
+<!-- if:GATE_FILE -->
 When you filed entries, end a SUCCESS or FAILED line with `; filed <id>,<id>`.
 <!-- end -->
 <!-- if:GATE_REVIEW -->

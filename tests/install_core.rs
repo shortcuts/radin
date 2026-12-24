@@ -159,9 +159,9 @@ fn tokens_resolve_to_installed_paths_and_models() {
     assert!(s
         .read(".radin/hosts/claude/lib/radin-prompt-factfind.md")
         .contains("model: \"haiku\""));
-    assert!(!s
+    assert!(s
         .read(".radin/hosts/claude/lib/radin-prompt-execution.md")
-        .contains("model-low"));
+        .contains("model-low: \"haiku\""));
     for sk in ["radin-batch", "radin-do"] {
         assert!(s
             .read(&format!(".claude/skills/{sk}/SKILL.md"))

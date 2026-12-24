@@ -107,6 +107,15 @@ impl Dispatch {
     }
 }
 
+/// `task-next` counts the attempt before it renders. A task with no claim has no failed attempt either.
+fn first_attempt(c: &Ctx, root: &Path, id: &str) -> bool {
+    c.nested(root, &["state", "stuck"])
+        .1
+        .lines()
+        .filter_map(|l| l.strip_prefix(id)?.strip_prefix('\t'))
+        .all(|rest| rest.split('\t').next() == Some("1"))
+}
+
 fn read_fenced(dir: &Path, name: &str, what: &str) -> R<String> {
     let p = dir.join(name);
     let text = fence(&fs::read_to_string(&p).unwrap_or_default());
@@ -165,7 +174,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         }
         _ => {}
     }
-    let d = Dispatch {
+    let mut d = Dispatch {
         model: tick_line(&ttext, "model").unwrap_or_default(),
         effort: tick_line(&ttext, "effort").unwrap_or_default(),
     };
@@ -202,7 +211,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
             return die(if lane {
                 "no merged lane to gate"
             } else {
-                "no session commits, so no gate is due"
+                "no session commit is waiting for a gate"
             });
         }
         let (map_line, rest) = match map.1.split_once('\n') {
@@ -227,10 +236,9 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
                 (false, true) => " GATE_PREVIOUS GATE_REVIEW ",
             }
         } else if ns.join("state/gate-reviewed").exists() {
-            // The fixes a gate files run in the same batch with no second gate after them.
-            return die("the session gate already ran");
+            " GATE_SESSION GATE_CLOSE "
         } else {
-            " GATE_SESSION GATE_REVIEW "
+            " GATE_SESSION GATE_FILE GATE_REVIEW "
         };
         let mut active = active.to_string();
         if !from.is_empty() {
@@ -374,6 +382,19 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
     let Some(task_body) = field("TASK_BODY") else {
         return die(format!("task file is empty or missing: {task_file}"));
     };
+
+    if kind == "execution"
+        && !plan_first
+        && !d.model.is_empty()
+        && field("COMPLEXITY").as_deref() == Some("low")
+        && first_attempt(c, &root, &task_id)
+    {
+        let Some(low) = tick_line(&ttext, "model-low").filter(|m| !m.is_empty()) else {
+            return die(format!("no model-low line in {}", template.display()));
+        };
+        d.model = low;
+        d.effort = tick_line(&ttext, "effort-low").unwrap_or_default();
+    }
 
     let mut depends_on = String::new();
     let mut owed = String::new();

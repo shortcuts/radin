@@ -277,23 +277,18 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
             .unwrap_or(0);
         let added = (now - bb + (n_ok + n_fu) as i64).max(0);
         if s.exists("gate-done") {
-            let lines = s.journal_lines();
-            let gate = lines.iter().rposition(|l| get(l, "event") == "gate-done");
-            let mut late: Vec<String> = lines[gate.map_or(lines.len(), |i| i + 1)..]
-                .iter()
-                .filter(|l| get(l, "event") == "done")
-                .map(|l| get(l, "id"))
-                .collect();
-            late.dedup();
-            let except = if late.is_empty() {
-                String::new()
-            } else {
-                format!(
+            let (late, unchecked) = super::branches::landed_after_gate(s);
+            let mut except = String::new();
+            if !late.is_empty() {
+                except = format!(
                     ", except {} that landed after it: {}",
                     late.len(),
                     late.join(", ")
-                )
-            };
+                );
+                if unchecked.is_empty() {
+                    except += ". The closing run passed the full checks on them";
+                }
+            }
             let _ = writeln!(io.out, "Net-new backlog entries this session: {added}. Reviewed by the session gate{except}.");
         } else {
             let _ = writeln!(io.out, "Net-new backlog entries this session: {added}. Nothing verified these commits yet -- /radin-review is that pass.");

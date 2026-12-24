@@ -54,7 +54,7 @@ radin does not score model output against a benchmark.
 Four choices lower token use.
 
 - **A small router.** Its context grows by one status line per task, so it stays cheap over a long run.
-- **The cheaper model for fact-finding.** Every execution task runs on the major model, whatever its complexity.
+- **The cheaper model for fact-finding and easy tasks.** A task rated `low` complexity gets its first attempt on the minor model. A retry runs on the major model.
   Category does not decide it, because a `chore` can be hard.
 - **Deterministic work in code.** Ordering, status and merging run in the CLI, so no model call pays for them.
 - **A tool stack** that compresses command output and agent prose, described next.
