@@ -222,6 +222,7 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
         }
         _ => {
             let failures = need_run()?;
+            s.rm(&format!("{}/{epic}", super::step::GATE));
             if line
                 .trim_matches('`')
                 .trim_start()

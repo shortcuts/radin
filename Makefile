@@ -10,7 +10,7 @@ update:
 run:
 	cargo run -q
 
-# Prints the round-by-round trace of a scripted two-lane batch; see tests/run_loop.rs.
+# Prints the step-by-step trace of a scripted two-lane batch; see tests/run_loop.rs.
 trace-batch:
 	@env -u CLAUDE_CONFIG_DIR -u CODEX_HOME -u XDG_CONFIG_HOME -u OPENCODE_CONFIG cargo test -q --test run_loop -- --nocapture 2>&1 | grep -v '^test result'
 

@@ -206,6 +206,7 @@ pub fn stuck(s: &S, io: &mut Io) -> R {
 
 pub fn preflight(s: &S, io: &mut Io) -> R {
     s.clear_marker("", "teardown");
+    super::step::forget(s);
     s.bl(&["reconcile"], "");
     if s.bl_ok(&["count"]).is_some_and(|c| c.trim() == "0") {
         io.out.push_str("empty\n");

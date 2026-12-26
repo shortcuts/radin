@@ -37,11 +37,9 @@ You run in the user's own thread, so you can ask them.
   delete it. **Why:** a leftover directory can hold unsaved work.
 - **Read-only dispatches get no worktree.** Fact-finding and debugging
   sub-agents write no repo code and no shared file, so they never
-  call `RADIN_CLI state prepare`. Several fact-finding or debugging dispatches
-  due at once go out in messages of at most the lane cap.
+  call `RADIN_CLI state prepare`.
 - **The lane cap limits sub-agents running at once.** Run `RADIN_CLI state lane-cap`
-  once per session. Every message you send holds at most that many dispatches,
-  and you start no dispatch while that many run.
+  once per session. Start no dispatch while that many run.
 
 ## Clarifying Ambiguity
 
@@ -198,21 +196,22 @@ defers stays open: append it again as `**Open decision:** <question>, <options>,
 
 ## Phase 4: Lane Loop
 
-Run `RADIN_CLI state step` in rounds. It merges and gates what it can, starts lanes, picks one task per lane and prints the round:
+Run `RADIN_CLI state step` now and after each result. It prints:
 
-- `start`, `wait`, `red` and `blocked<TAB><id><TAB><why>` lines: print each verbatim. A `blocked` task stays on the backlog with a `**Progress:**` note, and any work is a wip commit. When the user asks to retry one that hit `MAX_ATTEMPTS`, run `RADIN_CLI state retry "<task id>"`.
+- `start`, `wait`, `red`, `held`, `committed` and `blocked<TAB><id><TAB><why>` lines: print each verbatim. Never ask about uncommitted files in the main checkout: `step` merges around them. A `blocked` task stays on the backlog with a `**Progress:**` note, and any work is a wip commit. When the user asks to retry one that hit `MAX_ATTEMPTS`, run `RADIN_CLI state retry "<task id>"`.
   **Judge a blocked dependency.** For a `why` of "waiting on dependency 'D', which is blocked", read D's row in `RADIN_CLI state steps-waiting`. D's reason is `inconclusive` and its note says the code is committed and only a check the leaf could not run remains (a device, a credential, a paid call): run `RADIN_CLI state dep-owed "D" "<that check>"`. The next `step` picks the task. Exit 3 or any other note (nothing built, a failing test, a decision): leave the task blocked.
 - One line per sub-agent: `<kind><TAB><target><TAB><name><TAB><model><TAB><effort><TAB><prompt path>`, with `-` for an unset model or effort.
+- `out<TAB><kind><TAB><target>`: record that agent's result if it has returned, else wait.
 - `done`, after the lines `reconcile` printed: print those lines, route exit 3 as in Phase 0, then go to Phase 4.5.
 
-Dispatch every line of the round in one message and wait for every result. Record each result by its kind, then run `step` again. Dispatch only what `step` printed: it holds back a task that must run alone or waits on a sync agent.
+Dispatch every line in one message. When any agent returns, record its result by kind and run `step` again while the others work. Dispatch only what `step` printed: it tracks the agents that are out.
 
 | kind | target | Record the result |
 | --- | --- | --- |
 | `task` | task id | Report, below. A `parked<TAB>` line in its output means the work is on its lane and lands with it: print it verbatim. |
 | `gate` | epic | Run `RADIN_CLI state gate-fix "<hash>"` for each hash after `fixed in` in its last line, then `RADIN_CLI state lane-gate "<epic>" --report "<its last line>"`. |
-| `sync` | task id | `SUCCESS`: nothing. Otherwise `RADIN_CLI state lane-sync "<id>" --abort`, then `RADIN_CLI state set-status "<id>" failed "<reason>"`. |
-| `merge-sync` | epic | `SUCCESS`: nothing. Otherwise `RADIN_CLI state lane-merge --abort`, which holds the lane on its branch. |
+| `sync` | task id | `SUCCESS`: `RADIN_CLI state sync-done sync "<id>"`. Otherwise `RADIN_CLI state lane-sync "<id>" --abort`, then `RADIN_CLI state set-status "<id>" failed "<reason>"`. |
+| `merge-sync` | epic | `SUCCESS`: `RADIN_CLI state sync-done merge-sync "<epic>"`. Otherwise `RADIN_CLI state lane-merge --abort`, which holds the lane on its branch. |
 
 <!-- host:claude -->
 `STATUS: BLOCKED (FACT|DECISION)`
@@ -276,7 +275,7 @@ Pass no `--usage` flag.
 <!-- /host -->
 
 Your whole message to the user about this task is the call's report: every line above its `next` line, copied verbatim. A heartbeat, a wait or a slot change gets no message. Then route on that `next` line. A re-run names the task: `task-next "<task id>"`
-claims it again and bumps `attempts`, so the cap still ends it. Dispatch its printed `model`, `effort`, `name` and `prompt` the same way, inside the same round.
+claims it again and bumps `attempts`, so the cap still ends it. Dispatch its printed `model`, `effort`, `name` and `prompt` the same way.
 
 | `next` | Do |
 | --- | --- |

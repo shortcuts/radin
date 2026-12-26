@@ -1,14 +1,23 @@
-//! `step`: one round of the Phase 4 lane loop. It runs every deterministic verb of the
-//! round itself and prints only the work a sub-agent or the router must do.
-use super::{die, mkdir, write, S};
+//! `step`: one pass of the Phase 4 lane loop, safe to call while agents run. It runs every
+//! deterministic verb itself and prints only the work a sub-agent or the router must start.
+use super::store::{get, read_lines};
+use super::{arg, die, mkdir, write, S};
 use crate::backlog::{Io, R};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-/// A task `step` claimed but did not hand out: it waits on a sync agent or runs alone later.
-const HELD: [&str; 2] = ["step/sync", "step/exclusive"];
-/// Lanes whose task the router dispatched last round; each queues for merge after its report.
-const REPORTED: &str = "step/lanes";
+// One file per agent that is out, so a second `step` never starts it twice.
+/// Task id -> its lane, which queues for merge after the report.
+const TASK: &str = "step/task";
+/// Lanes; `lane-gate --report` clears one.
+pub(super) const GATE: &str = "step/gate";
+/// Lanes; `sync-done` or `lane-merge --abort` clears one.
+pub(super) const MERGE_SYNC: &str = "step/merge-sync";
+/// Claimed tasks that wait on their sync agent; `sync-done` moves one to `SYNCED`.
+pub(super) const SYNC: &str = "step/sync";
+const SYNCED: &str = "step/synced";
+/// Claimed tasks that run alone later.
+const EXCLUSIVE: &str = "step/exclusive";
 
 #[derive(Default)]
 struct Round {
@@ -18,12 +27,12 @@ struct Round {
     run: Vec<String>,
     /// `(lane, line)` of exclusive tasks claimed this round.
     alone: Vec<(String, String)>,
-    /// Lanes that have a task out this round, so `task-next --lane` skips them.
+    /// Lanes that have a task out, so `task-next --lane` skips them.
     busy: BTreeSet<String>,
-    /// Lanes of the tasks in `run`.
-    sent: Vec<String>,
-    /// Lanes whose gate agent is in `run`.
-    gated: BTreeSet<String>,
+    /// `out<TAB>kind<TAB>target` per agent an earlier `step` handed out.
+    out: Vec<String>,
+    /// Most agents out at once.
+    cap: usize,
     err: String,
 }
 
@@ -33,6 +42,85 @@ impl Round {
             self.info.push(l.to_string());
         }
     }
+
+    fn full(&self) -> bool {
+        self.out.len() + self.run.len() >= self.cap
+    }
+}
+
+fn mark(s: &S, dir: &str, name: &str, text: &str) {
+    mkdir(s, dir);
+    write(s, &format!("{dir}/{name}"), &format!("{text}\n"));
+}
+
+/// True while the task's leaf, debug leaf or fact-finder runs.
+fn task_out(s: &S, e: &str) -> bool {
+    let id = get(e, "id");
+    match get(e, "status").as_str() {
+        "in_progress" => ![SYNC, SYNCED, EXCLUSIVE]
+            .iter()
+            .any(|d| s.exists(&format!("{d}/{id}"))),
+        "blocked" => {
+            get(e, "reason") == "fact"
+                && s.exists(&format!("{TASK}/{id}"))
+                && s.bl_ok(&["open-decisions", &id]).is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Lists the agents still out and returns the lanes whose task reported since the last call.
+fn collect(s: &S, r: &mut Round) -> Result<BTreeSet<String>, crate::backlog::Fail> {
+    for e in read_lines(&s.steps).iter().filter(|e| task_out(s, e)) {
+        let id = get(e, "id");
+        let lane = super::lanes::task_epic(s, &id)?;
+        if !s.exists(&format!("{TASK}/{id}")) {
+            mark(s, TASK, &id, &lane);
+        }
+        r.out.push(format!("out\ttask\t{id}"));
+        r.busy.insert(lane);
+    }
+    for (dir, kind) in [(GATE, "gate"), (SYNC, "sync"), (MERGE_SYNC, "merge-sync")] {
+        for (name, _) in s.files_in(dir) {
+            r.out.push(format!("out\t{kind}\t{name}"));
+        }
+    }
+    let mut reported = BTreeSet::new();
+    for (id, _) in s.files_in(TASK) {
+        if !r.out.contains(&format!("out\ttask\t{id}")) {
+            let rel = format!("{TASK}/{id}");
+            reported.insert(s.read(&rel).trim().to_string());
+            s.rm(&rel);
+        }
+    }
+    Ok(reported)
+}
+
+/// Forgets every agent of a dead session.
+pub(super) fn forget(s: &S) {
+    let _ = std::fs::remove_dir_all(s.state.join("step"));
+}
+
+/// The sync agent of a task or a queued lane reported SUCCESS.
+pub fn sync_done(s: &S, a: &[String]) -> R {
+    let (kind, target) = (arg(a, 0), arg(a, 1));
+    let dir = match kind {
+        "sync" => SYNC,
+        "merge-sync" => MERGE_SYNC,
+        _ => "",
+    };
+    if a.len() != 2 || dir.is_empty() || target.is_empty() || target.contains('/') {
+        return Err(die("usage: sync-done <sync|merge-sync> <target>"));
+    }
+    let rel = format!("{dir}/{target}");
+    if !s.exists(&rel) {
+        return Err(die(format!("no {kind} agent is out for {target}")));
+    }
+    if kind == "sync" {
+        mark(s, SYNCED, target, s.read(&rel).trim_end());
+    }
+    s.rm(&rel);
+    Ok(0)
 }
 
 fn call(s: &S, r: &mut Round, args: &[&str]) -> (i32, String) {
@@ -109,8 +197,9 @@ fn gate(s: &S, r: &mut Round, epic: &str) -> bool {
             call(s, r, &["lane-done", epic]);
             true
         }
-        "run" | "retry" if r.gated.insert(epic.to_string()) => {
+        "run" => {
             if let Some(p) = prompt(s, r, &["gate", "--lane", epic]) {
+                mark(s, GATE, epic, "");
                 r.run.push(line("gate", epic, &p));
             }
             false
@@ -137,15 +226,46 @@ fn merge(s: &S, r: &mut Round, lanes: &BTreeSet<String>) -> bool {
         }
     }
     loop {
-        let out = call(s, r, &["lane-merge"]).1;
+        let head = super::mergeq::read(s)
+            .into_iter()
+            .find(|(_, st)| st != "held");
+        // A gate reads the main checkout and a sync agent the lane, so the queue waits for them.
+        if r.full()
+            || head.as_ref().is_some_and(|(e, _)| {
+                s.exists(&format!("{GATE}/{e}")) || s.exists(&format!("{MERGE_SYNC}/{e}"))
+            })
+        {
+            return moved;
+        }
+        // `lane-merge` prints `committed` lines before its verdict.
+        let seen = r.err.len();
+        let (code, all) = call(s, r, &["lane-merge"]);
+        let mut out = String::new();
+        for l in all.lines() {
+            if l.starts_with("committed\t") {
+                r.say(l);
+            } else {
+                out = l.to_string();
+            }
+        }
         let epic = field(&out, 1).to_string();
         match field(&out, 0) {
             "merged" | "waiting" if gate(s, r, &epic) => moved = true,
             "conflict" => {
                 if let Some(p) = prompt(s, r, &["sync", "--lane", &epic, field(&out, 2)]) {
+                    mark(s, MERGE_SYNC, &epic, "");
                     r.run.push(line("merge-sync", &epic, &p));
                 }
                 return moved;
+            }
+            // An error with nothing left to wait for would strand every lane behind this one.
+            _ if code == 1 && r.out.is_empty() && r.run.is_empty() => {
+                let Some((e, _)) = head else { return moved };
+                let why = r.err[seen..].lines().last().unwrap_or("").to_string();
+                super::mergeq::set(s, &e, "held");
+                s.journal("lane-held", "", &format!("{e}: {why}"));
+                r.say(&format!("held\t{e}\t{why}"));
+                moved = true;
             }
             _ => return moved,
         }
@@ -163,12 +283,7 @@ fn hand_out(s: &S, r: &mut Round, lane: &str, id: &str, task: &str) {
     if code == 3 {
         if let Some(p) = prompt(s, r, &["sync", id]) {
             r.run.push(line("sync", id, &p));
-            mkdir(s, HELD[0]);
-            write(
-                s,
-                &format!("{}/{id}", HELD[0]),
-                &format!("{lane}\n{task}\n"),
-            );
+            mark(s, SYNC, id, &format!("{lane}\n{task}"));
         }
     } else if code != 0 {
         r.say(out.trim_end());
@@ -176,12 +291,12 @@ fn hand_out(s: &S, r: &mut Round, lane: &str, id: &str, task: &str) {
         r.alone.push((lane.to_string(), task.to_string()));
     } else {
         r.run.push(task.to_string());
-        r.sent.push(lane.to_string());
+        mark(s, TASK, id, lane);
     }
 }
 
 fn held(s: &S, r: &mut Round) {
-    for dir in HELD {
+    for dir in [SYNC, SYNCED, EXCLUSIVE] {
         for (id, _) in s.files_in(dir) {
             let rel = format!("{dir}/{id}");
             let text = s.read(&rel);
@@ -193,12 +308,12 @@ fn held(s: &S, r: &mut Round) {
                 continue;
             }
             r.busy.insert(lane.to_string());
-            if dir == HELD[0] {
-                s.rm(&rel);
-                hand_out(s, r, lane, &id, task);
-            } else {
+            if dir == EXCLUSIVE {
                 r.alone.push((lane.to_string(), task.to_string()));
                 s.rm(&rel);
+            } else if dir == SYNCED && !r.full() {
+                s.rm(&rel);
+                hand_out(s, r, lane, &id, task);
             }
         }
     }
@@ -212,26 +327,44 @@ pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
     if !s.state.is_dir() {
         return Err(die(format!("no state dir: {}", s.state.display())));
     }
-    let mut r = Round::default();
+    let mut r = Round {
+        cap: s.lane_cap()?.max(1) as usize,
+        ..Round::default()
+    };
     // Phase 0 lands a dead session's lanes before lanes-init clears the queue.
     if land {
+        for (dir, kind) in [(GATE, "gate"), (MERGE_SYNC, "merge-sync")] {
+            for (name, _) in s.files_in(dir) {
+                r.out.push(format!("out\t{kind}\t{name}"));
+            }
+        }
         merge(s, &mut r, &BTreeSet::new());
         io.err.push_str(&r.err);
-        for l in r.info.iter().chain(&r.run) {
+        let idle = r.run.is_empty();
+        for l in r.info.iter().chain(if idle { &r.out } else { &r.run }) {
             let _ = writeln!(io.out, "{l}");
         }
-        return Ok(if r.run.is_empty() { 1 } else { 0 });
+        return Ok(i32::from(idle && r.out.is_empty()));
     }
-    let mut queue: BTreeSet<String> = s.read(REPORTED).lines().map(String::from).collect();
+    let mut queue = collect(s, &mut r)?;
     // Main mode has no merge per task: a lane is done only when `task-next` finds nothing in it.
     if s.lane_mode() != "lanes" {
         queue.clear();
+    }
+    // A task that runs alone keeps every other agent out until it reports.
+    let alone = r
+        .out
+        .iter()
+        .filter_map(|l| l.strip_prefix("out\ttask\t"))
+        .any(|id| exclusive(s, id));
+    if alone {
+        r.cap = 0;
     }
     held(s, &mut r);
     let mut tried = BTreeSet::new();
     loop {
         let mut moved = merge(s, &mut r, &std::mem::take(&mut queue));
-        loop {
+        while !r.full() {
             let (code, out) = call(s, &mut r, &["lane-next"]);
             for l in out.lines() {
                 r.say(l);
@@ -243,7 +376,7 @@ pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
         }
         let queued: BTreeSet<String> = super::mergeq::read(s).into_iter().map(|(e, _)| e).collect();
         for lane in running(s, &mut r) {
-            if r.busy.contains(&lane) || queued.contains(&lane) {
+            if r.busy.contains(&lane) || queued.contains(&lane) || r.full() {
                 continue;
             }
             let (code, out) = call(s, &mut r, &["task-next", "--lane", &lane]);
@@ -265,28 +398,22 @@ pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
             break;
         }
     }
-    let solo = r.run.is_empty();
+    let solo = r.run.is_empty() && r.out.is_empty();
     for (i, (lane, task)) in std::mem::take(&mut r.alone).into_iter().enumerate() {
         if solo && i == 0 {
+            mark(s, TASK, field(&task, 1), &lane);
             r.run.push(task);
-            r.sent.push(lane);
         } else {
-            mkdir(s, HELD[1]);
-            let rel = format!("{}/{}", HELD[1], field(&task, 1));
-            write(s, &rel, &format!("{lane}\n{task}\n"));
+            mark(s, EXCLUSIVE, field(&task, 1), &format!("{lane}\n{task}"));
         }
     }
-    mkdir(s, "step");
-    write(
-        s,
-        REPORTED,
-        &r.sent.iter().map(|l| format!("{l}\n")).collect::<String>(),
-    );
     let mut code = 0;
     let mut tail = String::new();
     // Idle: every lane is merged or queued, so land the rest. No teardown: Phase 4.5
     // files fix entries that the next round must still pick.
-    if r.run.is_empty() {
+    if r.run.is_empty() && !r.out.is_empty() {
+        r.run.append(&mut r.out);
+    } else if r.run.is_empty() {
         let (c, out) = call(s, &mut r, &["reconcile"]);
         tail = format!("{out}done\n");
         code = if c == 3 { 3 } else { 1 };

@@ -429,10 +429,13 @@ pub fn reconcile(s: &S, io: &mut Io) -> R {
     if s.radin_branches().is_empty() && s.wip_branches().is_empty() {
         return Ok(0);
     }
-    settle_checkout(s, &base, io)?;
+    let lanes = super::lanes::lane_names(s)?;
+    let lands = |b: &String| !super::lanes::is_lane(s, &lanes, b.trim_start_matches("radin/"));
+    if !s.wip_branches().is_empty() || s.radin_branches().iter().any(lands) {
+        settle_checkout(s, &base, io)?;
+    }
     let wip_conflicts = land_wips(s, &base, io);
     let worktrees = s.gt(&["worktree", "list", "--porcelain"]);
-    let lanes = super::lanes::lane_names(s)?;
     let (mut merged, mut conflicts): (Vec<String>, Vec<String>) = (Vec::new(), wip_conflicts);
     for rb in s.radin_branches() {
         let rid = rb.trim_start_matches("radin/").to_string();

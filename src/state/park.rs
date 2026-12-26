@@ -28,6 +28,7 @@ pub fn lane_sync(s: &S, a: &[String], io: &mut Io) -> R {
     let dir = ensure_lane_tree(s, &lane, io)?;
     let mid = merge_in_progress(&dir);
     if abort {
+        s.rm(&format!("{}/{id}", super::step::SYNC));
         if mid {
             g(&dir, &["merge", "--abort"]);
             let _ = writeln!(io.out, "aborted\t{lane}");

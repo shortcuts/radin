@@ -54,29 +54,44 @@ pub fn stage_all(dir: &Path) {
     }
 }
 
+/// The paths a `-z` git call prints.
+pub fn paths(dir: &Path, args: &[&str]) -> Vec<String> {
+    g(dir, args)
+        .unwrap_or_default()
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// Commits `files` alone; what is staged elsewhere stays staged.
+pub fn commit_paths(dir: &Path, files: &[String], body: &str) -> bool {
+    let subject = wip_subject(files.iter().map(String::as_str));
+    let mut add = vec!["--literal-pathspecs", "add", "-A", "--"];
+    add.extend(files.iter().map(String::as_str));
+    let mut commit = vec!["--literal-pathspecs", "commit", "--no-verify", "-q", "-m"];
+    commit.extend([subject.as_str(), "-m", body, "--"]);
+    commit.extend(files.iter().map(String::as_str));
+    ok(dir, &add) && ok(dir, &commit)
+}
+
 pub fn commit_dirty(dir: &Path, body: &str) -> bool {
     stage_all(dir);
     let staged = gt(dir, &["diff", "--cached", "--name-only"]);
-    let names: Vec<&str> = staged
-        .lines()
-        .map(|l| l.rsplit('/').next().unwrap_or(l))
-        .collect();
+    let subject = wip_subject(staged.lines());
+    ok(
+        dir,
+        &["commit", "--no-verify", "-q", "-m", &subject, "-m", body],
+    )
+}
+
+fn wip_subject<'a>(files: impl Iterator<Item = &'a str>) -> String {
+    let names: Vec<&str> = files.map(|l| l.rsplit('/').next().unwrap_or(l)).collect();
     let mut label = names.iter().take(3).copied().collect::<Vec<_>>().join(", ");
     if names.len() > 3 {
         label += &format!(" +{} more", names.len() - 3);
     }
-    ok(
-        dir,
-        &[
-            "commit",
-            "--no-verify",
-            "-q",
-            "-m",
-            &format!("wip: update {label}"),
-            "-m",
-            body,
-        ],
-    )
+    format!("wip: update {label}")
 }
 
 /// Commits everything but .radin as unfinished work of task `id`; --no-verify so a failing hook never strands work.

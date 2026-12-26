@@ -1,5 +1,5 @@
 use super::gate;
-use super::git::{dirty_files, g, gt, gx};
+use super::git::{commit_paths, dirty_files, g, gt, gx, ok, paths};
 use super::land::{ensure_lane_tree, settle_checkout};
 use super::park::{merge_in_progress, sync_lane};
 use super::{arg, die, write, S};
@@ -126,6 +126,7 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
         if merge_in_progress(&dir) {
             g(&dir, &["merge", "--abort"]);
         }
+        s.rm(&format!("{}/{epic}", super::step::MERGE_SYNC));
         set(s, &epic, "held");
         s.journal("lane-held", "", &epic);
         let _ = writeln!(io.out, "held\t{epic}");
@@ -135,18 +136,27 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
         return Err(die(format!("lane {epic} has uncommitted changes")));
     }
     let base = base_of(s)?;
-    let mut sync = Io::default();
-    let code = sync_lane(s, &dir, &epic, "", &mut sync)?;
-    io.err.push_str(&sync.err);
-    if code != 0 {
-        io.out.push_str(&sync.out);
-        return Ok(code);
+    let branch = format!("radin/{epic}");
+    if s.gt(&["branch", "--show-current"]) != base {
+        settle_checkout(s, &base, io)?;
     }
-    settle_checkout(s, &base, io)?;
+    // A commit on the base goes in before the sync, so a conflict with it reaches the sync agent.
+    for _ in 0..3 {
+        let saved = save_overlap(s, &base, &branch, io)?;
+        let mut sync = Io::default();
+        let code = sync_lane(s, &dir, &epic, "", &mut sync)?;
+        io.err.push_str(&sync.err);
+        if code != 0 {
+            io.out.push_str(&sync.out);
+            return Ok(code);
+        }
+        if !saved && ok(&dir, &["merge-base", "--is-ancestor", &base, "HEAD"]) {
+            break;
+        }
+    }
     let target = s.root.clone();
     let before = gt(&target, &["rev-parse", "HEAD"]);
     let msg = format!("chore(lanes): merge lane {epic}");
-    let branch = format!("radin/{epic}");
     if !gx(
         &target,
         &["merge", "--no-verify", "--no-edit", "-m", &msg, &branch],
@@ -161,6 +171,62 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
     s.journal("lane-merge", "", &format!("{epic} at {h}"));
     let _ = writeln!(io.out, "merged\t{epic}\t{h}");
     Ok(0)
+}
+
+/// Commits the dirty files of the main checkout that the lane changes too, because git refuses to
+/// merge over them. Every other dirty file stays as its owner left it.
+fn save_overlap(
+    s: &S,
+    base: &str,
+    branch: &str,
+    io: &mut Io,
+) -> Result<bool, crate::backlog::Fail> {
+    let lane = paths(
+        &s.root,
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            &format!("{base}...{branch}"),
+        ],
+    );
+    let mut both = paths(
+        &s.root,
+        &["diff", "--name-only", "--no-renames", "-z", "HEAD"],
+    );
+    both.extend(paths(
+        &s.root,
+        &["ls-files", "--others", "--exclude-standard", "-z"],
+    ));
+    both.retain(|f| lane.contains(f) && !f.starts_with(".radin/"));
+    if both.is_empty() {
+        return Ok(false);
+    }
+    let body = format!(
+        "radin committed these because {branch} changes the same files. Amend or split as needed."
+    );
+    if !commit_paths(&s.root, &both, &body) {
+        return Err(die(format!(
+            "cannot commit {} in the main checkout",
+            both.join(", ")
+        )));
+    }
+    let r = s.gt(&["rev-parse", "--short", "HEAD"]);
+    s.journal(
+        "wip-commit",
+        "",
+        &format!(
+            "{r} in {} -- {branch} changes the same files",
+            s.root.display()
+        ),
+    );
+    let _ = writeln!(
+        io.out,
+        "committed\t-\t{} saved as {r}: uncommitted on {base}, and {branch} changes them",
+        both.join(", ")
+    );
+    Ok(true)
 }
 
 #[cfg(test)]

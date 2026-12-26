@@ -10,15 +10,15 @@ flowchart TD
   p1 --> p2[Phase 2<br/>print order, no question]
   p2 --> p3[Phase 3<br/>steps-init, then lanes-init]
   p3 --> p35[Phase 3.5<br/>settle open decisions, one grilling]
-  p35 --> step{{state step<br/>merge and gate reported lanes, lane-next, task-next per free lane, lane-sync}}
-  step -. start, wait, blocked, red lines .-> step
+  p35 --> step{{state step, after each result<br/>merge and gate reported lanes, lane-next, task-next per free lane, lane-sync}}
+  step -. start, wait, blocked, red, held, committed, out lines .-> step
   step -- task line --> leafE
   step -- gate line --> gate[[Gate leaf: checks the merge reaches, on main]]
   gate -- lane-gate report: green, retry, or red files a priority 21 fix --> step
   step -- sync or merge-sync line --> sync[[radin-sync leaf merges the base into the lane]]
   sync -- FAILED: abort lane-sync or lane-merge --> step
-  sync -- SUCCESS --> step
-  step -- exclusive task held until a round has nothing else --> step
+  sync -- SUCCESS: sync-done --> step
+  step -- exclusive task held until nothing else runs --> step
   step -- done: reconcile ran --> p45[Phase 4.5<br/>session gate on main: review, then full tests, lint, format]
   p45 -- review filed tasks, once per batch: no check ran yet --> step
   leafE[[Execution leaf<br/>first attempt on the model of its size]]
@@ -30,7 +30,7 @@ flowchart TD
   report -- commit on a lane branch --> blocked[done after the lane merge]
   report -- commit leaves its plan paths --> route
   report --> route{next}
-  route -- continue, next round --> step
+  route -- continue --> step
   route -- debug --> debug[[Debug leaf, once]]
   debug --> step
   route -- clarify FACT --> ff[[Fact-finder or research]]

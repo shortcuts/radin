@@ -186,12 +186,23 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
         })
         .collect();
 
-    let routed = super::leftover::route(
-        s,
-        "radin committed these at session end; no task owns them. Amend or split as needed.",
-    )?;
+    // No leaf of a lanes run edits the main checkout, so a dirty file there is someone else's.
+    let (foreign, routed) = if s.lane_mode() == "lanes" {
+        let routed = super::leftover::Routed {
+            to_tasks: Vec::new(),
+            main_hash: None,
+        };
+        (super::git::dirty_files(&s.root).lines().count(), routed)
+    } else {
+        let why =
+            "radin committed these at session end; no task owns them. Amend or split as needed.";
+        (0, super::leftover::route(s, why)?)
+    };
     let moved: usize = routed.to_tasks.iter().map(|t| t.1).sum();
     let residual = match (routed.main_hash, moved) {
+        (None, 0) if foreign > 0 => {
+            format!("{foreign} uncommitted files in the main checkout are not from this run, left as they are")
+        }
         (None, 0) => "no residual changes".to_string(),
         (None, n) => format!("residual changes moved to their tasks ({n} files)"),
         (Some(r), 0) => format!("residual changes committed as {r}"),
