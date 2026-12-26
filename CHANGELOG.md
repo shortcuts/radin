@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.1.0](https://github.com/shortcuts/radin/compare/v5.0.0...v5.1.0) (2026-12-26)
+
+
+### Features
+
+* **batch:** merge finished lanes while other agents work ([3c768b3](https://github.com/shortcuts/radin/commit/3c768b3ee8c8fa2e48389d4d9d01e6e6d3c298f4))
+
 ## [5.0.0](https://github.com/shortcuts/radin/compare/v4.1.0...v5.0.0) (2026-12-24)
 
 
