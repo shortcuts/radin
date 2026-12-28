@@ -13,7 +13,7 @@ flowchart TD
   p35 --> step{{state step, after each result<br/>merge and gate reported lanes, lane-next, task-next per free lane, lane-sync}}
   step -. start, wait, blocked, red, held, committed, out lines .-> step
   step -- task line --> leafE
-  step -- gate line --> gate[[Gate leaf: checks the merge reaches, on main]]
+  step -- gate line --> gate[[Gate leaf: checks the merge reaches, on main<br/>none for a prose-only merge]]
   gate -- lane-gate report: green, retry, or red files a priority 21 fix --> step
   step -- sync or merge-sync line --> sync[[radin-sync leaf merges the base into the lane]]
   sync -- FAILED: abort lane-sync or lane-merge --> step

@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 pub(super) const FALLBACK_EPIC: &str = "maintenance";
+/// Its tasks edit only prose, so they stack on one lane instead of splitting into tracks.
+const DOCS_EPIC: &str = "docs";
 
 pub struct Task {
     pub id: String,
@@ -38,7 +40,10 @@ fn tracks(tasks: &[Task], done: &dyn Fn(&str) -> bool) -> Vec<(String, String)> 
         by_epic.entry(g[0].epic.as_str()).or_default().push(g);
     }
     let mut out = Vec::new();
-    for (epic, gs) in by_epic.into_iter().filter(|(_, gs)| gs.len() > 1) {
+    for (epic, gs) in by_epic
+        .into_iter()
+        .filter(|(e, gs)| gs.len() > 1 && *e != DOCS_EPIC)
+    {
         for (n, g) in gs.iter().enumerate() {
             out.extend(
                 g.iter()
@@ -543,6 +548,7 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
     if !a.is_empty() {
         return Err(die("usage: lane-next"));
     }
+    super::queue::release_ready(s)?;
     let r = Run::load(s)?;
     let running = r.running();
     let m = s.lane_mode();
@@ -579,17 +585,17 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
     }
 }
 
-/// Files nearly every task names: they merge as text or, like `.env`, never reach git.
-const SHARED: [&str; 6] = [
-    "AGENTS.md",
-    "CLAUDE.md",
-    "README.md",
-    "CHANGELOG.md",
-    ".env",
-    ".env.example",
-];
+/// Prose merges as text, and no build or test compiles it.
+pub(super) fn is_doc(path: &str) -> bool {
+    [".md", ".mdx", ".rst", ".adoc"]
+        .iter()
+        .any(|x| path.ends_with(x))
+}
 
-/// Lane -> the files its open tasks name, without the `SHARED` ones.
+/// Files that never reach git.
+const UNTRACKED: [&str; 2] = [".env", ".env.example"];
+
+/// Lane -> the files its open tasks name, without docs and the `UNTRACKED` ones.
 fn lane_files(r: &Run) -> Result<HashMap<String, BTreeSet<String>>, Fail> {
     let done = r.done();
     let lane_of: HashMap<&str, &str> = r
@@ -603,7 +609,7 @@ fn lane_files(r: &Run) -> Result<HashMap<String, BTreeSet<String>>, Fail> {
         let Some((id, f)) = l.split_once('\t') else {
             continue;
         };
-        if SHARED.contains(&f.rsplit('/').next().unwrap_or(f)) {
+        if is_doc(f) || UNTRACKED.contains(&f.rsplit('/').next().unwrap_or(f)) {
             continue;
         }
         if let Some(lane) = lane_of.get(id) {
@@ -703,6 +709,8 @@ pub fn lane_done(s: &S, a: &[String], io: &mut Io) -> R {
             super::gate::close_hotfix(s, id);
         }
         super::mergeq::remove(s, e);
+        // The merged task may be the dependency that the lane's next task still shows as open.
+        super::queue::release_ready(s)?;
         // A lane merges after each task, so one with a ready task keeps its worktree and runs on.
         let r = Run::load(s)?;
         if !s.exists("teardown") && first_ready(e, &r.tasks, &r.done()).is_some() {

@@ -112,6 +112,56 @@ fn one_epic_splits_into_tracks_that_run_beside_each_other() {
 }
 
 #[test]
+fn the_docs_epic_stacks_its_independent_tasks_on_one_lane() {
+    let w = W::new();
+    epics(&w);
+    assert_eq!(w.bl(&["epic-add", "docs"], "").code, 0);
+    for t in ["d one", "d two"] {
+        let r = w.bl(&["add", "chore", t, "--epic", "docs"], "body\n");
+        assert_eq!(r.code, 0, "{}", r.all());
+    }
+    w.steps_init("a-one\t1\t\tpending\nd-one\t2\t\tpending\nd-two\t3\t\tpending\n");
+    assert_eq!(
+        w.state(&["lanes-init"]).out,
+        "mode\tlanes\ncap\t2\nlane\tea\twaiting\t1\nlane\tdocs\twaiting\t2\n"
+    );
+}
+
+#[test]
+fn a_merged_lane_runs_on_when_its_next_task_still_shows_the_old_dependency_block() {
+    let w = W::new();
+    epics(&w);
+    clean_root(&w);
+    w.state(&["lanes-init"]);
+    w.state(&["lane-next"]);
+    finish_lane_task(&w, "a-one", "a1.txt");
+    let steps = w.read(".radin/state/BACKLOG_STEPS.json");
+    let stale = steps
+        .lines()
+        .map(|l| {
+            if l.contains("\"id\":\"a-two\"") {
+                l.replace(
+                    "\"status\":\"pending\",\"reason\":\"\"",
+                    "\"status\":\"blocked\",\"reason\":\"dependency\"",
+                )
+            } else {
+                l.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert_ne!(stale, steps.trim_end());
+    w.write(".radin/state/BACKLOG_STEPS.json", &format!("{stale}\n"));
+    w.state(&["lane-queue", "ea"]);
+    let r = w.state(&["lane-merge"]);
+    assert!(r.out.starts_with("merged\tea\t"), "{}", r.all());
+    w.state(&["lane-gate", "ea", "--report", "STATUS: SUCCESS — ok"]);
+    assert_eq!(w.state(&["lane-done", "ea"]).code, 0);
+    let shown = w.state(&["lanes-show"]).out;
+    assert!(shown.contains("lane\tea\trunning\t"), "{shown}");
+}
+
+#[test]
 fn a_track_splits_into_new_tracks_once_its_shared_dependency_is_done() {
     let w = W::new();
     w.cap.set(None);
@@ -249,13 +299,13 @@ fn lane_next_holds_an_epic_whose_tasks_name_a_file_a_running_epic_names() {
 }
 
 #[test]
-fn lane_next_compares_the_open_tasks_of_the_two_lanes_and_skips_shared_docs() {
+fn lane_next_compares_the_open_tasks_of_the_two_lanes_and_skips_docs() {
     let w = W::new();
     for (e, t, loc) in [
-        ("ea", "a one", "AGENTS.md"),
+        ("ea", "a one", "docs/decisions.md"),
         ("ea", "a two", "src/x.rs"),
         ("eb", "b one", "src/x.rs"),
-        ("ec", "c one", "AGENTS.md"),
+        ("ec", "c one", "docs/decisions.md"),
     ] {
         w.bl(&["epic-add", e], "");
         let a = ["add", "fix", t, "--epic", e, "--location", loc];

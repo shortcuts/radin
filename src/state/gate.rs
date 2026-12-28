@@ -63,6 +63,28 @@ pub(super) fn record_merge(s: &S, epic: &str, hash: &str, from: &str) {
         format!("from\t{from}\n")
     };
     write(s, &rel(epic), &format!("merge\t{hash}\n{from}"));
+    if docs_only(s, epic, hash) {
+        add(s, epic, "green");
+        s.journal("gate-green", "", &format!("{epic} docs only"));
+    }
+}
+
+/// True when the merge changed only prose, so no check of the lane gate reaches it. A hotfix lane
+/// always runs its gate: that gate proves main is green again.
+fn docs_only(s: &S, epic: &str, merge: &str) -> bool {
+    let Some(from) = records(s, epic, "from").pop() else {
+        return false;
+    };
+    let files = s.gt(&[
+        "diff",
+        "--name-only",
+        "--no-renames",
+        &format!("{from}..{merge}"),
+    ]);
+    !epic.starts_with("hotfix-")
+        && !files.is_empty()
+        && files.lines().all(super::lanes::is_doc)
+        && !lane_high(s, epic, merge)
 }
 
 pub(super) fn record_green(s: &S, epic: &str) {

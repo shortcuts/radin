@@ -307,7 +307,6 @@ fn step_after_each_agent_merges_beside_running_leaves_and_starts_nothing_twice()
             "6 merge-sync eb",
             "7 gate eb",
             "7 task ed-one",
-            "8 gate ed",
             "20 task ec-one",
             "21 gate ec",
         ]
