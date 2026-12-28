@@ -37,9 +37,9 @@ own entry, sized as a **vertical slice**:
 both? Yes: one entry. A piece that changes behavior another piece creates is
 part of that piece's entry, never a dependent entry.
 
-One mechanical change whose blast radius fans across the codebase is the exception,
-so log it as one entry per batch the change breaks, plus a final
-entry that puts the tree back green depending on every batch.
+One change that fans across the codebase (a rename, a deletion) is the exception.
+Log one entry per group of files that share nothing, tests and docs included, plus a
+final entry that depends on every group and runs the full check.
 
 An item too fuzzy to phrase as a sharp question is a **stub** ("figure out
 caching at some point"): log one stub over the whole area, its body saying what

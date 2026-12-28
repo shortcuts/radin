@@ -28,6 +28,9 @@ API/library behavior local code and repo exploration can't settle>`
 `STATUS: BLOCKED (DECISION) — <the action only the user can take (a device, a
 credential, a path to delete), the options, and your recommendation>`
 `STATUS: BLOCKED (PREREQUISITE) — [<category>: ]<title>; needs: <what the tree lacks and where>[; decision: <question, options, your recommendation>]`
+<!-- if:CAN_SPLIT -->
+`STATUS: SPLIT — <why one agent is too slow>`
+<!-- end -->
 This line is mandatory whether the task was implemented, found already done, or
 blocked. The `checks:` clause is mandatory and last. `pass` means the check ran
 this session and exercised the change. `na` means this repo has no check of
@@ -144,6 +147,20 @@ OPEN_DECISIONS_RULE
    or memory as a pass or fail number, write no code: end with
    `STATUS: PLANNED — none needed; complexity high: <reason>; exclusive: <reason>`.
    The router then runs this task alone.
+<!-- end -->
+<!-- if:CAN_SPLIT -->
+   **Size the task before the first edit.** List the files it changes, specs and
+   docs included. A deleted folder counts as one file. **The test:** more than 30
+   files, in two or more groups that share no file? Yes: split it. Commit first
+   any small change that every group needs, with the checks that reach it green.
+   Then save this text with `task-status`, and end with its first line:
+
+   STATUS: SPLIT — <why one agent is too slow>
+   slice: <feat|fix|chore|refactor>: <title>; files: <path or folder>[, <path>]; size: <low|medium|high>; do: <what changes, and the check that proves it>
+
+   Write 2 to 8 `slice:` lines, one per group, each green on its own. A group
+   holds the code, its specs, its data and its docs. radin runs the slices beside
+   each other, then hands this task back to close what they missed.
 <!-- end -->
 <!-- if:PLAN_BASE -->
    Work a dependency left on another branch, not yet on your tree:

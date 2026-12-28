@@ -304,9 +304,18 @@ pub fn task_status(s: &S, a: &[String]) -> R {
     }
     s.need_entry(id)?;
     let head = line.split_once("STATUS:").map_or("", |x| x.1).trim_start();
-    let words = ["SUCCESS", "FAILED", "INCONCLUSIVE", "BLOCKED", "PLANNED"];
+    let words = [
+        "SUCCESS",
+        "FAILED",
+        "INCONCLUSIVE",
+        "BLOCKED",
+        "PLANNED",
+        "SPLIT",
+    ];
     let gap = if head.starts_with("SUCCESS") {
         success_gap(s, id, line)
+    } else if head.starts_with("SPLIT") {
+        super::split::gap(s, id, line)
     } else if words.iter().any(|w| head.starts_with(w)) {
         None
     } else {
@@ -402,6 +411,8 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
     let (mut word, mut tag) = ("", "");
     if head.starts_with("PLANNED") {
         word = "PLANNED";
+    } else if head.starts_with("SPLIT") {
+        word = "SPLIT";
     } else if head.starts_with("BLOCKED (FACT)") {
         (word, tag) = ("BLOCKED", "FACT");
     } else if head.starts_with("BLOCKED (DECISION)") {
@@ -504,6 +515,24 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
     }
     if let Some(m) = dirty_recover(s, id, word)? {
         io.out.push_str(&m);
+        return next_continue(io);
+    }
+    if word == "SPLIT" {
+        // The leaf's final message is one line; the slices are in the text it saved.
+        let saved = s.read(&format!("status/{id}.txt"));
+        let text = if line.contains("slice:") {
+            line
+        } else {
+            &saved
+        };
+        let ids = super::split::apply(s, id, text)?;
+        let (order, title) = order_title(s, id);
+        let _ = writeln!(
+            io.out,
+            "🔀 Task {order} '{title}' is too big for one agent. {} slices run first: {}. It closes after them.",
+            ids.len(),
+            ids.join(", ")
+        );
         return next_continue(io);
     }
     let detail = if let Some((_, d)) = line.split_once('—') {

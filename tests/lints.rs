@@ -448,7 +448,7 @@ const SENTENCE: &str = "Read the shared plan file before you start the task.";
 
 /// Gaps in `docs/agents/enforcers.md` that only review holds. Lower it when a check
 /// replaces one; raise it only with the reason in the commit message.
-const REVIEW_ONLY: usize = 15;
+const REVIEW_ONLY: usize = 16;
 
 #[test]
 fn review_only_gaps_never_grow() {

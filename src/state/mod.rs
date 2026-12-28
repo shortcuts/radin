@@ -12,6 +12,7 @@ mod plan_cover;
 mod prereq;
 mod queue;
 mod report;
+pub(crate) mod split;
 mod step;
 mod store;
 mod task_report;

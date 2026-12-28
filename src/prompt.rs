@@ -404,6 +404,10 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         }
     }
 
+    let can_split = kind == "execution"
+        && field("COMPLEXITY").as_deref() != Some("low")
+        && crate::state::split::allowed(&ns.join("state"), &task_id);
+
     let mut depends_on = String::new();
     let mut owed = String::new();
     if kind == "execution" && ns.join("state/BACKLOG_STEPS.json").is_file() {
@@ -517,6 +521,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         (!plan_paths.is_empty(), "PLAN_PATHS"),
         (plan_first, "PLAN_FIRST"),
         (plan_paths.is_empty() && !plan_first, "NO_PLAN"),
+        (can_split, "CAN_SPLIT"),
         (!plan_base.is_empty(), "PLAN_BASE"),
         (!skills.is_empty(), "SKILLS"),
         (!acceptance.is_empty(), "ACCEPTANCE"),

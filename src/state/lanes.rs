@@ -55,31 +55,45 @@ fn tracks(tasks: &[Task], done: &dyn Fn(&str) -> bool) -> Vec<(String, String)> 
     out
 }
 
-/// Groups of tasks linked by dependencies inside one epic, lowest order first.
+/// Groups of tasks linked by dependencies inside one epic, lowest order first. A task that needs two
+/// groups starts its own, so the task that closes several slices leaves them parallel.
 fn groups<'t>(open: &[&'t Task]) -> Vec<Vec<&'t Task>> {
-    let mut root: Vec<usize> = (0..open.len()).collect();
-    fn find(root: &mut [usize], i: usize) -> usize {
-        let mut i = i;
-        while root[i] != i {
-            root[i] = root[root[i]];
-            i = root[i];
-        }
-        i
-    }
-    for (i, t) in open.iter().enumerate() {
-        for dep in &t.deps {
-            if let Some(j) = open.iter().position(|x| &x.id == dep && x.epic == t.epic) {
-                let (a, b) = (find(&mut root, i), find(&mut root, j));
-                root[a] = b;
+    let deps: Vec<Vec<usize>> = open
+        .iter()
+        .map(|t| {
+            (0..open.len())
+                .filter(|&j| open[j].epic == t.epic && t.deps.contains(&open[j].id))
+                .collect()
+        })
+        .collect();
+    let mut group: Vec<Option<usize>> = vec![None; open.len()];
+    // Group -> every group it waits for.
+    let mut waits: Vec<BTreeSet<usize>> = Vec::new();
+    while let Some(i) = (0..open.len())
+        .find(|&i| group[i].is_none() && deps[i].iter().all(|&j| group[j].is_some()))
+        // The backlog rejects a cycle; a stale one must not hang the run.
+        .or_else(|| group.iter().position(Option::is_none))
+    {
+        let need: BTreeSet<usize> = deps[i].iter().filter_map(|&j| group[j]).collect();
+        let last = need
+            .iter()
+            .copied()
+            .find(|g| need.iter().all(|n| n == g || waits[*g].contains(n)));
+        group[i] = last.or_else(|| {
+            let mut all = need.clone();
+            for g in &need {
+                all.extend(waits[*g].iter().copied());
             }
+            waits.push(all);
+            Some(waits.len() - 1)
+        });
+    }
+    let mut gs: Vec<Vec<&Task>> = vec![Vec::new(); waits.len()];
+    for (i, t) in open.iter().enumerate() {
+        if let Some(g) = group[i] {
+            gs[g].push(t);
         }
     }
-    let mut by_root: BTreeMap<usize, Vec<&Task>> = BTreeMap::new();
-    for (i, t) in open.iter().enumerate() {
-        let r = find(&mut root, i);
-        by_root.entry(r).or_default().push(t);
-    }
-    let mut gs: Vec<Vec<&Task>> = by_root.into_values().collect();
     gs.sort_by_key(|g| g.iter().map(|t| t.order).min());
     gs
 }
@@ -112,11 +126,37 @@ fn resplit_pairs(
 /// Moves a track's open tasks to new tracks once the dependency they shared is done, so the track
 /// merges that dependency and the groups run in parallel lanes from the epic branch.
 pub(super) fn resplit(s: &S, lane: &str) -> Result<(), Fail> {
-    let epic = lane_epic(lane);
-    if epic == lane {
+    if lane_epic(lane) == lane {
         return Ok(());
     }
+    retrack(s, lane, &[])
+}
+
+/// Moves the open tasks of a split task's lane and its new `slices` to tracks that run beside each
+/// other. No leaf is out in `main` mode when a task reports, so the run can change to lanes there.
+pub(super) fn spread(s: &S, lane: &str, slices: &[String]) -> Result<(), Fail> {
+    retrack(s, lane, slices)?;
+    if !s.exists("lane-mode") || s.lane_mode() == "lanes" {
+        return Ok(());
+    }
+    // The lane worked on the base itself, so it has nothing to merge.
+    if s.exists(&format!("lanes/{lane}")) {
+        write(s, &format!("lanes/{lane}"), "done\n");
+    }
     let r = Run::load(s)?;
+    if mode(s.session_parallel(), s.lane_cap()?, &r.tasks, &r.deps) == "lanes" {
+        write(s, "lane-mode", "lanes\n");
+        s.journal("lane-mode", "", "lanes: a split made parallel work");
+    }
+    Ok(())
+}
+
+fn retrack(s: &S, lane: &str, joined: &[String]) -> Result<(), Fail> {
+    let epic = lane_epic(lane);
+    let mut r = Run::load(s)?;
+    for t in r.tasks.iter_mut().filter(|t| joined.contains(&t.id)) {
+        t.epic = lane.to_string();
+    }
     let text = s.read("tracks");
     let marked = s.files_in("lanes").into_iter().map(|(l, _)| l);
     let top = text
@@ -663,6 +703,24 @@ pub fn lanes_init(s: &S, io: &mut Io) -> R {
     Ok(0)
 }
 
+/// The running lane that holds the commit of a done dependency which the base still lacks. A done
+/// task leaves the run at its lane commit, so no lane edge shows this wait.
+fn unmerged(s: &S, t: &Task) -> Option<String> {
+    let hashes: Vec<String> = t.deps.iter().filter_map(|d| s.completed_get(d)).collect();
+    if hashes.is_empty() || s.lane_mode() != "lanes" {
+        return None;
+    }
+    let base = s.resolve_base();
+    s.files_in("lanes").into_iter().find_map(|(lane, _)| {
+        let branch = format!("radin/{lane}");
+        let on = |h: &str, b: &str| s.git_ok(&["merge-base", "--is-ancestor", h, b]);
+        (s.read(&format!("lanes/{lane}")).trim() == "running"
+            && s.branch_exists(&branch)
+            && hashes.iter().any(|h| on(h, &branch) && !on(h, &base)))
+        .then_some(lane)
+    })
+}
+
 pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
     if !a.is_empty() {
         return Err(die("usage: lane-next"));
@@ -671,7 +729,19 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
     let r = Run::load(s)?;
     let running = r.running();
     let m = s.lane_mode();
-    let cands = candidates(&r.tasks, &r.deps, &|e| r.lane_state(e), &r.done());
+    let mut cands = candidates(&r.tasks, &r.deps, &|e| r.lane_state(e), &r.done());
+    let mut held = Vec::new();
+    cands.retain(|e| {
+        let on = r
+            .tasks
+            .iter()
+            .filter(|t| t.epic == *e)
+            .find_map(|t| super::split::waits_for(s, &t.id).or_else(|| unmerged(s, t)));
+        if let Some(on) = &on {
+            held.push(format!("wait\t{e}\twaits for lane {on} to merge"));
+        }
+        on.is_none()
+    });
     let start = |e: &str, io: &mut Io| {
         mkdir(s, "lanes");
         write(s, &format!("lanes/{e}"), "running\n");
@@ -682,6 +752,9 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
     match next(&m, r.limit(&m)?, &running, &cands) {
         Next::Nothing => {
             if cands.is_empty() {
+                for l in &held {
+                    let _ = writeln!(io.out, "{l}");
+                }
                 r.write_waiting(io);
             }
             Ok(1)
@@ -964,6 +1037,14 @@ mod tests {
         ];
         assert_eq!(rounds(&hub, 4), 2);
         assert_eq!(rounds(&hub, 2), 3);
+        // Three slices and the task that closes them.
+        let fan_in = [
+            t("x", "e", 1, &[]),
+            t("y", "e", 2, &[]),
+            t("z", "e", 3, &[]),
+            t("close", "e", 4, &["x", "y", "z"]),
+        ];
+        assert_eq!(rounds(&fan_in, 4), 2);
     }
 
     #[test]
@@ -1018,6 +1099,15 @@ mod tests {
             pairs(&|id: &str| id == "a1"),
             ["a2=a.1", "a3=a.2", "a4=a.3"]
         );
+        // `last` waits for `close`, which waits for `x` already, so its edge to `x` splits nothing.
+        let fan_in = [
+            t("x", "a", 1, &[]),
+            t("y", "a", 2, &[]),
+            t("close", "a", 3, &["x", "y"]),
+            t("last", "a", 4, &["x", "close"]),
+        ];
+        let lanes: Vec<String> = tracks(&fan_in, &none).into_iter().map(|p| p.1).collect();
+        assert_eq!(lanes, ["a.1", "a.2", "a.3", "a.3"]);
     }
 
     #[test]

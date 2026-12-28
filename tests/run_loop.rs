@@ -408,3 +408,70 @@ fn preflight_forgets_the_agents_of_a_dead_session() {
     let r = w.state(&["step", "--land"]);
     assert_eq!((r.code, dispatched(&r.out).len()), (0, 1), "{}", r.out);
 }
+
+const SPLIT: &str = "STATUS: SPLIT — 200 files\nslice: chore: drop maze; files: src/maze; size: low; do: delete it\nslice: chore: drop rooms; files: src/rooms; size: low; do: delete it\n";
+
+/// Commits `prep.txt` in the task's tree, then hands the task back as two slices.
+fn split(w: &W, id: &str) {
+    let dir = w.prep_dir(id);
+    let dir = Path::new(&dir);
+    std::fs::write(dir.join("prep.txt"), "x\n").unwrap();
+    w.git_at(dir, &["add", "-A"]);
+    w.git_at(dir, &["commit", "-qm", "prep"]);
+    let r = w.state_in(&["task-status", id], SPLIT);
+    assert_eq!(r.code, 0, "{}", r.all());
+    let r = w.state(&["task-report", id]);
+    assert!(r.out.ends_with("next\tcontinue\n"), "{}", r.all());
+}
+
+fn rounds_to_done(w: &W) -> Vec<String> {
+    let mut rounds = Vec::new();
+    for _ in 0..12 {
+        let r = w.state(&["step"]);
+        rounds.push(play(w, &r.out, &mut Vec::new()).join(", "));
+        if r.out.ends_with("done\n") {
+            break;
+        }
+    }
+    rounds
+}
+
+#[test]
+fn a_split_task_on_the_main_checkout_runs_its_slices_beside_each_other_then_closes() {
+    let w = lanes("4", &["ea"]);
+    assert_eq!(w.read(".radin/state/lane-mode"), "main\n");
+    assert!(w.state(&["step"]).out.contains("task\tea-one\t"));
+    split(&w, "ea-one");
+    assert_eq!(
+        rounds_to_done(&w),
+        [
+            "start ea.1, start ea.2, wait ea.3, task drop-maze, task drop-rooms",
+            // `drop-rooms` is done here but not on the base yet, so the closing task waits.
+            "wait ea.3, gate ea.1",
+            "start ea.3, gate ea.2, task ea-one",
+            "gate ea.3",
+            "done",
+        ]
+    );
+    for f in ["drop-maze.txt", "drop-rooms.txt", "ea-one.txt"] {
+        assert!(w.p.join(f).exists(), "{f} did not land on the base");
+    }
+    let slice = w.state_in(&["task-status", "drop-maze"], SPLIT);
+    assert_eq!(slice.code, 1, "a slice split again: {}", slice.all());
+}
+
+#[test]
+fn slices_wait_until_the_commits_of_their_split_task_are_on_the_base() {
+    let w = lanes("2", &["ea", "eb"]);
+    let r = w.state(&["step"]);
+    assert!(r.out.contains("task\tea-one\t"), "{}", r.all());
+    split(&w, "ea-one");
+    let r = w.state(&["step"]);
+    assert_eq!(dispatched(&r.out).len(), 1, "{}", r.all());
+    assert!(r.out.contains("gate\tea\t"), "{}", r.all());
+    green(&w, "ea");
+    let r = w.state(&["step"]);
+    assert!(r.out.contains("task\tdrop-maze\t"), "{}", r.all());
+    let tree = w.prep_dir("drop-maze");
+    assert!(Path::new(&tree).join("prep.txt").exists());
+}
