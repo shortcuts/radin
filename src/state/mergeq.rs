@@ -209,6 +209,7 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
         gate::join(s, &epic, &l, &h);
     }
     s.journal("lane-merge", "", &format!("{epic} at {h}"));
+    s.commit_state(&format!("lane {epic}"), io);
     let _ = writeln!(io.out, "merged\t{epic}\t{h}");
     Ok(0)
 }

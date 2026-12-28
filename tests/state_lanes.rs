@@ -684,6 +684,48 @@ fn run_lane(w: &W, epic: &str) {
     w.write(&format!(".radin/state/lanes/{epic}"), "running\n");
 }
 
+/// Turns the seed into a repo that shares its backlog through git.
+fn track_radin(w: &W) {
+    w.write(".gitignore", "!.radin\n");
+    clean_root(w);
+}
+
+#[test]
+fn a_tracked_backlog_is_committed_when_the_task_lands_on_the_checkout() {
+    let w = W::new();
+    track_radin(&w);
+    let hash = commit_in(&w, &w.p, "a.txt", "a\n");
+    w.write("theirs.txt", "x\n");
+    w.git(&["add", "theirs.txt"]);
+    let r = w.state(&["task-done", "t-one", &hash[..12]]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    // Another agent's staged file stays staged and out of the commit.
+    assert_eq!(w.git(&["status", "--porcelain"]), "A  theirs.txt");
+    assert_eq!(w.git(&["rev-parse", "HEAD^"]), hash);
+    assert!(w
+        .git(&["show", "HEAD:.radin/state/completed.json"])
+        .contains("t-one"));
+}
+
+#[test]
+fn a_tracked_backlog_is_committed_when_the_lane_merges_and_not_before() {
+    let w = W::new();
+    epics(&w);
+    track_radin(&w);
+    w.state(&["lanes-init"]);
+    run_lane(&w, "ea");
+    let before = w.git(&["rev-parse", "HEAD"]);
+    finish_lane_task(&w, "a-one", "a1.txt");
+    assert_eq!(w.git(&["rev-parse", "HEAD"]), before);
+    w.state(&["lane-queue", "ea"]);
+    let r = w.state(&["lane-merge"]);
+    assert!(r.out.starts_with("merged\tea\t"), "{}", r.all());
+    assert_eq!(w.git(&["status", "--porcelain"]), "");
+    let line = w.git(&["show", "HEAD:.radin/state/completed.json"]);
+    let code = w.git(&["rev-parse", "--short=12", "HEAD^"]);
+    assert!(line.contains(&code), "{line} {code}");
+}
+
 #[test]
 fn a_lane_merges_after_each_task_and_runs_on_while_it_has_a_ready_task() {
     let w = W::new();

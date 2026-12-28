@@ -1,5 +1,6 @@
 use super::S;
 use crate::backlog::Io;
+use std::fmt::Write;
 use std::path::Path;
 use std::process::Command;
 
@@ -67,10 +68,15 @@ pub fn paths(dir: &Path, args: &[&str]) -> Vec<String> {
 /// Commits `files` alone; what is staged elsewhere stays staged.
 pub fn commit_paths(dir: &Path, files: &[String], body: &str) -> bool {
     let subject = wip_subject(files.iter().map(String::as_str));
+    commit_only(dir, files, &[&subject, body])
+}
+
+fn commit_only(dir: &Path, files: &[String], message: &[&str]) -> bool {
     let mut add = vec!["--literal-pathspecs", "add", "-A", "--"];
     add.extend(files.iter().map(String::as_str));
-    let mut commit = vec!["--literal-pathspecs", "commit", "--no-verify", "-q", "-m"];
-    commit.extend([subject.as_str(), "-m", body, "--"]);
+    let mut commit = vec!["--literal-pathspecs", "commit", "--no-verify", "-q"];
+    commit.extend(message.iter().flat_map(|m| ["-m", m]));
+    commit.push("--");
     commit.extend(files.iter().map(String::as_str));
     ok(dir, &add) && ok(dir, &commit)
 }
@@ -127,6 +133,27 @@ pub fn branch_worktree(porcelain: &str, branch: &str) -> String {
 }
 
 impl S<'_> {
+    /// Commits `.radin/` in a repo that tracks it. A second commit, because `completed.json` names the hash of the first.
+    /// A failure only warns: the next landed task commits what this one left.
+    pub fn commit_state(&self, what: &str, io: &mut Io) {
+        let Some(dir) = self.state.parent().and_then(Path::parent) else {
+            return;
+        };
+        if gt(dir, &["ls-files", "--", ".radin"]).is_empty()
+            || gt(dir, &["status", "--porcelain", "--", ".radin"]).is_empty()
+        {
+            return;
+        }
+        let subject = format!("chore(radin): record {what}");
+        if !commit_only(dir, &[".radin".into()], &[&subject]) {
+            let _ = writeln!(
+                io.err,
+                "radin: cannot commit .radin/ in {}; the next landed task retries",
+                dir.display()
+            );
+        }
+    }
+
     pub fn git(&self, args: &[&str]) -> Option<String> {
         g(&self.root, args)
     }

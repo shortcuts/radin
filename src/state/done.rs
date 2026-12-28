@@ -369,6 +369,10 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
         store::write_atomic(&s.steps, &kept).map_err(|e| die(e.to_string()))?;
     }
     s.journal("done", id, hash);
+    // The work of a lane is not here yet: `lane-merge` commits its records.
+    if hash.is_empty() || s.git_ok(&["merge-base", "--is-ancestor", hash, "HEAD"]) {
+        s.commit_state(id, io);
+    }
     let _ = writeln!(
         io.out,
         "task-done: {id} recorded at {hash}; backlog and steps entries removed"
