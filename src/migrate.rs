@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+/// Hides the files of a run from git in a repo that tracks `.radin/`. The finished tasks and the facts outlive a run.
+const STATE_IGNORE: &str = "/*\n!/.gitignore\n!/completed.json\n!/facts/\n";
+
 pub fn open(cwd: &Path, err: &mut String) -> Result<Namespace, String> {
     let ns = Namespace::locate(cwd);
     let tracked = if ns.created {
@@ -16,6 +19,10 @@ pub fn open(cwd: &Path, err: &mut String) -> Result<Namespace, String> {
     };
     ns.ensure_dirs()
         .map_err(|e| format!("radin: cannot create {}: {e}\n", ns.namespace_dir.display()))?;
+    let ignore = ns.namespace_dir.join("state/.gitignore");
+    if !ignore.exists() {
+        let _ = fs::write(ignore, STATE_IGNORE);
+    }
     if ns.created {
         ignore_state(ns.state_root(), tracked, err);
     }

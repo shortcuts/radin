@@ -27,6 +27,7 @@ One row per hard rule in [AGENTS.md](../../AGENTS.md). Add a row with every new 
 | `RADIN_HOST` selects skill names, never a state dir | `src/host.rs` unit tests | None. |
 | Legacy `.claude/.radin` and `.agents/.radin` migrate into `.radin` without loss | `tests/migrate.rs` | A crash between the copy and the rename is untested. |
 | `.gitignore` gets `.radin/` once | `tests/migrate.rs` | None. |
+| Git sees no run file under `.radin/state/` | `tests/migrate.rs` | A file that git already tracks stays tracked. |
 | `radin doctor` checks every installed host | `tests/doctor.rs` | The real CLI probes (Codex `/hooks`, opencode version) run against stubs. |
 | `radin uninstall` removes only bytes radin still owns | `tests/uninstall.rs`, the three-host lifecycle test in `tests/install_*.rs` | Foreign text inside a radin block is stripped with it. |
 | The agents render names no Claude-only tool and holds no model line | `lib/forbid-agents.txt`, `tests/lints.rs` forbid lint, `src/render.rs` unit tests | A paraphrase of a tool name; review only. |

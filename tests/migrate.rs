@@ -163,6 +163,35 @@ fn gitignore_gets_radin_once_and_a_deleted_line_stays_deleted() {
 }
 
 #[test]
+fn a_repo_that_tracks_radin_never_sees_the_files_of_a_run() {
+    let w = w();
+    open(&w.proj, &mut String::new()).unwrap();
+    fs::write(w.proj.join(".gitignore"), "").unwrap();
+    let state = w.proj.join(".radin/state");
+    for f in [
+        "journal.jsonl",
+        "facts/a.md",
+        "completed.json",
+        "prompts/a.md",
+    ] {
+        let _ = fs::create_dir_all(state.join(f).parent().unwrap());
+        fs::write(state.join(f), "x").unwrap();
+    }
+    let seen = cli::git(
+        &w.proj,
+        &["ls-files", "-o", "--exclude-standard", ".radin/state"],
+    );
+    assert_eq!(
+        seen.lines().collect::<Vec<_>>(),
+        [
+            ".radin/state/.gitignore",
+            ".radin/state/completed.json",
+            ".radin/state/facts/a.md"
+        ]
+    );
+}
+
+#[test]
 fn a_fresh_repo_creates_radin_and_ignores_it() {
     let w = w();
     open(&w.proj, &mut String::new()).unwrap();
