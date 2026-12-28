@@ -20,8 +20,6 @@ The instruction sets the scope:
   session for anything a reasonable person calls a bug, follow-up, idea, or feedback.
   Each distinct item becomes an entry, or joins one by the size rule below.
 
-Log the entry worded close to how it was raised.
-
 One raised thing can be several sequential pieces of work ("add rate limiting on
 top of new auth middleware" needs the middleware first). Log each piece as its
 own entry, sized as a **vertical slice**:
@@ -58,8 +56,6 @@ No MCP or API access: log from the ask alone, and continue.
 
 ## Step 2: Chart each item's open decisions
 
-Settle judgment calls here, while the user is present.
-
 **Sharpen a vague item first.** Invoke `@@skill:reframe@@` once per epic or stub to
 name its problem and terms, then `@@skill:sharpen@@` on each of its items. Keep each
 rewrite for Step 5's body. A preference choice that sharpen leaves open is a Decision.
@@ -68,15 +64,19 @@ Grill a stub until it splits into entries that leave no Decision open.
 **The test:** could the item's words name two different pieces of work, or does no
 check outside the agent show it is done? Yes: sharpen it.
 
+A performance goal names one count that a command prints, such as draw calls. A goal
+with two readings ("draw instructions") or a bare time, which varies with the load, is
+a Decision.
+
 Apply `RADIN_LIB/radin-open-decisions.md` to each item. Look up every Fact first, in the
 repo, its docs or the API, and keep each answer for Step 5's body. Then read the code
 the item will change and tag each choice the edit forces that the entry's words do not
 show, such as a name, a scope edge, a compatibility path or an error behavior. Settle
-the item's remaining Decisions now, before the next item and before Step 5's list. Keep
-every settled answer for Step 5's body. An item with no Decision asks nothing.
+the item's remaining Decisions now, before the next item and before Step 5's list. An
+item with no Decision asks nothing.
 
 **Why:** `radin-batch` cannot ask mid-run, so every question left in an entry stalls
-that run. The user is present now and the batch is not.
+that run.
 
 **The test:** can one question per Decision settle it, with no scope left to define?
 Yes: the clear-prompt channel below. No: the grilling channel.
@@ -129,17 +129,17 @@ passes Step 1's test against an **open** entry, one whose `RADIN_CLI backlog met
 prints no `plan` line, joins that entry: Step 5 appends it there. Against any
 other entry the item stays its own entry, ordered or related as below.
 
-Does landing this item require another item in the batch (or an existing backlog
-task from that read) to land first, by sharing a file/function/behavior or by an
-explicit build-on? Note the other entry's exact title for Step 5's `set-deps`, and say why
-it comes first in the dependent entry's description. The `depends_on` field
-carries the ordering, the prose the reason.
+**The test for a dependency:** can this item be built and checked without the commit
+of another item in the batch or on the backlog? No: note the other entry's exact title
+for Step 5's `set-deps`, and say why it comes first in the dependent entry's
+description. Yes: no dependency. A shared file only sets the order below. A
+measurement or a study is a dependency only when its result decides what the item changes.
 
 **Place each entry in the global order.** Run `RADIN_CLI backlog order --report`
 once and read where each item lands. Pick each new entry's priority from
 `1 2 3 5 8 13 21` (higher runs first), so it runs after what it builds on and
 before what builds on it. An existing entry whose slot the new entries make wrong
-gets a new priority or new deps too. Its text stays as it is.
+gets a new priority or new deps too.
 
 **An epic depends on an epic** when no child of it can start before the other
 epic lands. Note the pair for Step 5's `epic-set-deps`. An epic edge orders every
@@ -156,7 +156,11 @@ Classify into exactly one category (conventional-commit vocabulary):
 - **chore**: a maintenance follow-up (docs, tooling, cleanup).
 - **refactor**: structure should change without behavior change.
 
-Then group. Two or more items in the batch that serve one feature, goal or
+An item that changes only `.md`, `.mdx`, `.rst` or `.adoc` files, and has no dependency
+to or from a code item, goes to the epic `docs`: one lane that runs beside the code and
+skips the lane gate.
+
+Then group the rest. Two or more items in the batch that serve one feature, goal or
 raised thing form an **epic**. Run `RADIN_CLI backlog epics` first. When an existing
 epic's description covers the goal (read it with `RADIN_CLI backlog epic-show <id>`),
 reuse it. Else, when the item has kin in this batch, create a new epic. Else omit
@@ -175,9 +179,6 @@ planner sizes an entry that needs a plan.
 **Append right away.** Never ask the user to approve the granularity, the
 dependencies, the split or the plan verdicts. Step 6 reports them, and
 `radin backlog` edits a wrong entry afterwards.
-
-**Why:** a confirmation gate stalls a capture the user already asked for, and a
-user who closes the window logs nothing.
 
 An entry carries every decision it needs. Literal content in the
 ask, such as an error string, a path, a snippet or an explicit constraint, belongs
@@ -223,8 +224,7 @@ EOF
 Each `add` prints the bare id on stdout.
 
 Pass Step 3's skill(s) as `--skill <skill-name>` (repeatable). The CLI composes
-the canonical instruction sentence itself; never write it by hand. Omit the
-flag when no skill applies.
+the canonical instruction sentence itself; never write it by hand.
 
 Acceptance criteria live on the entry, not in the body: pass each criterion the
 session already stated as `--acceptance "<criterion>"` (repeatable), as bare text
@@ -232,8 +232,6 @@ with no bullet and no checkbox. Never ask for criteria, never synthesise one.
 
 Pass `--planning needed` on each approved entry whose verdict is "needed", and
 `--complexity <low|medium|high>` on every other entry.
-
-Pass `--epic <epic-slug>` on each item that belongs to an epic.
 
 Then record Step 4's
 dependencies, one call per dependent entry, always after all the adds:
