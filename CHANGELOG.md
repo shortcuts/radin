@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.2.0](https://github.com/shortcuts/radin/compare/v5.1.0...v5.2.0) (2026-12-28)
+
+
+### Features
+
+* **batch:** stack docs tasks on one lane with no lane gate ([d409e97](https://github.com/shortcuts/radin/commit/d409e97f27625c9064879c0f13d9609b288d3fa0))
+* **record:** group epics by code area and measure the plan ([cc1fe90](https://github.com/shortcuts/radin/commit/cc1fe90c08a643f0216027603890bf3c2c0dfcf7))
+
+
+### Bug Fixes
+
+* **record:** link tasks only when one needs the other's commit ([077a4c6](https://github.com/shortcuts/radin/commit/077a4c6a68fec8d618d65d8980ed404a4f711f99))
+
 ## [5.1.0](https://github.com/shortcuts/radin/compare/v5.0.0...v5.1.0) (2026-12-26)
 
 
