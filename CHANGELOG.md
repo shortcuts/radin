@@ -1,5 +1,23 @@
 # Changelog
 
+## [5.3.0](https://github.com/shortcuts/radin/compare/v5.2.0...v5.3.0) (2026-12-28)
+
+
+### Features
+
+* **state:** commit a tracked .radin/ when its task lands ([1fab253](https://github.com/shortcuts/radin/commit/1fab253ddcd84e21ba650809059f62b4971ae951))
+
+
+### Bug Fixes
+
+* **batch:** run an oversized task as parallel slices ([5c5bf82](https://github.com/shortcuts/radin/commit/5c5bf82ea3226d4ae8d3fbbe8ba87ea3f169adbc))
+* **state:** keep the files of a run out of git ([8c6e50d](https://github.com/shortcuts/radin/commit/8c6e50da343562f4b9ad70eaf863e86a9dcfacdf))
+
+
+### Performance Improvements
+
+* **batch:** check all ready lanes with one gate ([3c4f199](https://github.com/shortcuts/radin/commit/3c4f199e146ad9b49a507142c5a0b19c21c0f4fa))
+
 ## [5.2.0](https://github.com/shortcuts/radin/compare/v5.1.0...v5.2.0) (2026-12-28)
 
 
