@@ -152,7 +152,7 @@ fn step_drives_two_lanes_through_tasks_merges_a_retried_gate_and_an_exclusive_ta
     w.git(&["commit", "-qm", "backlog"]);
     w.steps_init("a-one\t1\t\tpending\na-two\t2\ta-one\tpending\nb-one\t3\t\tpending\n");
     assert_eq!(w.state(&["lanes-init"]).code, 0);
-    let mut fails = vec!["eb"];
+    let mut fails = vec!["ea"];
     let mut rounds = Vec::new();
     for _ in 0..12 {
         let r = w.state(&["step"]);
@@ -170,8 +170,7 @@ fn step_drives_two_lanes_through_tasks_merges_a_retried_gate_and_an_exclusive_ta
         [
             "start ea, start eb, task a-one, task b-one",
             "gate ea",
-            "gate eb",
-            "gate eb",
+            "gate ea",
             "task a-two",
             "gate ea",
             "done",
@@ -327,11 +326,13 @@ fn a_wip_commit_before_the_merge_of_a_queued_lane_keeps_its_gate() {
         let w = lanes("2", &["ea", "eb"]);
         w.state(&["step"]);
         build(&w, "ea-one", &[("same.txt", "a\n")]);
+        w.state(&["step"]);
         build(
             &w,
             "eb-one",
             &[("same.txt", "b\n"), ("doc.md", &doc("lane", "9"))],
         );
+        // `--land` queues nothing, so `eb` joins the queue during the gate.
         w.state(&["step"]);
         green(&w, "ea");
         let step: &[&str] = if land { &["step", "--land"] } else { &["step"] };
@@ -442,18 +443,20 @@ fn a_split_task_on_the_main_checkout_runs_its_slices_beside_each_other_then_clos
     assert_eq!(w.read(".radin/state/lane-mode"), "main\n");
     assert!(w.state(&["step"]).out.contains("task\tea-one\t"));
     split(&w, "ea-one");
+    let r = w.state(&["step"]);
+    assert_eq!(dispatched(&r.out).len(), 2, "{}", r.all());
+    build(&w, "drop-maze", &[("maze.txt", "x\n")]);
+    assert!(w.state(&["step"]).out.contains("gate\tea.1\t"));
+    build(&w, "drop-rooms", &[("rooms.txt", "x\n")]);
+    // `drop-rooms` is done but not on the base yet, so the closing task waits.
+    let r = w.state(&["step"]);
+    assert_eq!(dispatched(&r.out), [""; 0], "{}", r.all());
+    green(&w, "ea.1");
     assert_eq!(
         rounds_to_done(&w),
-        [
-            "start ea.1, start ea.2, wait ea.3, task drop-maze, task drop-rooms",
-            // `drop-rooms` is done here but not on the base yet, so the closing task waits.
-            "wait ea.3, gate ea.1",
-            "start ea.3, gate ea.2, task ea-one",
-            "gate ea.3",
-            "done",
-        ]
+        ["start ea.3, gate ea.2, task ea-one", "gate ea.3", "done"]
     );
-    for f in ["drop-maze.txt", "drop-rooms.txt", "ea-one.txt"] {
+    for f in ["maze.txt", "rooms.txt", "ea-one.txt"] {
         assert!(w.p.join(f).exists(), "{f} did not land on the base");
     }
     let slice = w.state_in(&["task-status", "drop-maze"], SPLIT);
@@ -474,4 +477,72 @@ fn slices_wait_until_the_commits_of_their_split_task_are_on_the_base() {
     assert!(r.out.contains("task\tdrop-maze\t"), "{}", r.all());
     let tree = w.prep_dir("drop-maze");
     assert!(Path::new(&tree).join("prep.txt").exists());
+}
+
+#[test]
+fn lanes_that_finish_during_a_gate_share_the_next_gate() {
+    let w = lanes("4", &["ea", "eb", "ec", "ed"]);
+    w.state(&["step"]);
+    build(&w, "ea-one", &[("a.txt", "a\n"), ("same.txt", "a\n")]);
+    assert!(w.state(&["step"]).out.contains("gate\tea\t"));
+    build(&w, "eb-one", &[("b.txt", "b\n")]);
+    build(&w, "ec-one", &[("same.txt", "c\n")]);
+    build(&w, "ed-one", &[("d.txt", "d\n")]);
+    let r = w.state(&["step"]);
+    assert_eq!(dispatched(&r.out), [""; 0], "{}", r.all());
+    assert!(!w.p.join("b.txt").exists(), "main moved under a gate");
+    green(&w, "ea");
+    // `ec` conflicts, so its sync agent runs beside the gate of the other two.
+    let r = w.state(&["step"]);
+    let kinds: Vec<String> = dispatched(&r.out)
+        .iter()
+        .map(|l| l.split('\t').take(2).collect::<Vec<_>>().join(" "))
+        .collect();
+    assert_eq!(kinds, ["merge-sync ec", "gate eb"], "{}", r.all());
+    assert!(w.p.join("b.txt").exists() && w.p.join("d.txt").exists());
+    let fail = "STATUS: FAILED — lint red";
+    assert_eq!(
+        w.state(&["lane-gate", "eb", "--report", fail]).out,
+        "retry\teb\t2\n"
+    );
+    // The retry keeps its range: a lane that is ready now waits for the next gate.
+    resolve(&w, Path::new(&format!("{}-ec", w.p.display())));
+    assert_eq!(w.state(&["sync-done", "merge-sync", "ec"]).code, 0);
+    let r = w.state(&["step"]);
+    assert_eq!(dispatched(&r.out).len(), 1, "{}", r.all());
+    assert!(r.out.contains("gate\teb\t"), "{}", r.all());
+    let r = w.state(&["lane-gate", "eb", "--report", fail]);
+    let id = r.out.trim().rsplit('\t').next().unwrap().to_string();
+    let body = std::fs::read_to_string(w.task_file(&id)).unwrap();
+    assert!(body.starts_with("After lanes eb, ed merged into"), "{body}");
+    assert!(
+        body.contains("**Introduced by:** eb-one, ed-one\n"),
+        "{body}"
+    );
+    // A `lane-done` that failed after the group leader left must not strand its lane.
+    assert_eq!(w.state(&["lane-done", "eb"]).code, 0);
+    w.state(&["step"]);
+    for lane in ["eb", "ed"] {
+        assert_eq!(w.read(&format!(".radin/state/lanes/{lane}")), "done\n");
+    }
+}
+
+#[test]
+fn a_lane_that_waits_for_its_gate_gives_its_slot_to_the_next_candidate() {
+    let w = lanes("2", &["ea", "eb", "ec"]);
+    for e in ["ea", "eb"] {
+        let (title, id) = (format!("{e} two"), format!("{e}-two"));
+        let first = format!("{e}-one");
+        let add = ["add", "fix", &title, "--epic", e, "--deps", &first];
+        assert_eq!(w.bl(&add, "body\n").code, 0);
+        assert_eq!(w.state(&["step-add", &id]).code, 0);
+    }
+    w.state(&["step"]);
+    build(&w, "ea-one", &[("a.txt", "a\n")]);
+    assert!(w.state(&["step"]).out.contains("gate\tea\t"));
+    build(&w, "eb-one", &[("b.txt", "b\n")]);
+    // Both lanes have a next task, but `ea` waits for its gate and `eb` for its merge.
+    let r = w.state(&["step"]);
+    assert_eq!(dispatched(&r.out).len(), 1, "{}", r.all());
+    assert!(r.out.contains("task\tec-one\t"), "{}", r.all());
 }

@@ -45,9 +45,44 @@ fn add(s: &S, epic: &str, record: &str) {
     store::append(&s.state.join(rel(epic)), &format!("{record}\n"));
 }
 
+/// The lane whose gate also checks `epic`: the first of its merge group, or `epic` itself.
+pub(super) fn leader(s: &S, epic: &str) -> String {
+    records(s, epic, "with")
+        .pop()
+        .unwrap_or_else(|| epic.to_string())
+}
+
+/// The merged lanes that the gate of `lead` checks, `lead` last: while it is queued, a lane of its
+/// group can still read the verdict.
+pub(super) fn group(s: &S, lead: &str) -> Vec<String> {
+    let mut v: Vec<String> = super::mergeq::read(s)
+        .into_iter()
+        .filter(|(e, st)| st == "merged" && e != lead && leader(s, e) == lead)
+        .map(|(e, _)| e)
+        .collect();
+    v.push(lead.to_string());
+    v
+}
+
+/// True while another lane can merge into the group of `lead`: no gate ran or runs on it yet.
+pub(super) fn open(s: &S, lead: &str) -> bool {
+    !lead.starts_with("hotfix-")
+        && !s.exists(&format!("{}/{lead}", super::step::GATE))
+        && !records(s, lead, "from").is_empty()
+        && derive(&s.read(&rel(lead))) == Gate::Run(0)
+}
+
+/// Puts a lane that merged on top of `lead` under the gate of `lead`. A prose lane is green already.
+pub(super) fn join(s: &S, epic: &str, lead: &str, hash: &str) {
+    if state_of(s, epic) == "run" {
+        add(s, epic, &format!("with\t{lead}"));
+        add(s, lead, &format!("merge\t{hash}"));
+    }
+}
+
 /// `run`, `green` or `red`: the router's view of a merged lane's gate.
 pub(super) fn state_of(s: &S, epic: &str) -> &'static str {
-    match derive(&s.read(&rel(epic))) {
+    match derive(&s.read(&rel(&leader(s, epic)))) {
         Gate::Run(_) => "run",
         Gate::Green => "green",
         Gate::Red(_) => "red",
@@ -151,8 +186,14 @@ fn file_fix(
 ) -> Result<String, crate::backlog::Fail> {
     let base = base_of(s)?;
     let ids = lane_tasks(s, epic, merge);
+    let mut lanes = group(s, epic);
+    lanes.rotate_right(1);
+    let lanes = match lanes.len() {
+        1 => format!("lane {epic}"),
+        _ => format!("lanes {}", lanes.join(", ")),
+    };
     let mut body = format!(
-        "After lane {epic} merged into {base} at {merge}, the gate on {base} stayed red through {ATTEMPTS} attempts. Fix forward. Never revert.\n\n**Introduced by:** {}\n\n**Failure:**\n",
+        "After {lanes} merged into {base} at {merge}, the gate on {base} stayed red through {ATTEMPTS} attempts. Fix forward. Never revert.\n\n**Introduced by:** {}\n\n**Failure:**\n",
         if ids.is_empty() { "no lane task matched".into() } else { ids.join(", ") }
     );
     for (i, f) in failed.iter().enumerate() {
@@ -209,6 +250,8 @@ pub fn lane_gate(s: &S, a: &[String], io: &mut Io) -> R {
     if status(s, epic) != "merged" {
         return Err(die(format!("lane {epic} has not merged")));
     }
+    let lead = leader(s, epic);
+    let epic = lead.as_str();
     let state = derive(&s.read(&rel(epic)));
     let merge = records(s, epic, "merge").pop().unwrap_or_default();
     if matches!(flag, "--map" | "--report") && merge.is_empty() {

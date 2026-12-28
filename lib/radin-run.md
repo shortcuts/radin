@@ -211,7 +211,7 @@ Dispatch every line in one message. When any agent returns, record its result by
 | `task` | task id | Report, below. A `parked<TAB>` line in its output means the work is on its lane and lands with it: print it verbatim. |
 | `gate` | epic | Run `RADIN_CLI state gate-fix "<hash>"` for each hash after `fixed in` in its last line, then `RADIN_CLI state lane-gate "<epic>" --report "<its last line>"`. |
 | `sync` | task id | `SUCCESS`: `RADIN_CLI state sync-done sync "<id>"`. Otherwise `RADIN_CLI state lane-sync "<id>" --abort`, then `RADIN_CLI state set-status "<id>" failed "<reason>"`. |
-| `merge-sync` | epic | `SUCCESS`: `RADIN_CLI state sync-done merge-sync "<epic>"`. Otherwise `RADIN_CLI state lane-merge --abort`, which holds the lane on its branch. |
+| `merge-sync` | epic | `SUCCESS`: `RADIN_CLI state sync-done merge-sync "<epic>"`. Otherwise `RADIN_CLI state lane-merge --abort "<epic>"`, which holds the lane on its branch. |
 
 <!-- host:claude -->
 `STATUS: BLOCKED (FACT|DECISION)`

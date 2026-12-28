@@ -348,8 +348,9 @@ enum Next {
     Check(Vec<String>),
 }
 
-fn next(mode: &str, limit: usize, running: &[String], cands: &[String]) -> Next {
-    if running.len() >= limit || cands.is_empty() {
+/// `busy` counts the running lanes that can use a slot now.
+fn next(mode: &str, limit: usize, busy: usize, running: &[String], cands: &[String]) -> Next {
+    if busy >= limit || cands.is_empty() {
         return Next::Nothing;
     }
     match cands
@@ -749,7 +750,13 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
         let _ = writeln!(io.out, "start\t{e}");
         Ok(0)
     };
-    match next(&m, r.limit(&m)?, &running, &cands) {
+    // A lane in the merge queue has no agent until its gate is done, so it holds no slot.
+    let queue = super::mergeq::read(s);
+    let busy = running
+        .iter()
+        .filter(|e| !queue.iter().any(|(q, _)| q == *e))
+        .count();
+    match next(&m, r.limit(&m)?, busy, &running, &cands) {
         Next::Nothing => {
             if cands.is_empty() {
                 for l in &held {
@@ -1182,13 +1189,16 @@ mod tests {
     #[test]
     fn next_starts_the_first_epic_and_checks_files_beside_a_running_lane() {
         let c = names(&["b", "c"]);
-        assert_eq!(next("lanes", 2, &[], &c), Next::Start("b".into()));
+        assert_eq!(next("lanes", 2, 0, &[], &c), Next::Start("b".into()));
         let run = names(&["a"]);
-        assert_eq!(next("lanes", 2, &run, &c), Next::Check(c.clone()));
-        assert_eq!(next("lanes", 1, &run, &c), Next::Nothing);
+        assert_eq!(next("lanes", 2, 1, &run, &c), Next::Check(c.clone()));
+        assert_eq!(next("lanes", 1, 1, &run, &c), Next::Nothing);
         let hot = names(&["hotfix-x", "b"]);
-        assert_eq!(next("lanes", 2, &run, &hot), Next::Start("hotfix-x".into()));
-        assert_eq!(next("lanes", 2, &[], &[]), Next::Nothing);
-        assert_eq!(next("main", 1, &[], &c), Next::Start("b".into()));
+        assert_eq!(
+            next("lanes", 2, 1, &run, &hot),
+            Next::Start("hotfix-x".into())
+        );
+        assert_eq!(next("lanes", 2, 0, &[], &[]), Next::Nothing);
+        assert_eq!(next("main", 1, 0, &[], &c), Next::Start("b".into()));
     }
 }

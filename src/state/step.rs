@@ -184,23 +184,23 @@ fn running(s: &S, r: &mut Round) -> Vec<String> {
         .collect()
 }
 
-/// Routes the gate of a merged lane; true when the lane is done and the queue can move.
-fn gate(s: &S, r: &mut Round, epic: &str) -> bool {
-    let out = call(s, r, &["lane-gate", epic]).1;
+/// Routes the gate of a merge group; true when its lanes are done and the queue can move.
+fn gate(s: &S, r: &mut Round, lead: &str) -> bool {
+    let out = call(s, r, &["lane-gate", lead]).1;
     match field(&out, 0) {
-        "green" => {
-            call(s, r, &["lane-done", epic]);
-            true
-        }
-        "red" => {
-            r.say(out.trim_end());
-            call(s, r, &["lane-done", epic]);
+        v @ ("green" | "red") => {
+            if v == "red" {
+                r.say(out.trim_end());
+            }
+            for e in super::gate::group(s, lead) {
+                call(s, r, &["lane-done", &e]);
+            }
             true
         }
         "run" => {
-            if let Some(p) = prompt(s, r, &["gate", "--lane", epic]) {
-                mark(s, GATE, epic, "");
-                r.run.push(line("gate", epic, &p));
+            if let Some(p) = prompt(s, r, &["gate", "--lane", lead]) {
+                mark(s, GATE, lead, "");
+                r.run.push(line("gate", lead, &p));
             }
             false
         }
@@ -208,7 +208,7 @@ fn gate(s: &S, r: &mut Round, epic: &str) -> bool {
     }
 }
 
-/// Queues `lanes`, then merges the queue head until it waits on an agent; true on any change.
+/// Queues `lanes`, merges every queued lane it can, then starts one gate for them all; true on any change.
 fn merge(s: &S, r: &mut Round, lanes: &BTreeSet<String>) -> bool {
     let mut moved = false;
     for e in lanes {
@@ -226,17 +226,11 @@ fn merge(s: &S, r: &mut Round, lanes: &BTreeSet<String>) -> bool {
         }
     }
     loop {
-        let head = super::mergeq::read(s)
-            .into_iter()
-            .find(|(_, st)| st != "held");
-        // A gate reads the main checkout and a sync agent the lane, so the queue waits for them.
-        if r.full()
-            || head.as_ref().is_some_and(|(e, _)| {
-                s.exists(&format!("{GATE}/{e}")) || s.exists(&format!("{MERGE_SYNC}/{e}"))
-            })
-        {
+        // A gate reads the main checkout, so nothing merges while one runs.
+        if r.full() || !s.files_in(GATE).is_empty() {
             return moved;
         }
+        let next = super::mergeq::pick(s);
         // `lane-merge` prints `committed` lines before its verdict.
         let seen = r.err.len();
         let (code, all) = call(s, r, &["lane-merge"]);
@@ -250,25 +244,39 @@ fn merge(s: &S, r: &mut Round, lanes: &BTreeSet<String>) -> bool {
         }
         let epic = field(&out, 1).to_string();
         match field(&out, 0) {
-            "merged" | "waiting" if gate(s, r, &epic) => moved = true,
+            "merged" => {
+                if super::gate::state_of(s, &epic) == "green" {
+                    gate(s, r, &epic);
+                }
+                moved = true;
+                continue;
+            }
             "conflict" => {
                 if let Some(p) = prompt(s, r, &["sync", "--lane", &epic, field(&out, 2)]) {
                     mark(s, MERGE_SYNC, &epic, "");
                     r.run.push(line("merge-sync", &epic, &p));
+                    continue;
                 }
-                return moved;
             }
-            // An error with nothing left to wait for would strand every lane behind this one.
-            _ if code == 1 && r.out.is_empty() && r.run.is_empty() => {
-                let Some((e, _)) = head else { return moved };
-                let why = r.err[seen..].lines().last().unwrap_or("").to_string();
-                super::mergeq::set(s, &e, "held");
-                s.journal("lane-held", "", &format!("{e}: {why}"));
-                r.say(&format!("held\t{e}\t{why}"));
-                moved = true;
-            }
-            _ => return moved,
+            _ => {}
         }
+        // The merged lanes go first: an error on the next lane must not keep them from their gate.
+        if let Some(lead) = super::mergeq::lead(s) {
+            if gate(s, r, &lead) {
+                moved = true;
+                continue;
+            }
+            return moved;
+        }
+        // An error with nothing left to wait for would strand every lane behind this one.
+        let Some(e) = next.filter(|_| code == 1 && r.out.is_empty() && r.run.is_empty()) else {
+            return moved;
+        };
+        let why = r.err[seen..].lines().last().unwrap_or("").to_string();
+        super::mergeq::set(s, &e, "held");
+        s.journal("lane-held", "", &format!("{e}: {why}"));
+        r.say(&format!("held\t{e}\t{why}"));
+        moved = true;
     }
 }
 

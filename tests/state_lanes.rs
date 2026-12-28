@@ -787,6 +787,7 @@ fn lane_merge_fast_forwards_one_lane_at_a_time_and_lane_done_frees_the_queue() {
         2
     );
     assert!(w.git_ok(&["merge-base", "--is-ancestor", &a2, "HEAD"]));
+    w.write(".radin/state/step/gate/ea", "");
     let r = w.state(&["lane-merge"]);
     assert_eq!((r.code, r.out.as_str()), (2, "waiting\tea\n"));
     assert!(!w.git_ok(&["merge-base", "--is-ancestor", "radin/eb", "HEAD"]));

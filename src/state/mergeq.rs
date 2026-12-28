@@ -100,24 +100,61 @@ pub fn lane_queue(s: &S, a: &[String], io: &mut Io) -> R {
     Ok(0)
 }
 
-/// Merges the head lane into the base, a fast-forward after the sync and a `chore(lanes)` merge commit only when the base moved again; exit 2 waits for the previous lane's `lane-done` or an open hotfix, exit 3 hands a conflict to the sync agent.
+/// The next lane to merge: the first queued one with no sync agent on its conflict.
+pub(super) fn pick(s: &S) -> Option<String> {
+    read(s)
+        .into_iter()
+        .find(|(e, st)| st == "queued" && !s.exists(&format!("{}/{e}", super::step::MERGE_SYNC)))
+        .map(|(e, _)| e)
+}
+
+/// The merged lane whose gate comes next. A lane whose leader already left the queue stands for itself.
+pub(super) fn lead(s: &S) -> Option<String> {
+    let q = read(s);
+    let merged = |e: &str| q.iter().any(|(x, st)| x == e && st == "merged");
+    q.iter()
+        .map(|(e, _)| e)
+        .find(|e| {
+            let l = gate::leader(s, e);
+            merged(e) && (l == **e || !merged(&l))
+        })
+        .cloned()
+}
+
+/// Merges the next queued lane into the base, a fast-forward after the sync and a `chore(lanes)` merge commit only when the base moved again. It joins the group of a merged lane whose gate has not started; exit 2 waits for that gate or an open hotfix, exit 3 hands a conflict to the sync agent.
 pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
     let abort = arg(a, 0) == "--abort";
-    if a.len() > 1 || (a.len() == 1 && !abort) {
-        return Err(die("usage: lane-merge [--abort]"));
+    if a.len() > 1 + usize::from(abort) || (!a.is_empty() && !abort) {
+        return Err(die("usage: lane-merge [--abort [<epic>]]"));
     }
     if s.lane_mode() != "lanes" {
         return Ok(1);
     }
-    let q = read(s);
-    let Some((epic, st)) = q.iter().find(|(_, st)| st != "held").cloned() else {
-        return Ok(1);
+    // A lane on its sync agent is the one to abort, and `pick` skips it.
+    let next = s
+        .files_in(super::step::MERGE_SYNC)
+        .into_iter()
+        .map(|(e, _)| e)
+        .find(|_| abort)
+        .or_else(|| pick(s));
+    let lead = lead(s);
+    let epic = if abort && !arg(a, 1).is_empty() {
+        let e = arg(a, 1);
+        if status(s, e) != "queued" {
+            return Err(die(format!("lane {e} is not queued")));
+        }
+        e.to_string()
+    } else {
+        if let Some(l) = lead.as_ref().filter(|l| {
+            !abort && (!gate::open(s, l) || next.as_ref().is_none_or(|e| e.starts_with("hotfix-")))
+        }) {
+            let _ = writeln!(io.out, "waiting\t{l}");
+            return Ok(2);
+        }
+        let Some(e) = next else { return Ok(1) };
+        e
     };
-    if st == "merged" {
-        let _ = writeln!(io.out, "waiting\t{epic}");
-        return Ok(2);
-    }
-    if let Some(id) = gate::open_hotfix(s).filter(|id| epic != format!("hotfix-{id}")) {
+    if let Some(id) = gate::open_hotfix(s).filter(|id| !abort && epic != format!("hotfix-{id}")) {
         let _ = writeln!(io.out, "paused\t{epic}\t{id}");
         return Ok(2);
     }
@@ -168,6 +205,9 @@ pub fn lane_merge(s: &S, a: &[String], io: &mut Io) -> R {
     set(s, &epic, "merged");
     let h = gt(&target, &["rev-parse", "--short=12", "HEAD"]);
     gate::record_merge(s, &epic, &h, &before);
+    if let Some(l) = lead {
+        gate::join(s, &epic, &l, &h);
+    }
     s.journal("lane-merge", "", &format!("{epic} at {h}"));
     let _ = writeln!(io.out, "merged\t{epic}\t{h}");
     Ok(0)
