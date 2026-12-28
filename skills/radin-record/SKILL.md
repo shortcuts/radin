@@ -18,7 +18,6 @@ The instruction sets the scope:
 - **Specific**: "add the auth timeout bug", "fix this issue", "work on adding that feature"
 - **Generic**: "add the findings", "record everything", "we should probably": scan the whole
   session for anything a reasonable person calls a bug, follow-up, idea, or feedback.
-  Each distinct item becomes an entry, or joins one by the size rule below.
 
 One raised thing can be several sequential pieces of work ("add rate limiting on
 top of new auth middleware" needs the middleware first). Log each piece as its
@@ -160,14 +159,14 @@ An item that changes only `.md`, `.mdx`, `.rst` or `.adoc` files, and has no dep
 to or from a code item, goes to the epic `docs`: one lane that runs beside the code and
 skips the lane gate.
 
-Then group the rest. Two or more items in the batch that serve one feature, goal or
-raised thing form an **epic**. Run `RADIN_CLI backlog epics` first. When an existing
-epic's description covers the goal (read it with `RADIN_CLI backlog epic-show <id>`),
+Then group the rest by the code they change. Two or more items that change one product,
+package or feature form an **epic**. Run `RADIN_CLI backlog epics` first. When an existing
+epic covers that code (read it with `RADIN_CLI backlog epic-show <id>`),
 reuse it. Else, when the item has kin in this batch, create a new epic. Else omit
 `--epic`, and the CLI files the item under `maintenance`.
 
-**The test:** would each body repeat the same background, the same `**Raised as:**`
-quote or the same constraint? Then it belongs in the epic.
+**The test:** does the epic's name say where its items change the code? A source, such as
+an audit, a review or a date, is never an epic: its items go to one epic per area.
 
 Then judge whether the item needs a plan before execution. Judge by `RADIN_LIB/radin-planning-rule.md`. An entry that needs no plan goes to an execution sub-agent, which implements from the entry alone.
 
@@ -253,10 +252,11 @@ Run `RADIN_CLI backlog order --report` again. A `dependency override:` line that
 an entry you touched means a dependency has a lower priority than its dependent.
 Raise the dependency or lower the dependent, and rerun until no such line remains.
 
-Each item is an id an `add` just printed, or the title of a task that already
-existed. A title that matches several entries fails the call. Pass its id instead.
-A new entry whose dependencies all exist may pass `--deps <csv-of-ids-or-titles>`
-on its `add` instead.
+**Shorten the plan.** Run `RADIN_CLI state lanes-plan`. While `rounds` is above `best`,
+put each link of the `chain` line that you recorded through Step 4's dependency test.
+Clear a link that fails it with `set-deps`, and rerun until each link passes.
+
+Pass an id when a title matches several entries.
 
 For an item that joins an open entry (Step 4), append its body under its own
 heading instead of an `add`:
@@ -280,7 +280,7 @@ a wrong join must lose nothing the user cared about.
 
 **Reply:** how many entries were logged and which items joined an open entry,
 with titles, categories, plan flags, priority and epic; each epic dependency added;
-each existing entry whose priority or deps changed, old and new value; and the
-backlog path the CLI printed; the decisions settled, per entry, and in a
+each existing entry whose priority or deps changed, old and new value; the
+backlog path the CLI printed; `lanes-plan`'s rounds and best; the decisions settled, per entry, and in a
 sub-agent run the questions left open. When nothing in scope rose to a loggable item, say so
 plainly and write no vague entry to prove the skill ran.

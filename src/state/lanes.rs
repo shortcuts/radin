@@ -11,6 +11,7 @@ pub(super) const FALLBACK_EPIC: &str = "maintenance";
 /// Its tasks edit only prose, so they stack on one lane instead of splitting into tracks.
 const DOCS_EPIC: &str = "docs";
 
+#[derive(Clone)]
 pub struct Task {
     pub id: String,
     pub epic: String,
@@ -429,8 +430,8 @@ fn backlog(s: &S, args: &[&str]) -> Result<String, Fail> {
 }
 
 /// Task id -> epic from one `backlog list`; an id the list lacks is `maintenance` at the caller.
-pub fn epic_map(s: &S) -> Result<HashMap<String, String>, Fail> {
-    let mut map: HashMap<String, String> = backlog(s, &["list", "--order", "created"])?
+fn index_epics(s: &S) -> Result<HashMap<String, String>, Fail> {
+    Ok(backlog(s, &["list", "--order", "created"])?
         .lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\x1f').collect();
@@ -444,7 +445,12 @@ pub fn epic_map(s: &S) -> Result<HashMap<String, String>, Fail> {
                 },
             ))
         })
-        .collect();
+        .collect())
+}
+
+/// Task id -> its lane in the current run: the epic, or its track or hotfix lane.
+pub fn epic_map(s: &S) -> Result<HashMap<String, String>, Fail> {
+    let mut map = index_epics(s)?;
     for (id, _) in s.files_in("hotfix") {
         map.insert(id.clone(), format!("hotfix-{id}"));
     }
@@ -467,6 +473,119 @@ pub fn epic_map(s: &S) -> Result<HashMap<String, String>, Fail> {
         }
     }
     Ok(map)
+}
+
+/// Rounds a batch needs when every task takes one round: each round, each lane whose waits are over
+/// runs its next ready task, up to `cap` lanes.
+fn rounds(tasks: &[Task], cap: usize) -> usize {
+    let mut open: Vec<Task> = tasks.to_vec();
+    let mut n = 0;
+    while !open.is_empty() {
+        let left: BTreeSet<String> = open.iter().map(|t| t.id.clone()).collect();
+        // Off the run and not open: finished before, so a dependency on it is met.
+        let done = |id: &str| !left.contains(id);
+        let lane: HashMap<String, String> = tracks(&open, &done).into_iter().collect();
+        let now: Vec<Task> = open
+            .iter()
+            .map(|t| Task {
+                epic: lane.get(&t.id).unwrap_or(&t.epic).clone(),
+                ..t.clone()
+            })
+            .collect();
+        let deps = epic_deps(&now, &[]);
+        let picked: BTreeSet<String> = ordered(&now, &done)
+            .into_iter()
+            .filter(|e| deps[e].is_empty())
+            .filter_map(|e| {
+                now.iter()
+                    .filter(|t| t.epic == e && ready(t, &now, &done))
+                    .min_by_key(|t| t.order)
+            })
+            .take(cap.max(1))
+            .map(|t| t.id.clone())
+            .collect();
+        if picked.is_empty() {
+            return n + open.len();
+        }
+        open.retain(|t| !picked.contains(&t.id));
+        n += 1;
+    }
+    n
+}
+
+/// The longest run of tasks where each one depends on the one before it.
+fn longest_chain(tasks: &[Task]) -> Vec<String> {
+    fn end<'t>(
+        id: &'t str,
+        by_id: &HashMap<&str, &'t Task>,
+        memo: &mut HashMap<&'t str, Vec<String>>,
+    ) -> Vec<String> {
+        if let Some(c) = memo.get(id) {
+            return c.clone();
+        }
+        let mut best = Vec::new();
+        for d in &by_id[id].deps {
+            if let Some(t) = by_id.get(d.as_str()) {
+                let c = end(&t.id, by_id, memo);
+                if c.len() > best.len() {
+                    best = c;
+                }
+            }
+        }
+        best.push(id.to_string());
+        memo.insert(id, best.clone());
+        best
+    }
+    let by_id: HashMap<&str, &Task> = tasks.iter().map(|t| (t.id.as_str(), t)).collect();
+    let mut memo = HashMap::new();
+    let mut best: Vec<String> = Vec::new();
+    for t in tasks {
+        let c = end(&t.id, &by_id, &mut memo);
+        if c.len() > best.len() {
+            best = c;
+        }
+    }
+    best
+}
+
+/// How the open backlog would run as a batch, read from the index: it touches no run state.
+pub fn lanes_plan(s: &S, io: &mut Io) -> R {
+    let epics = index_epics(s)?;
+    let tasks: Vec<Task> = backlog(s, &["order", "--steps"])?
+        .lines()
+        .filter(|l| !l.ends_with("\texcluded"))
+        .map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            let at = |i: usize| f.get(i).copied().unwrap_or("");
+            Task {
+                id: at(0).into(),
+                epic: epics
+                    .get(at(0))
+                    .cloned()
+                    .unwrap_or_else(|| FALLBACK_EPIC.into()),
+                order: at(1).parse().unwrap_or(0),
+                status: "pending".into(),
+                deps: at(2)
+                    .split(',')
+                    .filter(|d| !d.is_empty())
+                    .map(String::from)
+                    .collect(),
+            }
+        })
+        .collect();
+    if tasks.is_empty() {
+        return Ok(1);
+    }
+    let cap = s.lane_cap()? as usize;
+    let _ = writeln!(
+        io.out,
+        "tasks\t{}\ncap\t{cap}\nrounds\t{}\nbest\t{}\nchain\t{}",
+        tasks.len(),
+        rounds(&tasks, cap),
+        tasks.len().div_ceil(cap.max(1)),
+        longest_chain(&tasks).join(" > ")
+    );
+    Ok(0)
 }
 
 /// Epic names on the backlog.
@@ -825,6 +944,26 @@ mod tests {
             .map(|(b, a)| (b.to_string(), a.to_string()))
             .collect();
         mode(parallel, cap, tasks, &epic_deps(tasks, &declared))
+    }
+
+    #[test]
+    fn rounds_count_the_waits_that_dependencies_and_the_cap_cause() {
+        let chain = [
+            t("a", "e", 1, &[]),
+            t("b", "e", 2, &["a"]),
+            t("c", "e", 3, &["b"]),
+        ];
+        assert_eq!(rounds(&chain, 4), 3);
+        assert_eq!(longest_chain(&chain), ["a", "b", "c"]);
+        // One measurement that three tasks wait for, then all three at once.
+        let hub = [
+            t("m", "e", 1, &[]),
+            t("x", "e", 2, &["m"]),
+            t("y", "e", 3, &["m"]),
+            t("z", "e", 4, &["m"]),
+        ];
+        assert_eq!(rounds(&hub, 4), 2);
+        assert_eq!(rounds(&hub, 2), 3);
     }
 
     #[test]

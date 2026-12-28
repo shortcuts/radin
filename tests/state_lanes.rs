@@ -112,6 +112,30 @@ fn one_epic_splits_into_tracks_that_run_beside_each_other() {
 }
 
 #[test]
+fn lanes_plan_reads_the_backlog_and_leaves_no_run_state() {
+    // The backlog of `W` holds one task, `t-one`.
+    let w = W::new();
+    for (t, deps) in [("one", ""), ("two", "one"), ("three", "")] {
+        let mut a = vec!["add", "fix", t];
+        if !deps.is_empty() {
+            a.extend(["--deps", deps]);
+        }
+        assert_eq!(w.bl(&a, "body\n").code, 0);
+    }
+    let r = w.state(&["lanes-plan"]);
+    assert_eq!(
+        (r.code, r.out.as_str()),
+        (
+            0,
+            "tasks\t4\ncap\t4\nrounds\t2\nbest\t1\nchain\tone > two\n"
+        ),
+        "{}",
+        r.err
+    );
+    assert!(!w.exists(".radin/state/lane-mode"));
+}
+
+#[test]
 fn the_docs_epic_stacks_its_independent_tasks_on_one_lane() {
     let w = W::new();
     epics(&w);
