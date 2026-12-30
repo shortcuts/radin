@@ -113,6 +113,11 @@ pub fn task_next(s: &S, want: &str, lane: Option<&str>, io: &mut Io) -> R {
             }
             return Ok(1);
         }
+        // `task-next <id>` can name a task whose lane is not running, and only a running lane merges.
+        let claimed_in = s.task_lane(&pid);
+        if !claimed_in.is_empty() {
+            super::lanes::start(s, &claimed_in);
+        }
         let kind = "execution";
         if let Ok(dropped) = s.field(&pid, "SKILLS_DROPPED") {
             let title = s.task_title(&pid);

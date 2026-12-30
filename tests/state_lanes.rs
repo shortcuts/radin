@@ -380,6 +380,7 @@ fn a_dependent_epic_starts_only_after_its_dependency_lane_is_done() {
         (1, "wait\teb\twaits for epic ea (running)\n")
     );
     merged(&w, "ea");
+    w.state(&["set-status", "a-one", "failed", "boom"]);
     assert_eq!(w.state(&["lane-done", "ea"]).code, 0);
     assert_eq!(w.state(&["lane-next"]).out, "start\teb\n");
 }
@@ -1229,6 +1230,7 @@ fn lanes_recover_queue_orders_oldest_tip_first_and_drops_stale_rows_and_empty_la
     finish_lane_task(&w, "a-one", "a1.txt");
     w.git(&["branch", "radin/ec"]);
     w.write(".radin/state/merge-queue", "eb\theld\nzz\tqueued\n");
+    w.write(".radin/state/lanes/ea", "done\n");
     let r = w.state(&["lanes-recover"]);
     assert_eq!(r.code, 0, "{}", r.all());
     assert_eq!(r.out, "dropped\tradin/ec\nqueued\teb\t1\nqueued\tea\t2\n");

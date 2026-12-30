@@ -546,3 +546,58 @@ fn a_lane_that_waits_for_its_gate_gives_its_slot_to_the_next_candidate() {
     assert_eq!(dispatched(&r.out).len(), 1, "{}", r.all());
     assert!(r.out.contains("task\tec-one\t"), "{}", r.all());
 }
+
+fn add_ea_two(w: &W, deps: &[&str]) {
+    let mut a = vec!["add", "fix", "ea two", "--epic", "ea"];
+    a.extend(deps);
+    let r = w.bl(&a, "body\n");
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert_eq!(w.state(&["step-add", "ea-two"]).code, 0);
+}
+
+/// maintenance.8 of run r20261230T154400Z-12281: the lane ended while its last task waited on another lane.
+#[test]
+fn a_done_lane_whose_blocked_task_becomes_ready_runs_again_and_merges() {
+    for by_name in [false, true] {
+        let w = lanes("2", &["ea", "eb"]);
+        w.state(&["step"]);
+        add_ea_two(&w, &["--deps", "eb-one"]);
+        build(&w, "ea-one", &[("a.txt", "a\n")]);
+        w.state(&["step"]);
+        green(&w, "ea");
+        w.state(&["step"]);
+        assert_eq!(w.read(".radin/state/lanes/ea"), "done\n");
+        build(&w, "eb-one", &[("b.txt", "b\n")]);
+        if by_name {
+            let r = w.state(&["task-next", "ea-two"]);
+            assert_eq!(r.code, 0, "{}", r.all());
+            build(&w, "ea-two", &[("ea-two.txt", "x\n")]);
+        }
+        rounds_to_done(&w);
+        assert!(w.exists("ea-two.txt"), "by name: {by_name}");
+    }
+}
+
+#[test]
+fn a_task_claimed_by_name_during_the_gate_of_its_lane_still_merges() {
+    for reported in [false, true] {
+        let w = lanes("3", &["ea", "eb"]);
+        w.state(&["step"]);
+        build(&w, "ea-one", &[("a.txt", "a\n")]);
+        w.state(&["step"]);
+        add_ea_two(&w, &[]);
+        assert_eq!(w.state(&["task-next", "ea-two"]).code, 0);
+        let two = || build(&w, "ea-two", &[("ea-two.txt", "x\n")]);
+        if reported {
+            two();
+        }
+        green(&w, "ea");
+        w.state(&["step"]);
+        if !reported {
+            two();
+        }
+        build(&w, "eb-one", &[("b.txt", "b\n")]);
+        rounds_to_done(&w);
+        assert!(w.exists("ea-two.txt"), "reported: {reported}");
+    }
+}

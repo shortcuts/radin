@@ -63,6 +63,14 @@ pub(super) fn base_of(s: &S) -> Result<String, crate::backlog::Fail> {
     Ok(base)
 }
 
+/// True while the lane branch holds commits that the base lacks.
+pub(super) fn ahead(s: &S, epic: &str) -> Result<bool, crate::backlog::Fail> {
+    let base = base_of(s)?;
+    let branch = format!("radin/{epic}");
+    Ok(s.branch_exists(&branch)
+        && s.gt(&["rev-list", "--count", &format!("{base}..{branch}")]) != "0")
+}
+
 /// A lane whose epic has no ready task joins the queue; a lane with nothing to merge is `merged` at once.
 pub fn lane_queue(s: &S, a: &[String], io: &mut Io) -> R {
     let epic = arg(a, 0);
@@ -80,11 +88,7 @@ pub fn lane_queue(s: &S, a: &[String], io: &mut Io) -> R {
     if let Some(why) = super::lanes::queue_blocker(s, epic)? {
         return Err(die(why));
     }
-    let base = base_of(s)?;
-    let branch = format!("radin/{epic}");
-    let ahead = s.branch_exists(&branch)
-        && s.gt(&["rev-list", "--count", &format!("{base}..{branch}")]) != "0";
-    if !ahead {
+    if !ahead(s, epic)? {
         enqueue(&mut q, epic, "merged");
         save(s, &q);
         gate::record_green(s, epic);

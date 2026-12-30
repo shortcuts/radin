@@ -412,9 +412,15 @@ impl<'a, 'b> Run<'a, 'b> {
     fn lane_state(&self, epic: &str) -> &'static str {
         match self.s.read(&format!("lanes/{epic}")).trim() {
             "running" => "running",
-            "done" => "done",
+            "done" if !self.reopens(epic) => "done",
             _ => "waiting",
         }
+    }
+
+    /// A lane that ended while its last task waited on another lane starts again once that task is
+    /// ready. After a teardown nothing starts.
+    fn reopens(&self, epic: &str) -> bool {
+        !self.s.exists("teardown") && first_ready(epic, &self.tasks, &self.done()).is_some()
     }
 
     fn done(&self) -> impl Fn(&str) -> bool + '_ {
@@ -722,6 +728,16 @@ fn unmerged(s: &S, t: &Task) -> Option<String> {
     })
 }
 
+/// Marks a lane running unless it already is, so the work of its claimed task gets queued.
+pub(super) fn start(s: &S, lane: &str) {
+    let rel = format!("lanes/{lane}");
+    if s.read(&rel).trim() != "running" {
+        mkdir(s, "lanes");
+        write(s, &rel, "running\n");
+        s.journal("lane-start", "", lane);
+    }
+}
+
 pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
     if !a.is_empty() {
         return Err(die("usage: lane-next"));
@@ -744,9 +760,7 @@ pub fn lane_next(s: &S, a: &[String], io: &mut Io) -> R {
         on.is_none()
     });
     let start = |e: &str, io: &mut Io| {
-        mkdir(s, "lanes");
-        write(s, &format!("lanes/{e}"), "running\n");
-        s.journal("lane-start", "", e);
+        start(s, e);
         let _ = writeln!(io.out, "start\t{e}");
         Ok(0)
     };
@@ -911,8 +925,10 @@ pub fn lane_done(s: &S, a: &[String], io: &mut Io) -> R {
         // The merged task may be the dependency that the lane's next task still shows as open.
         super::queue::release_ready(s)?;
         // A lane merges after each task, so one with a ready task keeps its worktree and runs on.
+        // So does one whose next task `task-next <id>` claimed during the gate.
         let r = Run::load(s)?;
-        if !s.exists("teardown") && first_ready(e, &r.tasks, &r.done()).is_some() {
+        let out = |t: &Task| t.epic == e && t.status == "in_progress";
+        if r.reopens(e) || r.tasks.iter().any(out) || super::mergeq::ahead(s, e)? {
             s.journal("lane-merged", "", e);
             return Ok(0);
         }

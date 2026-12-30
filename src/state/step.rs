@@ -175,12 +175,12 @@ fn prompt(s: &S, r: &mut Round, args: &[&str]) -> Option<String> {
     (code == 0).then_some(out)
 }
 
-fn running(s: &S, r: &mut Round) -> Vec<String> {
-    call(s, r, &["lanes-show"])
-        .1
-        .lines()
-        .filter(|l| field(l, 0) == "lane" && field(l, 2) == "running")
-        .map(|l| field(l, 1).to_string())
+/// Read from the markers: `lanes-show` leaves out a lane whose last task is done but not merged.
+fn running(s: &S) -> Vec<String> {
+    s.files_in("lanes")
+        .into_iter()
+        .map(|(lane, _)| lane)
+        .filter(|lane| s.read(&format!("lanes/{lane}")).trim() == "running")
         .collect()
 }
 
@@ -383,7 +383,7 @@ pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
             moved = true;
         }
         let queued: BTreeSet<String> = super::mergeq::read(s).into_iter().map(|(e, _)| e).collect();
-        for lane in running(s, &mut r) {
+        for lane in running(s) {
             if r.busy.contains(&lane) || queued.contains(&lane) || r.full() {
                 continue;
             }
