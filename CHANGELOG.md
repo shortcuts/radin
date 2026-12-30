@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.3.1](https://github.com/shortcuts/radin/compare/v5.3.0...v5.3.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **state:** start a done lane again when a blocked task becomes ready ([331471f](https://github.com/shortcuts/radin/commit/331471f3f51c9cbc0beaa6e04e3c16bf09d2257c))
+
 ## [5.3.0](https://github.com/shortcuts/radin/compare/v5.2.0...v5.3.0) (2026-12-28)
 
 
