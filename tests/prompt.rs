@@ -134,6 +134,12 @@ impl E {
                     ),
                     String::new(),
                 ),
+                ("state", "steps-list" | "gate-check") => {
+                    match fs::read_to_string(self.ns.join(format!("state/{}-fixture", a[3]))) {
+                        Ok(t) => (0, t, String::new()),
+                        Err(_) => (1, String::new(), String::new()),
+                    }
+                }
                 ("state", "stuck") => {
                     match fs::read_to_string(self.ns.join("state/stuck-fixture")) {
                         Ok(t) => (0, t, String::new()),
@@ -618,4 +624,33 @@ fn an_owed_dependency_adds_the_owed_block_to_the_execution_prompt() {
     fs::write(&deps, "t-floor\tabc1234\n").unwrap();
     let text = e.prompt_of(&e.go(&["execution", "t-one"]));
     assert!(!text.contains("Owed check"), "{text}");
+}
+
+#[test]
+fn a_leaf_hands_shared_checks_over_only_when_the_run_has_other_work() {
+    let e = env(Host::Claude);
+    let render = |steps: &str| {
+        fs::write(e.ns.join("state/steps-list-fixture"), steps).unwrap();
+        e.prompt_of(&e.go(&["execution", "t-one"]))
+    };
+    let alone = render("t-one\t1\tin_progress\t1\t\nt-two\t2\texcluded\t0\t\n");
+    assert!(!alone.contains("state gate-check"), "{alone}");
+    assert!(alone.contains("a plan or a repo rule"), "{alone}");
+    let shared = render("t-one\t1\tin_progress\t1\t\nt-two\t2\tpending\t0\t\n");
+    assert!(shared.contains("state gate-check \"t-one\""), "{shared}");
+    assert!(
+        !shared.contains("a plan or a repo rule\n     demands"),
+        "{shared}"
+    );
+}
+
+#[test]
+fn the_session_gate_prompt_lists_the_handed_checks() {
+    let e = env(Host::Claude);
+    let row = "make render\tt-one\tthe ship draws\n";
+    fs::write(e.ns.join("state/gate-check-fixture"), row).unwrap();
+    let session = e.prompt_of(&e.go(&["gate"]));
+    assert!(session.contains(row), "{session}");
+    let lane = e.prompt_of(&e.go(&["gate", "--lane", "ea"]));
+    assert!(!lane.contains("make render"), "{lane}");
 }

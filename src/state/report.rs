@@ -135,6 +135,10 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
             .map(|(i, d)| format!("- {i} — {d}"))
             .collect(),
     );
+    let handed_block: Vec<String> = super::branches::gate_checks(s)
+        .iter()
+        .map(|(command, id, what)| format!("- {command}: {id} — {what}"))
+        .collect();
     let verify_block = dedupe(
         pick("verify-edit", true)
             .iter()
@@ -330,6 +334,10 @@ pub fn report(s: &S, a: &[String], io: &mut Io) -> R {
         (
             "Acceptance criteria with no measured Fact line (SUCCESS recorded anyway):",
             &unproven_block,
+        ),
+        (
+            "Checks left to the session gate and not passed yet:",
+            &handed_block,
         ),
         (
             "Verification files edited (the files that judge a change; the gate rates it high risk):",

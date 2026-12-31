@@ -258,13 +258,20 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         if !from.is_empty() {
             active += "GATE_FROM ";
         }
+        let mut checks = String::new();
         if lane {
             active += "GATE_LANE ";
+        } else {
+            checks = c.nested(&root, &["state", "gate-check"]).1;
+            if !checks.is_empty() {
+                active += "GATE_CHECKS ";
+            }
         }
         body = strip_guards(&body, &active);
         sub(&mut body, "LEAF_CONTRACT", &leaf);
         sub(&mut body, "PLANNING_RULE", &planning);
         sub(&mut body, "COMPLEXITY_RULE", &complexity);
+        sub(&mut body, "GATE_CHECK_ROWS", chomp(&checks));
         sub(&mut body, "GATE_MAP", map_line);
         sub(&mut body, "GATE_PREVIOUS", &previous);
         let mut cols = map_line.split('\t').skip(1);
@@ -408,6 +415,16 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         && field("COMPLEXITY").as_deref() != Some("low")
         && crate::state::split::allowed(&ns.join("state"), &task_id);
 
+    // Alone in its run, a task would only wait for the gate to run the same check.
+    let shared_checks = kind == "execution"
+        && (c
+            .nested(&root, &["state", "steps-list"])
+            .1
+            .lines()
+            .map(|l| l.split('\t').collect::<Vec<_>>())
+            .any(|f| f[0] != task_id && f.get(2) != Some(&"excluded"))
+            || c.nested(&root, &["state", "session-commits"]).0 == 0);
+
     let mut depends_on = String::new();
     let mut owed = String::new();
     if kind == "execution" && ns.join("state/BACKLOG_STEPS.json").is_file() {
@@ -522,6 +539,7 @@ fn build(c: &Ctx, args: &[String]) -> R<Out> {
         (plan_first, "PLAN_FIRST"),
         (plan_paths.is_empty() && !plan_first, "NO_PLAN"),
         (can_split, "CAN_SPLIT"),
+        (shared_checks, "SHARED_CHECKS"),
         (!plan_base.is_empty(), "PLAN_BASE"),
         (!skills.is_empty(), "SKILLS"),
         (!acceptance.is_empty(), "ACCEPTANCE"),

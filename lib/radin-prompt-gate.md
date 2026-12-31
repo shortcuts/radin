@@ -27,6 +27,13 @@ Otherwise go on with the checks.
 Run this repo's full test suite, lint and format checks, as its own docs or CI
 config define them.
 <!-- end -->
+<!-- if:GATE_CHECKS -->
+The tasks left these checks to you, unrun: command, task, what must hold,
+TAB-separated. Run each distinct command once, and judge every line that names
+it. Look at each picture it makes. Collect every red first, fix them together,
+then re-run only the commands that a fix reaches.
+GATE_CHECK_ROWS
+<!-- end -->
 <!-- if:GATE_LANE -->
 Run the tests, lint and format checks that the merged files reach.
 `git diff --name-only GATE_FROM GATE_TIP` lists those files. When the repo has a

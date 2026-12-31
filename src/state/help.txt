@@ -52,6 +52,7 @@
   stash-claim <hash> <id|->    # record the router's verdict for a stash: a task id makes prepare apply the stash in that task's tree, "-" leaves it; exit 1 when the stash was triaged already
   gate-fix <hash>...           # record the gate's fix commits (state/gate-fixes) so session-commits lists them
   gate-filed <id>...           # the gate filed these entries: append them to BACKLOG_STEPS.json as pending and mark the session's one review used; exit 1 when it is used already
+  gate-check [<id> "<command>" "<what must hold>"]  # record a check that a task leaves to the session gate; with no argument, print "command<TAB>id<TAB>what must hold" per check of a landed task, equal commands together, exit 1 if none; gate-done clears them
   step-add <id>...             # append backlog entries created mid-session to BACKLOG_STEPS.json as pending, keeping the session baseline that a second steps-init resets; exit 1 on an id already a step
   gate-done                    # the full checks passed: mark the session done for report and gate-map
   deps-check <id>             # print "dep<TAB>hash" per dependency, exit 1 naming the first unresolved one (radin-prompt.sh)

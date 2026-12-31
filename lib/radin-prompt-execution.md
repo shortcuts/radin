@@ -207,9 +207,24 @@ Commits landed after this task's plan was written and touched the files
 TEST_RULE
 
    - The typecheck, the tests that reach your diff, and lint and format on the
-     directories you touched pass. The session gate runs the whole suite, so
-     run a whole or end-to-end suite only when the task, a plan or a repo rule
+     directories you touched pass. The session gate runs the whole suite.
+<!-- if:!SHARED_CHECKS -->
+     Run a whole or end-to-end suite only when the task, a plan or a repo rule
      demands it.
+<!-- end -->
+<!-- if:SHARED_CHECKS -->
+   - No two tasks run the same check. Other tasks of this run work beside you
+     on this machine. One gate agent runs each shared check once, on everyone's
+     merged work, and fixes what is red. **The test:** could another task of
+     this run need this same command: a whole suite, `make check`, a render, an
+     end-to-end run? Yes: leave it, even when a criterion, a plan or a repo rule
+     asks for it. Only the typecheck is exempt. Take the command as the repo
+     writes it, with no flags of your own, and make one call per criterion:
+     `RADIN_CLI state gate-check "TASK_ID" "<command>" "<the criterion, verbatim>"`
+     That criterion needs no proof from you. Prove your own part the cheap way:
+     your own spec, one frame, or a look at the file you made. When you left
+     every test to the gate, report `test=na`.
+<!-- end -->
    - Every comment you write follows the rule below, and every doc edit follows
      `RADIN_LIB/radin-doc-rule.md`.
 

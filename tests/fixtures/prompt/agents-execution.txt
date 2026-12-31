@@ -184,8 +184,8 @@ Never add a test that:
 - reads private state that a public method, output or status page shows.
 
    - The typecheck, the tests that reach your diff, and lint and format on the
-     directories you touched pass. The session gate runs the whole suite, so
-     run a whole or end-to-end suite only when the task, a plan or a repo rule
+     directories you touched pass. The session gate runs the whole suite.
+     Run a whole or end-to-end suite only when the task, a plan or a repo rule
      demands it.
    - Every comment you write follows the rule below, and every doc edit follows
      `RADIN_LIB/radin-doc-rule.md`.

@@ -19,7 +19,7 @@ flowchart TD
   sync -- FAILED: abort lane-sync or lane-merge --> step
   sync -- SUCCESS: sync-done --> step
   step -- exclusive task held until nothing else runs --> step
-  step -- done: reconcile ran --> p45[Phase 4.5<br/>session gate on main: review, then full tests, lint, format]
+  step -- done: reconcile ran --> p45[Phase 4.5<br/>session gate on main: review, then full tests, lint, format<br/>and each check the leaves left, once]
   p45 -- review filed tasks, once per batch: no check ran yet --> step
   leafE[[Execution leaf<br/>first attempt on the model of its size]]
   leafE -- task-status saves the STATUS line --> report[task-report]

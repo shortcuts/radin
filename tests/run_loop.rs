@@ -601,3 +601,36 @@ fn a_task_claimed_by_name_during_the_gate_of_its_lane_still_merges() {
         assert!(w.exists("ea-two.txt"), "reported: {reported}");
     }
 }
+
+/// Four lanes once drew sprites and each ran the same render suite.
+#[test]
+fn a_check_two_tasks_hand_over_reaches_the_session_gate_once_they_land() {
+    let w = lanes("2", &["ea", "eb"]);
+    w.bl(&["set-meta", "ea-one", "acceptance", "the ship draws"], "");
+    w.state(&["step"]);
+    let hand = |id: &str, what: &str| w.state(&["gate-check", id, "make render", what]);
+    assert_eq!(hand("nope", "x").code, 1);
+    for (id, what) in [
+        ("ea-one", "the ship draws"),
+        ("ea-one", "the ship draws"),
+        ("eb-one", "the rock\tdraws"),
+    ] {
+        let r = hand(id, what);
+        assert_eq!(r.code, 0, "{}", r.all());
+    }
+    w.state(&["gate-check", "ea-one", "make e2e", "the level loads"]);
+    assert_eq!(w.state(&["gate-check"]).code, 1, "nothing landed yet");
+    build(&w, "ea-one", &[("a.txt", "a\n")]);
+    build(&w, "eb-one", &[("b.txt", "b\n")]);
+    let want = "make render\tea-one\tthe ship draws\nmake render\teb-one\tthe rock draws\nmake e2e\tea-one\tthe level loads\n";
+    assert_eq!(w.state(&["gate-check"]).out, want);
+    let report = w.state(&["report"]).out;
+    assert!(!report.contains("no measured Fact line"), "{report}");
+    assert!(
+        report.contains("not passed yet:\n- make render: ea-one — the ship draws\n"),
+        "{report}"
+    );
+    rounds_to_done(&w);
+    w.state(&["gate-done"]);
+    assert_eq!(w.state(&["gate-check"]).code, 1);
+}

@@ -772,6 +772,7 @@ fn unproven_criteria(s: &S, id: &str) -> Vec<String> {
         .filter_map(|l| l.strip_prefix("acceptance\t"))
         .filter(|c| {
             !gate_criterion(c)
+                && !super::branches::handed_over(s, id, c)
                 && !facts
                     .iter()
                     .any(|f| f.starts_with(&format!("**Fact:** [measured] {c}")))

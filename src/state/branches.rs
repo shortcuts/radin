@@ -68,7 +68,63 @@ pub fn session_get(s: &S, io: &mut Io) -> R {
     Ok(0)
 }
 
+const GATE_CHECKS: &str = "gate-checks";
+
+fn gate_check_rows(s: &S) -> Vec<(String, String, String)> {
+    s.read(GATE_CHECKS)
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.splitn(3, '\t').map(String::from);
+            Some((f.next()?, f.next()?, f.next()?))
+        })
+        .collect()
+}
+
+/// True when task `id` left `criterion` to the session gate.
+pub(super) fn handed_over(s: &S, id: &str, criterion: &str) -> bool {
+    gate_check_rows(s)
+        .iter()
+        .any(|(_, i, what)| i == id && what.starts_with(criterion))
+}
+
+/// `(command, task, what must hold)` per check of a landed task, equal commands together.
+pub(super) fn gate_checks(s: &S) -> Vec<(String, String, String)> {
+    let mut rows = gate_check_rows(s);
+    rows.retain(|(_, id, _)| s.completed_get(id).is_some());
+    let first: Vec<String> = rows.iter().map(|r| r.0.clone()).collect();
+    rows.sort_by_key(|r| first.iter().position(|c| *c == r.0));
+    rows
+}
+
+pub fn gate_check(s: &S, a: &[String], io: &mut Io) -> R {
+    if a.is_empty() {
+        let rows = gate_checks(s);
+        for (command, id, what) in &rows {
+            let _ = writeln!(io.out, "{command}\t{id}\t{what}");
+        }
+        return Ok(i32::from(rows.is_empty()));
+    }
+    let flat = |i: usize| arg(a, i).split_whitespace().collect::<Vec<_>>().join(" ");
+    let (id, command, what) = (arg(a, 0), flat(1), flat(2));
+    if command.is_empty() || what.is_empty() || a.len() > 3 {
+        return Err(die(
+            "usage: gate-check [<id> \"<command>\" \"<what must hold>\"]",
+        ));
+    }
+    if s.find_row(id).is_none() {
+        return Err(die(format!("no backlog task matches: {id}")));
+    }
+    let row = (command, id.to_string(), what);
+    if !gate_check_rows(s).contains(&row) {
+        let line = format!("{}\t{}\t{}\n", row.0, row.1, row.2);
+        store::append(&s.state.join(GATE_CHECKS), &line);
+        s.journal("gate-check", id, &format!("{}: {}", row.0, row.2));
+    }
+    Ok(0)
+}
+
 pub fn gate_done(s: &S) -> R {
+    s.rm(GATE_CHECKS);
     s.touch("gate-done");
     s.journal("gate-done", "", "");
     Ok(0)

@@ -10,6 +10,8 @@ flowchart TD
   s2p -. timing criterion .-> planned([STATUS: PLANNED exclusive])
   s2 --> s3
   s2b --> s3[4. Work to the completion criteria<br/>criteria proven, test fails before and passes after,<br/>checks the diff reaches green; category skill when it helps]
+  s3 -. costly check other tasks share .-> hand[state gate-check:<br/>the session gate runs it once]
+  hand -.-> s3
   s3 --> green{Green?}
   green -- no, under 3 rounds --> s3
   green -- no, 3 rounds --> failed([STATUS: FAILED])
