@@ -1202,3 +1202,31 @@ fn task_next_waits_on_the_open_task_whose_plan_adds_the_symbol() {
     );
     assert!(w.bl(&["find", "t-one"], "").out.contains("t-two"));
 }
+
+#[test]
+fn a_finished_task_takes_a_late_fact_and_a_late_status() {
+    let w = W::new();
+    w.steps_init("t-one\t1\t\tpending\n");
+    w.commit_files(&["lib/a.sh"]);
+    let h = w.hash.borrow().clone();
+    assert_eq!(w.state(&["task-done", "t-one", &h]).code, 0);
+    let r = w.bl(&["fact", "t-one", "measured", "the seam is gone"], "");
+    assert_eq!(r.code, 0, "{}", r.all());
+    let late = format!("STATUS: SUCCESS — {h}; built: a second cut; checks: test=pass, lint=pass");
+    let r = w.state(&["task-report", "t-one", &late]);
+    assert_eq!(r.code, 0, "{}", r.all());
+    assert!(r.out.ends_with("next\tcontinue\n"), "{}", r.out);
+    let broken = "STATUS: FAILED — the cut leaks";
+    let r = w.state(&["task-report", "t-one", broken]);
+    assert!(r.out.contains("--origin t-one"), "{}", r.all());
+    let facts = w.read(".radin/state/facts/t-one.md");
+    for line in [
+        "[measured] the seam is gone",
+        "a second cut",
+        "the cut leaks",
+    ] {
+        assert!(facts.contains(line), "{line} not in {facts}");
+    }
+    assert_eq!(w.read(".radin/state/completed.json").lines().count(), 1);
+    assert_eq!(w.bl(&["fact", "nope", "measured", "x"], "").code, 1);
+}

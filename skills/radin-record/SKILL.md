@@ -134,6 +134,12 @@ for Step 5's `set-deps`, and say why it comes first in the dependent entry's
 description. Yes: no dependency. A shared file only sets the order below. A
 measurement or a study is a dependency only when its result decides what the item changes.
 
+**Send a pilot first.** Three or more items that repeat one kind of work through the same
+code, such as six bosses that each edit `kit.js`, would each solve the shared part alone.
+Pick the item that settles that part, and make every other one depend on it. This
+dependency holds although each item could be built without it. Say in each description
+what the pilot settles. The others run in parallel once it lands.
+
 **Place each entry in the global order.** Run `RADIN_CLI backlog order --report`
 once and read where each item lands. Pick each new entry's priority from
 `1 2 3 5 8 13 21` (higher runs first), so it runs after what it builds on and
@@ -254,7 +260,7 @@ Raise the dependency or lower the dependent, and rerun until no such line remain
 
 **Shorten the plan.** Run `RADIN_CLI state lanes-plan`. While `rounds` is above `best`,
 put each link of the `chain` line that you recorded through Step 4's dependency test.
-Clear a link that fails it with `set-deps`, and rerun until each link passes.
+Keep each link to a pilot. Clear a link that fails it with `set-deps`, and rerun until each link passes.
 
 Pass an id when a title matches several entries.
 

@@ -243,9 +243,16 @@ pub fn fact(cx: &Ctx, a: &[String], io: &mut Io) -> R {
         o => return Err(usage_die("fact", &format!("unknown argument: {o}"))),
     };
     let mut idx = cx.require_to_write()?;
-    let i = idx.single(q)?;
     let text = format!("**Fact:** [{label}] {line}");
     require_no_moved_label(&text)?;
+    let state = cx.ns.namespace_dir.join("state");
+    if long.is_empty() && !idx.has_id(q) && crate::state::finished(&state, q) {
+        crate::state::late_fact(&state, q, &text);
+        io.out
+            .push_str(&format!("fact recorded on finished task {q}\n"));
+        return Ok(0);
+    }
+    let i = idx.single(q)?;
     if !long.is_empty() {
         require_meta_value("facts", long)?;
     }

@@ -351,6 +351,15 @@ impl S<'_> {
         }
     }
 
+    /// `live_deps` without the finished ones, which left the backlog, so `set-deps` rejects them.
+    pub fn open_deps(&self, id: &str, entry: &str) -> String {
+        self.live_deps(id, entry)
+            .split(',')
+            .filter(|d| !d.is_empty() && self.completed_get(d).is_none())
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
     pub fn set_status(&self, id: &str, status: &str, note: &str) -> Result<(), Fail> {
         let entry = self.need_entry(id)?;
         self.write_entry(id, status, num(&entry, "attempts"), note, None)

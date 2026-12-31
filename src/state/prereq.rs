@@ -82,7 +82,7 @@ fn unmet(s: &S, id: &str, text: &str) -> Vec<String> {
 /// Makes `dependent` wait on `dep` as a dependency block; the wait costs no attempt.
 fn wait_on(s: &S, dependent: &str, dep: &str, note: &str) -> Result<(), Fail> {
     let entry = s.need_entry(dependent)?;
-    let mut deps = s.live_deps(dependent, &entry);
+    let mut deps = s.open_deps(dependent, &entry);
     if !deps.split(',').any(|d| d == dep) {
         if !deps.is_empty() {
             deps.push(',');

@@ -327,6 +327,32 @@ fn held(s: &S, r: &mut Round) {
     }
 }
 
+/// The 1-minute load average, or None where the system gives none.
+fn load() -> Option<f64> {
+    let text = std::fs::read_to_string("/proc/loadavg").ok().or_else(|| {
+        let o = std::process::Command::new("sysctl")
+            .args(["-n", "vm.loadavg"])
+            .output()
+            .ok()?;
+        String::from_utf8(o.stdout).ok()
+    })?;
+    text.split_whitespace().find_map(|w| w.parse().ok())
+}
+
+/// Why this machine takes no more agents: its load is above `RADIN_MAX_LOAD` (a number or `off`), by
+/// default twice its cores.
+fn overload(s: &S) -> Option<String> {
+    let set = (s.c.env)("RADIN_MAX_LOAD").unwrap_or_default();
+    if set == "off" {
+        return None;
+    }
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let max = set.parse().unwrap_or(2.0 * cores as f64);
+    load()
+        .filter(|l| *l > max)
+        .map(|l| format!("load {l:.0} is above {max:.0}, so no more agents start"))
+}
+
 pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
     let land = a.first().is_some_and(|x| x == "--land");
     if a.len() > usize::from(land) {
@@ -346,9 +372,19 @@ pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
                 r.out.push(format!("out\t{kind}\t{name}"));
             }
         }
-        merge(s, &mut r, &BTreeSet::new());
+        // A lane that finished a task since its last merge is on no queue yet.
+        let mut fresh = BTreeSet::new();
+        for lane in running(s) {
+            if super::mergeq::ahead(s, &lane)? && super::lanes::queue_blocker(s, &lane)?.is_none() {
+                fresh.insert(lane);
+            }
+        }
+        merge(s, &mut r, &fresh);
         io.err.push_str(&r.err);
         let idle = r.run.is_empty();
+        if idle && r.out.is_empty() {
+            io.err.push_str("radin-state: nothing to land\n");
+        }
         for l in r.info.iter().chain(if idle { &r.out } else { &r.run }) {
             let _ = writeln!(io.out, "{l}");
         }
@@ -367,6 +403,11 @@ pub fn step(s: &S, a: &[String], io: &mut Io) -> R {
         .any(|id| exclusive(s, id));
     if alone {
         r.cap = 0;
+    }
+    if let Some(why) = overload(s) {
+        // One agent always runs, or nothing would call `step` again.
+        r.cap = r.cap.min(r.out.len().max(1));
+        r.say(&format!("wait\tmachine\t{why}"));
     }
     held(s, &mut r);
     let mut tried = BTreeSet::new();

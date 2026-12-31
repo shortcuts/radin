@@ -75,6 +75,7 @@ pub struct W {
     pub tele_fail: Cell<bool>,
     pub cap: Cell<Option<&'static str>>,
     pub hash: RefCell<String>,
+    pub max_load: Cell<&'static str>,
 }
 
 impl W {
@@ -89,6 +90,7 @@ impl W {
             tele_fail: Cell::new(false),
             cap: Cell::new(Some("4")),
             hash: RefCell::new(String::new()),
+            max_load: Cell::new("off"),
         }
     }
 
@@ -106,9 +108,11 @@ impl W {
     pub fn run_in(&self, dir: &Path, cmd: &[&str], stdin: &str, cap: Option<&str>) -> Run {
         let home = self.home.to_string_lossy().into_owned();
         let cap = cap.map(String::from);
+        let max_load = self.max_load.get();
         let env = move |k: &str| match k {
             "HOME" => Some(home.clone()),
             "RADIN_LANE_CAP" => cap.clone(),
+            "RADIN_MAX_LOAD" => Some(max_load.into()),
             _ => None,
         };
         let cli = |d: &Path, a: &[&str], input: &str| -> radin::Out {

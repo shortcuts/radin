@@ -332,7 +332,7 @@ fn a_wip_commit_before_the_merge_of_a_queued_lane_keeps_its_gate() {
             "eb-one",
             &[("same.txt", "b\n"), ("doc.md", &doc("lane", "9"))],
         );
-        // `--land` queues nothing, so `eb` joins the queue during the gate.
+        // Nothing merges under a gate, so `eb` joins the queue during it.
         w.state(&["step"]);
         green(&w, "ea");
         let step: &[&str] = if land { &["step", "--land"] } else { &["step"] };
@@ -633,4 +633,52 @@ fn a_check_two_tasks_hand_over_reaches_the_session_gate_once_they_land() {
     rounds_to_done(&w);
     w.state(&["gate-done"]);
     assert_eq!(w.state(&["gate-check"]).code, 1);
+}
+
+#[test]
+fn a_task_whose_dependency_is_done_can_split_or_wait_on_a_new_prerequisite() {
+    for prerequisite in [false, true] {
+        let w = lanes("2", &["ea", "eb"]);
+        w.state(&["step"]);
+        add_ea_two(&w, &["--deps", "ea-one"]);
+        build(&w, "ea-one", &[("a.txt", "a\n")]);
+        w.state(&["step"]);
+        green(&w, "ea");
+        let r = w.state(&["step"]);
+        assert!(r.out.contains("task\tea-two\t"), "{}", r.all());
+        if prerequisite {
+            w.prep_dir("ea-two");
+            let st = "STATUS: BLOCKED (PREREQUISITE) — fix: add the kit; needs: a kit in src/kit";
+            let r = w.state(&["task-report", "ea-two", st]);
+            assert!(r.out.contains("waits on prerequisite"), "{}", r.all());
+        } else {
+            split(&w, "ea-two");
+        }
+    }
+}
+
+/// maintenance.17 finished its last task, and `--land` left its commits off the base.
+#[test]
+fn land_queues_an_idle_lane_with_new_commits_and_says_when_nothing_is_left() {
+    let w = lanes("2", &["ea", "eb"]);
+    w.state(&["step"]);
+    build(&w, "ea-one", &[("a.txt", "a\n")]);
+    let r = w.state(&["step", "--land"]);
+    assert!(r.out.contains("gate\tea\t"), "{}", r.all());
+    green(&w, "ea");
+    let r = w.state(&["step", "--land"]);
+    assert_eq!((r.code, r.out.as_str()), (1, ""), "eb still works");
+    assert!(r.err.contains("nothing to land"), "{}", r.err);
+}
+
+#[test]
+fn an_overloaded_machine_gets_no_second_agent() {
+    let w = lanes("2", &["ea", "eb"]);
+    w.max_load.set("-1");
+    let r = w.state(&["step"]);
+    assert_eq!(dispatched(&r.out).len(), 1, "{}", r.all());
+    assert!(r.out.contains("wait\tmachine\tload "), "{}", r.out);
+    w.max_load.set("off");
+    let r = w.state(&["step"]);
+    assert!(r.out.contains("task\teb-one\t"), "{}", r.all());
 }

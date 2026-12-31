@@ -147,7 +147,7 @@ pub fn apply(s: &S, id: &str, text: &str) -> Result<Vec<String>, Fail> {
         }
     }
     let csv = ids.join(",");
-    let mut deps = s.live_deps(id, &entry);
+    let mut deps = s.open_deps(id, &entry);
     if !deps.is_empty() {
         deps.push(',');
     }

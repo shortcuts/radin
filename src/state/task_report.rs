@@ -351,6 +351,9 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
         }
         t => t,
     };
+    if s.entry(id).is_none() && super::finished(&s.state, id) {
+        return late_report(s, id, third, io);
+    }
     let entry = s.need_entry(id)?;
     for u in usages {
         if usage_ok(u) {
@@ -697,6 +700,27 @@ fn report_inner(s: &S, a: &[String], usages: &[String], io: &mut Io) -> R {
             Ok(0)
         }
     }
+}
+
+/// A leaf that reports again after its task landed. Its new commits are on the lane and merge with it.
+fn late_report(s: &S, id: &str, line: &str, io: &mut Io) -> R {
+    super::late_fact(
+        &s.state,
+        id,
+        &format!("**Fact:** [inferred] reported after the task was done: {line}"),
+    );
+    s.journal("late-report", id, line);
+    let _ = writeln!(
+        io.out,
+        "📝 Task '{id}' was done already. Its late report is in its facts file."
+    );
+    if !line.contains("STATUS: SUCCESS") {
+        let _ = writeln!(
+            io.out,
+            "  The task stays done. File what is wrong: radin backlog add fix \"<title>\" --origin {id}"
+        );
+    }
+    next_continue(io)
 }
 
 /// The user's whole message about a SUCCESS, so the router writes none of its own.

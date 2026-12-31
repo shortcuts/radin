@@ -85,6 +85,17 @@ pub fn die(m: impl AsRef<str>) -> Fail {
     }
 }
 
+/// True when `id` landed, so its backlog entry is gone.
+pub(crate) fn finished(state: &Path, id: &str) -> bool {
+    store::entry_line(&state.join("completed.json"), id).is_some()
+}
+
+/// Adds one line to the facts file that a finished task keeps.
+pub(crate) fn late_fact(state: &Path, id: &str, text: &str) {
+    let _ = std::fs::create_dir_all(state.join("facts"));
+    store::append(&state.join(format!("facts/{id}.md")), &format!("{text}\n"));
+}
+
 pub fn mkdir(s: &S, rel: &str) {
     let _ = std::fs::create_dir_all(s.state.join(rel));
 }
