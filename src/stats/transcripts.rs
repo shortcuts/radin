@@ -147,6 +147,7 @@ pub(super) struct Scan {
     agent_models: BTreeMap<(String, String), u64>,
     type_of: HashMap<String, String>,
     name_of: HashMap<String, String>,
+    model_of: HashMap<String, String>,
     notices: HashMap<String, Notice>,
     spawned: HashMap<String, String>,
     turns: HashMap<String, Teammate>,
@@ -308,6 +309,7 @@ impl Scan {
                 *self.agent_calls.entry(t.into()).or_default() += 1;
                 *self.agent_models.entry((t.into(), m.into())).or_default() += 1;
                 self.type_of.insert(id.into(), t.into());
+                self.model_of.insert(id.into(), m.into());
                 if let Some((_, n)) = grab(
                     rest,
                     "\"name\":\"radin-",
@@ -412,6 +414,29 @@ pub(super) fn scan_transcripts(root: &Path, since: &str) -> Scan {
     }
     s.close_teammates();
     s
+}
+
+/// The dispatches that share one `Agent` name, as one task's retries do.
+#[derive(Default)]
+pub(super) struct Leaf {
+    pub(super) models: Vec<String>,
+    pub(super) tokens: u64,
+    pub(super) ms: u64,
+}
+
+pub(super) fn leaves(s: &Scan) -> HashMap<String, Leaf> {
+    let mut out: HashMap<String, Leaf> = HashMap::new();
+    for (id, name) in &s.name_of {
+        let l = out.entry(name.clone()).or_default();
+        l.models.extend(s.model_of.get(id).cloned());
+    }
+    for n in s.notices.values() {
+        if let Some(l) = s.name_of.get(&n.tool_use).and_then(|x| out.get_mut(x)) {
+            l.tokens += n.tokens;
+            l.ms += n.ms;
+        }
+    }
+    out
 }
 
 pub(super) struct Tables {

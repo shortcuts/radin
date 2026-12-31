@@ -120,7 +120,11 @@ impl W {
                     self.tele.borrow_mut().push(a[3..].join(" "));
                     (0, String::new(), String::new())
                 }
-                "prompt" => (0, format!("PROMPT {} {}\n", a[1], a[2]), String::new()),
+                "prompt" => (
+                    0,
+                    format!("PROMPT {} {}\nmodel\tsonnet\n", a[1], a[2]),
+                    String::new(),
+                ),
                 _ => {
                     let v: Vec<String> = a.iter().map(|s| s.to_string()).collect();
                     radin::run_in(&v, &env, false, d, Some(input))

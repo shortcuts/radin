@@ -127,6 +127,8 @@ fn task_report_success_journals_the_summary_and_each_unproven_criterion() {
             "add",
             "fix",
             "t two",
+            "--planning",
+            "needed",
             "--acceptance",
             "crit one",
             "--acceptance",
@@ -183,6 +185,8 @@ fn task_report_success_journals_the_summary_and_each_unproven_criterion() {
         "{}",
         r.out
     );
+    let done = w.state(&["completed-list", "--json"]).out;
+    assert!(done.contains("\"planning\":\"needed\""), "{done}");
     let j = w.read(".radin/state/journal.jsonl");
     assert!(
         j.contains(
@@ -728,7 +732,16 @@ fn journal_completed_and_telemetry_carry_the_run_and_dispatch() {
     assert!(has(&format!("\"run\":\"{run}\",\"from\":\"in_progress\",\"dispatch\":2,\"kind\":\"debug\",\"event\":\"failed\"")), "{j}");
     assert_eq!(j.matches("\"event\":\"in_progress\"").count(), 1, "{j}");
     w.state(&["answered", "t-one"]);
-    w.state(&["task-next"]);
+    let next = w.state(&["task-next"]).out;
+    let model = next.lines().find_map(|l| l.strip_prefix("model\t"));
+    let sent = format!(
+        "\"event\":\"dispatch\",\"id\":\"t-one\",\"detail\":\"{}\"",
+        model.expect("a dispatch names its model")
+    );
+    assert!(
+        w.read(".radin/state/journal.jsonl").contains(&sent),
+        "{next}"
+    );
     let j = w.read(".radin/state/journal.jsonl");
     assert!(
         j.contains("\"dispatch\":3,\"kind\":\"execution\",\"event\":\"in_progress\""),
@@ -739,7 +752,7 @@ fn journal_completed_and_telemetry_carry_the_run_and_dispatch() {
     let tail = format!("\"run\":\"{run}\",\"attempts\":1,\"debugged\":1,\"claimed\":\"20");
     assert!(line.contains(&tail), "{line}");
     assert!(
-        line.ends_with("\",\"category\":\"fix\",\"priority\":\"\",\"epic\":\"maintenance\",\"complexity\":\"low\",\"acceptance\":\"crit a\"}\n"),
+        line.ends_with("\",\"category\":\"fix\",\"priority\":\"\",\"epic\":\"maintenance\",\"complexity\":\"low\",\"planning\":\"\",\"acceptance\":\"crit a\"}\n"),
         "{line}"
     );
 }

@@ -131,6 +131,9 @@ pub fn task_next(s: &S, want: &str, lane: Option<&str>, io: &mut Io) -> R {
             io.err.push_str(&err);
             return Ok(code);
         }
+        if let Some(model) = prompt.lines().find_map(|l| l.strip_prefix("model\t")) {
+            s.journal("dispatch", &pid, model);
+        }
         let _ = writeln!(
             io.out,
             "id\t{pid}\norder\t{order}\nkind\t{kind}\n{}",
@@ -338,6 +341,7 @@ pub fn record_done(s: &S, id: &str, hash: &str, io: &mut Io) -> R {
                     ("priority", json!(col(4))),
                     ("epic", json!(crate::backlog::epic_of(&col(3)))),
                     ("complexity", json!(meta_of("complexity"))),
+                    ("planning", json!(meta_of("planning"))),
                     ("acceptance", json!(meta_of("acceptance"))),
                 ])
             ),

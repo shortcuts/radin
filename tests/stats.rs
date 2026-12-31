@@ -135,6 +135,109 @@ fn go_on(host: Host, w: &W, args: &[&str], cli: &dyn Fn(&Path, &[&str], &str) ->
     radin::stats::run(&c, &a)
 }
 
+#[test]
+fn the_routing_table_joins_each_landed_task_with_its_model_cost_and_later_fix() {
+    let w = w();
+    transcripts(&w);
+    let root = w.home.join("Documents");
+    let r = root.join("r1");
+    fs::create_dir_all(r.join(".radin")).unwrap();
+    cli::git(&r, &["init", "-q"]);
+    at(&r, "feat: my task", "a.rs", 1_700_000_000);
+    at(&r, "feat: flagged", "b.rs", 1_700_000_100);
+    at(&r, "fix: oops", "a.rs", 1_700_000_200);
+    let hash = |rev: &str| cli::git(&r, &["rev-parse", rev]).trim().to_string();
+    let done = |id: &str, rev: &str, ts: &str, rest: &str| {
+        format!(
+            "{{\"id\":\"{id}\",\"commit\":\"{}\",\"ts\":\"{ts}T10:00:00Z\",\"plan\":\"\",{rest}}}\n",
+            hash(rev)
+        )
+    };
+    // my-task has a transcript. The one of `flagged` is pruned, so only its journal is left.
+    let json = done(
+        "my-task",
+        "HEAD~2",
+        "2025-01-02",
+        "\"attempts\":2,\"debugged\":1,\"complexity\":\"medium\",\"planning\":\"\"",
+    ) + &done(
+        "flagged",
+        "HEAD~1",
+        "2025-01-02",
+        "\"attempts\":1,\"debugged\":0,\"complexity\":\"\",\"planning\":\"needed\"",
+    ) + &done(
+        "legacy",
+        "HEAD~1",
+        "2025-01-02",
+        "\"attempts\":1,\"debugged\":0,\"complexity\":\"\"",
+    ) + &done(
+        "too-old",
+        "HEAD~1",
+        "2020-01-02",
+        "\"attempts\":1,\"debugged\":0,\"complexity\":\"low\"",
+    );
+    let ids: String = json
+        .lines()
+        .map(|l| {
+            let f: Vec<&str> = l.split('"').collect();
+            format!("{}\t{}\n", f[3], f[7])
+        })
+        .collect();
+    let journal = [
+        r#"{"ts":"2025-01-02T10:00:00Z","event":"dispatch","id":"flagged","detail":"opus"}"#,
+        r#"{"ts":"2025-01-02T10:00:00Z","event":"usage","id":"flagged","detail":"execution 9000 4 120000"}"#,
+    ]
+    .join("\n");
+    let stub = move |_: &Path, a: &[&str], _: &str| -> Out {
+        match (a[2], a[3], a.get(4)) {
+            ("state", "completed-list", Some(&"--json")) => (0, json.clone(), String::new()),
+            ("state", "completed-list", _) => (0, ids.clone(), String::new()),
+            ("state", "journal-tail", _) => (0, journal.clone(), String::new()),
+            _ => (1, String::new(), String::new()),
+        }
+    };
+    let rs = root.to_string_lossy().into_owned();
+    let since = [
+        "--no-companions",
+        "--repos-root",
+        &rs,
+        "--since",
+        "2024-01-01",
+    ];
+    assert_eq!(
+        table(&go(&w, &since, &stub).1, "radin routing"),
+        vec![
+            row(&[
+                "route",
+                "tasks",
+                "share%",
+                "models",
+                "retried%",
+                "debug%",
+                "refixed%",
+                "median-files",
+                "1-2-files%",
+                "tokens/task",
+                "min/task"
+            ]),
+            row(&["flagged", "1", "33", "opus=1", "0", "0", "0", "1", "100", "9000", "2.0"]),
+            row(&["medium", "1", "33", "sonnet=1", "100", "100", "100", "1", "100", "3000", "0.3"]),
+            row(&[
+                "unrecorded",
+                "1",
+                "33",
+                "-",
+                "0",
+                "0",
+                "0",
+                "1",
+                "100",
+                "-",
+                "-"
+            ]),
+        ]
+    );
+}
+
 /// Rows of the table after `== title`, each as its cells; padding widths are not an oracle.
 fn table(out: &str, title: &str) -> Vec<Vec<String>> {
     let mut rows = Vec::new();

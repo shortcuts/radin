@@ -622,6 +622,10 @@ pub fn unlanded(s: &S, io: &mut Io) -> R {
 pub fn completed_list(s: &S, a: &[String], io: &mut Io) -> R {
     let long = arg(a, 0) == "--long";
     let lines = read_lines(&s.completed);
+    if arg(a, 0) == "--json" {
+        io.out.extend(lines.iter().map(|l| format!("{l}\n")));
+        return Ok(i32::from(lines.is_empty()));
+    }
     for l in &lines {
         let _ = write!(io.out, "{}\t{}", get(l, "id"), get(l, "commit"));
         if long {

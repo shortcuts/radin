@@ -1,7 +1,7 @@
 use super::transcripts::grab;
 use super::{f0, f1, row, run_in, Rows};
 use crate::Ctx;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -115,10 +115,27 @@ pub(super) fn fixes(subject: &str) -> bool {
     })
 }
 
-pub(super) fn outcome_rows(c: &Ctx, root: &Path) -> Rows {
-    let mut rows = vec![row([
-        "repo", "tasks", "missing", "refixed", "reverted", "clean%",
-    ])];
+/// What git says about the commit of a done task.
+pub(super) struct Fate {
+    pub(super) files: usize,
+    pub(super) refixed: bool,
+    reverted: bool,
+}
+
+pub(super) struct RepoOutcome {
+    name: String,
+    pub(super) dir: PathBuf,
+    /// Each done task's commit, with None when the history of the checkout lacks it.
+    pub(super) tasks: BTreeMap<String, Option<Fate>>,
+}
+
+pub(super) fn median(v: &mut [usize]) -> Option<usize> {
+    v.sort_unstable();
+    v.get(v.len() / 2).copied()
+}
+
+pub(super) fn outcomes(c: &Ctx, root: &Path) -> Vec<RepoOutcome> {
+    let mut out = Vec::new();
     for (name, dir) in repo_dirs(root) {
         let list = c.nested(&dir, &["state", "completed-list"]);
         let list = if list.0 == 0 { list.1 } else { String::new() };
@@ -176,10 +193,10 @@ pub(super) fn outcome_rows(c: &Ctx, root: &Path) -> Rows {
                 }
             }
         }
-        let (mut miss, mut fx, mut rv) = (0u64, 0u64, 0u64);
+        let mut tasks = BTreeMap::new();
         for w in &want {
             let Some(&k) = idx.get(w) else {
-                miss += 1;
+                tasks.insert((*w).to_string(), None);
                 continue;
             };
             let (mut bad, mut rev) = (false, false);
@@ -197,10 +214,28 @@ pub(super) fn outcome_rows(c: &Ctx, root: &Path) -> Rows {
                     }
                 }
             }
-            fx += u64::from(bad);
-            rv += u64::from(rev);
+            let fate = Fate {
+                files: commits[k].files.len(),
+                refixed: bad,
+                reverted: rev,
+            };
+            tasks.insert((*w).to_string(), Some(fate));
         }
-        let tot = want.len() as u64;
+        out.push(RepoOutcome { name, dir, tasks });
+    }
+    out
+}
+
+pub(super) fn outcome_rows(repos: &[RepoOutcome]) -> Rows {
+    let mut rows = vec![row([
+        "repo", "tasks", "missing", "refixed", "reverted", "clean%",
+    ])];
+    for r in repos {
+        let found = || r.tasks.values().flatten();
+        let tot = r.tasks.len() as u64;
+        let miss = tot - found().count() as u64;
+        let fx = found().filter(|f| f.refixed).count() as u64;
+        let rv = found().filter(|f| f.reverted).count() as u64;
         let ok = tot - miss;
         let clean = if ok > 0 {
             100.0 * (ok - fx) as f64 / ok as f64
@@ -208,7 +243,7 @@ pub(super) fn outcome_rows(c: &Ctx, root: &Path) -> Rows {
             0.0
         };
         rows.push(vec![
-            name,
+            r.name.clone(),
             tot.to_string(),
             miss.to_string(),
             fx.to_string(),

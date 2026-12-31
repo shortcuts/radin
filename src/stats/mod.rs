@@ -1,15 +1,18 @@
 mod context;
 mod repos;
+mod routing;
 mod signals;
 mod transcripts;
 
 use crate::{Ctx, Out};
 use context::scan_load;
-use repos::{cost_vs_quality, journal_rows, outcome_rows};
+use repos::{cost_vs_quality, journal_rows, outcome_rows, outcomes};
+use routing::routing_rows;
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use transcripts::{scan_transcripts, tables_of};
+use transcripts::{leaves, scan_transcripts, tables_of};
 
 const USAGE: &str = "usage: radin stats [--since YYYY-MM-DD] [--repos-root DIR] [--no-transcripts] [--no-repos] [--no-companions] [--signals]\n--signals prints only the user turns that redirect an agent and the newest failure notes per repo, for /radin-learn.\n";
 
@@ -190,13 +193,16 @@ pub fn run(c: &Ctx, args: &[String]) -> Out {
     }
     let (mut out, mut err) = (String::new(), String::new());
     let mut roles = None;
+    let mut seen = HashMap::new();
     if do_tx {
         let base = (c.env)("CLAUDE_CONFIG_DIR")
             .filter(|d| !d.is_empty())
             .map_or_else(|| c.home.join(".claude"), PathBuf::from);
         let root = base.join("projects");
         if root.is_dir() {
-            let t = tables_of(&scan_transcripts(&root, &since));
+            let scan = scan_transcripts(&root, &since);
+            seen = leaves(&scan);
+            let t = tables_of(&scan);
             let sub = if since.is_empty() {
                 String::new()
             } else {
@@ -294,12 +300,17 @@ pub fn run(c: &Ctx, args: &[String]) -> Out {
     }
     if do_repos {
         let repos = journal_rows(c, &repos_root, &since);
-        let outcomes = outcome_rows(c, &repos_root);
+        let landed = outcomes(c, &repos_root);
+        let outcomes = outcome_rows(&landed);
         out += &table(
             &format!("radin repos under {}", repos_root.display()),
             &repos,
         );
         out += &table("Task outcomes (refixed = a fix:/revert: commit that is not itself a radin task touched the same non-markdown files within 14 days of the task commit)", &outcomes);
+        out += &table(
+            "radin routing (landed tasks by what picked the model; flagged = needs a plan; unrecorded = flagged or unsized, from before radin stored the flag; models count execution dispatches; files exclude markdown)",
+            &routing_rows(c, &landed, &seen, &since),
+        );
         if let Some(r) = roles {
             let mut with_header = vec![row([
                 "role",

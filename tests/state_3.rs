@@ -62,7 +62,7 @@ fn task_next_prints_no_overlap_line() {
     assert!(!r.out.contains("overlap"));
     assert_eq!(
         r.out,
-        "id\tt-one\norder\t1\nkind\texecution\nPROMPT execution t-one\n"
+        "id\tt-one\norder\t1\nkind\texecution\nPROMPT execution t-one\nmodel\tsonnet\n"
     );
 }
 
