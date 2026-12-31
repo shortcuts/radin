@@ -1,5 +1,23 @@
 # Changelog
 
+## [5.4.0](https://github.com/shortcuts/radin/compare/v5.3.1...v5.4.0) (2026-12-31)
+
+
+### Features
+
+* **stats:** show how each task was routed and what it cost ([5b1f42d](https://github.com/shortcuts/radin/commit/5b1f42dc635671fdc53c36fbbe55cf222747cf89))
+* tune radin from past runs, and plan by approach, not file count ([f5afe76](https://github.com/shortcuts/radin/commit/f5afe76c6b89c7ccb41dea22a5aae43de8bb7e48))
+
+
+### Bug Fixes
+
+* **batch:** repair what an 8-lane run hit ([1f3b23d](https://github.com/shortcuts/radin/commit/1f3b23d909445f445624adf01bc46a623f64fcaf))
+
+
+### Performance Improvements
+
+* **batch:** run a check that tasks share once, at the gate ([a5a09f6](https://github.com/shortcuts/radin/commit/a5a09f6977ae3d523d6e671b0e8079f273116bf0))
+
 ## [5.3.1](https://github.com/shortcuts/radin/compare/v5.3.0...v5.3.1) (2026-12-30)
 
 
