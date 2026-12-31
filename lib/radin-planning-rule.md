@@ -5,7 +5,7 @@ writes the fence into the gate prompt at the `PLANNING_RULE` token.
 `radin-record` Step 4 and `radin-review` Step 5 read this file.
 
 ```
-An entry needs no plan when its change touches one or two files and has one
-obvious approach. Anything else needs a plan: more files, a new module boundary
-or data shape, or an approach with a real alternative.
+An entry needs a plan when its approach has a real alternative, or when it adds
+a module boundary or a data shape. Any other entry needs none. The number of
+files never decides: a renamed type can touch every file and has one approach.
 ```

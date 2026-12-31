@@ -215,25 +215,12 @@ fn the_routing_table_joins_each_landed_task_with_its_model_cost_and_later_fix() 
                 "debug%",
                 "refixed%",
                 "median-files",
-                "1-2-files%",
                 "tokens/task",
                 "min/task"
             ]),
-            row(&["flagged", "1", "33", "opus=1", "0", "0", "0", "1", "100", "9000", "2.0"]),
-            row(&["medium", "1", "33", "sonnet=1", "100", "100", "100", "1", "100", "3000", "0.3"]),
-            row(&[
-                "unrecorded",
-                "1",
-                "33",
-                "-",
-                "0",
-                "0",
-                "0",
-                "1",
-                "100",
-                "-",
-                "-"
-            ]),
+            row(&["flagged", "1", "33", "opus=1", "0", "0", "0", "1", "9000", "2.0"]),
+            row(&["medium", "1", "33", "sonnet=1", "100", "100", "100", "1", "3000", "0.3"]),
+            row(&["unrecorded", "1", "33", "-", "0", "0", "0", "1", "-", "-"]),
         ]
     );
 }

@@ -100,6 +100,7 @@ Every `SKILL.md`, lib file and rendered prompt spends the context of the agent t
 
 - **Measure before and after.** A change to a `SKILL.md`, a `lib/*.md` file or a `radin prompt` render runs `radin context` and keeps the totals flat or lower. The `radin context load` table of `radin stats` shows what a skill, lib file or `radin prompt` render cost in real sessions.
 - **Raise a ceiling with a reason.** `ALWAYS_CEILING` and `ROUTE_CEILING` in `src/context.rs` move up only when the commit message names the gain.
+- **Run `/radin-tune` to find what past runs wasted.** Only the user starts it. It proposes changes to radin's rules, and judges the last ones.
 - **Run `/radin-prompt-audit` after real sessions.** It audits what a session loads and hands entries to `/radin-record`.
 
 ## Before committing

@@ -60,7 +60,6 @@ struct Group {
     retried: u64,
     debugged: u64,
     refixed: u64,
-    small: u64,
     files: Vec<usize>,
     models: BTreeMap<String, u64>,
     billed: u64,
@@ -94,7 +93,6 @@ pub(super) fn routing_rows(
             g.debugged += u64::from(t["debugged"].as_u64().unwrap_or(0) > 0);
             if let Some(Some(f)) = repo.tasks.get(s("commit")) {
                 g.refixed += u64::from(f.refixed);
-                g.small += u64::from((1..=2).contains(&f.files));
                 g.files.push(f.files);
             }
             let id = s("id");
@@ -134,7 +132,6 @@ pub(super) fn routing_rows(
         "debug%",
         "refixed%",
         "median-files",
-        "1-2-files%",
         "tokens/task",
         "min/task",
     ])];
@@ -158,7 +155,6 @@ pub(super) fn routing_rows(
             pct(g.debugged, n),
             pct(g.refixed, on_git),
             median(&mut g.files).map_or("-".into(), |m| m.to_string()),
-            pct(g.small, on_git),
             per_task(g.tokens as f64, f0),
             per_task(g.ms as f64 / 60000.0, f1),
         ]);
